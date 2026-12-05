@@ -1,11 +1,11 @@
-# OpenCode for iOS
+# QuackCode for iOS
 
 iOS client for an **OpenCode v2** server on the local network or over a VPN. It
 organises the work in tabs: each tab is a chat with the agent, a real terminal on
 the server or a web browser. The interface follows OpenCode's web visual system:
 near-black canvas (`#0A0A0A`), a single monospaced typeface, 1 px rules instead
 of shadows, 2–6 px corners and one blue accent used sparingly. The icon is
-OpenCode's official avatar.
+QuackCode's mascot. Settings → Estilo de color switches to the colours of the icon.
 
 ## Screens
 

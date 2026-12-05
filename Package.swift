@@ -29,6 +29,7 @@ let coreSources = [
     "Files/TextLayout.swift",
     "Store/WorkspacePersistence.swift",
     "Support/AddressText.swift",
+    "Support/ColorStyleChoice.swift",
     "Support/JSONValue.swift",
     "Support/Localization.swift",
     "Support/SelfCheck.swift",
@@ -37,7 +38,7 @@ let coreSources = [
 ]
 
 let package = Package(
-    name: "Opencode",
+    name: "QuackCode",
     platforms: [.macOS(.v14)],
     targets: [
         .target(

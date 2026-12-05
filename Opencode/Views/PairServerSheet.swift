@@ -49,7 +49,7 @@ struct PairServerSheet: View {
                     VStack(alignment: .leading, spacing: 16) {
                         OCEyebrow(text: "Añadir servidor")
 
-                        Text("Conecta con tu OpenCode")
+                        Text("Conecta con tu QuackCode")
                             .font(OCTheme.mono(20))
                             .foregroundStyle(OCTheme.textBright)
 

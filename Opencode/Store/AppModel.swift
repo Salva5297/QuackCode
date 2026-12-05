@@ -108,6 +108,9 @@ final class AppModel: ObservableObject {
     /// Language chosen in Settings. Changing it restarts the views.
     @Published var language: AppLanguage = AppLanguage.stored()
 
+    /// Colour style chosen in Settings: the OpenCode look or the QuackCode one.
+    @Published var colorStyle: ColorStyleChoice = ColorStyleChoice.stored()
+
     /// Whether the agent's permissions are announced with notifications, so
     /// they can be answered with the app closed or in the background. On
     /// unless turned off in Settings.
@@ -206,6 +209,12 @@ final class AppModel: ObservableObject {
     func setLanguage(_ value: AppLanguage) {
         language = value
         value.save()
+    }
+
+    func setColorStyle(_ value: ColorStyleChoice) {
+        colorStyle = value
+        value.save()
+        OCTheme.style = value
     }
 
     /// Text in the app's language.

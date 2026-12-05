@@ -122,7 +122,7 @@ final class PermissionAlertsTests: XCTestCase {
     func testNotificationCopyFallsBackWhenLittleIsKnown() {
         try? withLanguage(.english) {
             let bare = PendingPermissionAlert(id: "perm_1", sessionID: "ses_1", action: "edit")
-            XCTAssertEqual(PermissionAlerts.title(bare), "OpenCode permission")
+            XCTAssertEqual(PermissionAlerts.title(bare), "QuackCode permission")
             XCTAssertEqual(PermissionAlerts.body(bare), "edit")
             XCTAssertEqual(PermissionAlerts.context(bare), nil)
         }

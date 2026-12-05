@@ -4,29 +4,33 @@ import SwiftUI
 /// monospaced typeface, 1 px rules instead of shadows, almost square corners
 /// and one blue accent used sparingly.
 enum OCTheme {
-    // Surfaces (the site's neutral scale)
-    static let canvas = Color(hex: 0x0A0A0A)
-    static let surface = Color(hex: 0x121212)
-    static let surfaceRaised = Color(hex: 0x171717)
-    static let surfaceButton = Color(hex: 0x1F1F1F)
-    static let chip = Color(hex: 0x262626)
+    /// The colour style chosen in Settings. The palette below is read from it,
+    /// so every view that uses `OCTheme` changes with the style.
+    static var style: ColorStyleChoice = ColorStyleChoice.stored()
+
+    // Surfaces (the site's neutral scale, or the icon's night sky)
+    static var canvas: Color { style.palette.canvas }
+    static var surface: Color { style.palette.surface }
+    static var surfaceRaised: Color { style.palette.surfaceRaised }
+    static var surfaceButton: Color { style.palette.surfaceButton }
+    static var chip: Color { style.palette.chip }
 
     // Text
-    static let textBright = Color(hex: 0xFAFAFA)
-    static let textPrimary = Color(hex: 0xEDEDED)
-    static let textSecondary = Color(hex: 0xA3A3A3)
-    static let textMuted = Color(hex: 0x737373)
-    static let textFaint = Color(hex: 0x525252)
+    static var textBright: Color { style.palette.textBright }
+    static var textPrimary: Color { style.palette.textPrimary }
+    static var textSecondary: Color { style.palette.textSecondary }
+    static var textMuted: Color { style.palette.textMuted }
+    static var textFaint: Color { style.palette.textFaint }
 
     // Borders
-    static let border = Color(hex: 0x262626)
-    static let borderSoft = Color(hex: 0x1F1F1F)
+    static var border: Color { style.palette.border }
+    static var borderSoft: Color { style.palette.borderSoft }
 
     // Functional accents
-    static let accent = Color(hex: 0x3B82F6)
-    static let amber = Color(hex: 0xC9A227)
-    static let green = Color(hex: 0x22C55E)
-    static let red = Color(hex: 0xEF4444)
+    static var accent: Color { style.palette.accent }
+    static var amber: Color { style.palette.amber }
+    static var green: Color { style.palette.green }
+    static var red: Color { style.palette.red }
 
     // Radii
     static let radiusChip: CGFloat = 3

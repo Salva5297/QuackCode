@@ -65,6 +65,26 @@ struct SettingsView: View {
                             .foregroundStyle(OCTheme.textMuted)
                         }
 
+                        OCFormSection(title: model.t("Estilo de color", "Color style")) {
+                            Picker(model.t("Estilo de color", "Color style"), selection: Binding(
+                                get: { model.colorStyle },
+                                set: { model.setColorStyle($0) }
+                            )) {
+                                ForEach(ColorStyleChoice.allCases) { style in
+                                    Text(style.label).tag(style)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .tint(OCTheme.textPrimary)
+
+                            Text(model.t(
+                                "QuackCode usa los colores del icono: azul espacial y naranja. Se aplica al momento.",
+                                "QuackCode uses the icon's colours: space blue and orange. It applies immediately."
+                            ))
+                            .font(OCTheme.mono(10))
+                            .foregroundStyle(OCTheme.textMuted)
+                        }
+
                         OCFormSection(title: model.t("Servidores", "Servers")) {
                             if model.servers.isEmpty {
                                 Text("Todavía no hay ningún servidor. Escanea el QR de tu OpenCode para añadirlo.")
@@ -276,8 +296,8 @@ struct SettingsView: View {
                             if !TurnLiveActivity.shared.isAvailable {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(model.t(
-                                        "iOS tiene las actividades en vivo desactivadas para OpenCode, así que no se verá nada ahí. Se activan en los ajustes del iPhone, en OpenCode.",
-                                        "iOS has Live Activities turned off for OpenCode, so nothing will show there. Turn them on in the iPhone's settings, under OpenCode."
+                                        "iOS tiene las actividades en vivo desactivadas para QuackCode, así que no se verá nada ahí. Se activan en los ajustes del iPhone, en QuackCode.",
+                                        "iOS has Live Activities turned off for QuackCode, so nothing will show there. Turn them on in the iPhone's settings, under QuackCode."
                                     ))
                                     .font(OCTheme.mono(10))
                                     .foregroundStyle(OCTheme.amber)
@@ -455,8 +475,8 @@ struct SettingsView: View {
         case .denied:
             VStack(alignment: .leading, spacing: 8) {
                 Text(model.t(
-                    "iOS tiene las notificaciones de OpenCode bloqueadas: mientras siga así no puede llegar ninguna. Se activan en los ajustes del iPhone, en Notificaciones.",
-                    "iOS has OpenCode's notifications blocked: while it does, none can arrive. Turn them on in the iPhone's settings, under Notifications."
+                    "iOS tiene las notificaciones de QuackCode bloqueadas: mientras siga así no puede llegar ninguna. Se activan en los ajustes del iPhone, en Notificaciones.",
+                    "iOS has QuackCode's notifications blocked: while it does, none can arrive. Turn them on in the iPhone's settings, under Notifications."
                 ))
                 .font(OCTheme.mono(10))
                 .foregroundStyle(OCTheme.amber)

@@ -141,7 +141,7 @@ enum PermissionAlerts {
         let trimmed = alert.chatTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let permission = L("Permiso", "Permission")
         guard !trimmed.isEmpty else {
-            return L("Permiso de OpenCode", "OpenCode permission")
+            return L("Permiso de QuackCode", "QuackCode permission")
         }
         return "\(permission) · \(trimmed)"
     }

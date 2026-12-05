@@ -393,7 +393,7 @@ struct RootView: View {
         VStack(alignment: .leading, spacing: 16) {
             OCEyebrow(text: "opencode for iOS")
 
-            Text("Conecta tu OpenCode")
+            Text("Conecta tu QuackCode")
                 .font(OCTheme.mono(24, weight: .medium))
                 .foregroundStyle(OCTheme.textBright)
 
