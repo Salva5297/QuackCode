@@ -59,9 +59,57 @@ final class ChatSessionModel: ObservableObject {
     /// while it is not, the thread is read even if no notice arrives.
     private var turnStartedAt: Date?
     private var turnSettled = false
+    /// Thread as it was when the app started the turn. The server may still
+    /// return the previous turn for a moment: a reading that does not carry
+    /// the new turn neither closes it nor throws away its live answer.
+    private var turnBaselineCount = 0
+    private var turnBaselineLastID: String?
     /// The end of the turn being waited for, so its notice arriving twice
     /// does not wait for it twice.
     private var settlingToken: Int?
+    /// Child sessions (subagents) launched by this chat that are still working.
+    private var activeSubagents: Set<String> = []
+    /// The main agent ended its round while subagents worked, or the last
+    /// subagent ended and its report has not woken the main agent yet.
+    private var awaitingSubagentWake = false
+    /// The main session itself is executing its own steps (not only children).
+    private var parentExecuting = false
+    /// Thread when the last subagent ended: a new message (the report or the
+    /// main agent's reply) means the wake already arrived.
+    private var wakeBaselineCount = 0
+    private var wakeBaselineLastID: String?
+    /// Thread when the main agent's current execution started: an old
+    /// finished reading cannot close the new round before its answer arrives.
+    private var executionBaselineCount = 0
+    private var executionBaselineLastID: String?
+    private var executionBaselineLastTextCount = 0
+
+    /// The thread already carries the turn the app started.
+    private var threadHasTurn: Bool {
+        messages.count > turnBaselineCount || messages.last?.id != turnBaselineLastID
+    }
+
+    /// The chat cannot finish while a subagent works or while the main agent
+    /// is about to be woken by its report.
+    private var heldBySubagents: Bool {
+        !activeSubagents.isEmpty || awaitingSubagentWake
+    }
+
+    /// The thread moved since the main agent's current execution started.
+    private var executionHasProgress: Bool {
+        messages.count > executionBaselineCount
+            || messages.last?.id != executionBaselineLastID
+            || (messages.last?.text.count ?? 0) != executionBaselineLastTextCount
+    }
+
+    /// The new turn's answer is in the thread, not the previous one's, and no
+    /// subagent is still working or waiting to wake its parent.
+    private var threadHasResult: Bool {
+        !heldBySubagents && threadHasTurn && executionHasProgress
+            && ChatRunState.isFinished(messages)
+    }
+
+    var hasPendingSubagents: Bool { heldBySubagents }
 
     var onTitleChange: ((String) -> Void)?
     /// El turno acaba de terminar, con lo que pasó: la app lo avisa con una
@@ -133,7 +181,8 @@ final class ChatSessionModel: ObservableObject {
         case .interrupted(let message):
             TurnLiveActivity.shared.finish(sessionID: sessionID, outcome: .interrupted(message))
         case .idle, .starting, .thinking, .writing, .preparingTool, .runningTool,
-             .waitingPermission, .waitingForm, .compacting, .retrying, .finishing:
+             .waitingPermission, .waitingForm, .waitingSubagents, .compacting, .retrying,
+             .finishing:
             break
         }
     }
@@ -168,13 +217,22 @@ final class ChatSessionModel: ObservableObject {
             if !loaded { loaded = true }
             if lastError != nil { lastError = nil }
 
+            // El subagente terminó y su informe ya está en el hilo (o el
+            // agente principal ya respondió): la espera del despertar terminó.
+            if awaitingSubagentWake,
+               messages.count > wakeBaselineCount || messages.last?.id != wakeBaselineLastID {
+                awaitingSubagentWake = false
+            }
+
             settleCompaction()
             reconcileLive()
             reconcileStatus()
 
             // El hilo ya trae la respuesta del turno: no se sigue leyendo
-            // solo, y el aviso de fin ya no tiene nada que esperar.
-            if ChatRunState.isFinished(messages) {
+            // solo, y el aviso de fin ya no tiene nada que esperar. Con una
+            // lectura que aún es del turno anterior —o con subagentes que
+            // siguen trabajando— no se suelta.
+            if threadHasResult {
                 turnSettled = true
                 turnStartedAt = nil
             }
@@ -210,10 +268,32 @@ final class ChatSessionModel: ObservableObject {
 
     /// The thread rules over the status: if the agent already closed its
     /// message and no step is working, the session is not running even if the
-    /// end notice never arrived or was lost.
+    /// end notice never arrived or was lost. And the other way round: a chat
+    /// opened with the turn already running on the server (another client
+    /// started it, or the app was closed) has the agent message still open,
+    /// and starts being read again instead of staying still.
     func reconcileStatus() {
-        guard status.isRunning, !isCompacting, ChatRunState.isFinished(messages) else { return }
-        markIdle()
+        guard !isCompacting else { return }
+
+        if status.isRunning, threadHasResult {
+            markIdle()
+            return
+        }
+
+        if !status.isRunning, !status.isAwaitingPermission,
+           ChatRunState.isWorking(messages) || heldBySubagents {
+            if ChatRunState.isWorking(messages) {
+                if !parentExecuting { snapshotExecution() }
+                parentExecuting = true
+            }
+            markRunning()
+        }
+    }
+
+    private func snapshotExecution() {
+        executionBaselineCount = messages.count
+        executionBaselineLastID = messages.last?.id
+        executionBaselineLastTextCount = messages.last?.text.count ?? 0
     }
 
     /// Stops waiting for the requested compaction once the new one is in the
@@ -307,18 +387,23 @@ final class ChatSessionModel: ObservableObject {
         isSending = true
         lastError = nil
 
+        // El turno empieza ya en la app, antes de `POST /prompt`: los eventos
+        // del servidor pueden llegar mientras la petición y la primera lectura
+        // del hilo están en curso, y `markTurnStarted` los borraba —el flujo
+        // empezaba a mitad de la respuesta—. Si el envío falla, se deshace sin
+        // anunciar ningún final.
+        let previousStatus = status
+        markTurnStarted()
+        status = .running
+
         do {
             try await client.sendPrompt(sessionID: sessionID, text: text)
             draft = ""
             await refresh(client: client)
-            // The turn has just started: the server may take a while to
-            // publish the agent's message, so the tab is marked as running
-            // when the thread is read, not before (so reading it does not
-            // leave it at "ready").
-            status = .running
-            markTurnStarted()
         } catch {
             lastError = error.localizedDescription
+            cancelTurnStart()
+            status = previousStatus
         }
 
         isSending = false
@@ -333,16 +418,20 @@ final class ChatSessionModel: ObservableObject {
         isSending = true
         lastError = nil
 
+        let previousStatus = status
+        compactionBaseline = messages.last(where: { $0.compaction != nil })?.id
+        isCompacting = true
+        markTurnStarted()
+        status = .running
+
         do {
             try await client.compactSession(sessionID: sessionID)
             draft = ""
-            compactionBaseline = messages.last(where: { $0.compaction != nil })?.id
-            isCompacting = true
-            status = .running
-            markTurnStarted()
             await refresh(client: client)
         } catch {
             lastError = error.localizedDescription
+            cancelTurnStart()
+            status = previousStatus
         }
 
         isSending = false
@@ -395,6 +484,100 @@ final class ChatSessionModel: ObservableObject {
         lastError = nil
     }
 
+    /// The main session started, or was woken by a subagent report.
+    func parentStarted() {
+        if !parentExecuting { snapshotExecution() }
+        parentExecuting = true
+        awaitingSubagentWake = false
+        if activityState.signals.waitingSubagents {
+            activityState.signals.waitingSubagents = false
+            publishActivity()
+        }
+        markRunning()
+    }
+
+    /// A child session (subagent) was created or started working. The chat
+    /// stays running while it works.
+    func subagentStarted(_ id: String) {
+        guard id != sessionID else { return }
+        let inserted = activeSubagents.insert(id).inserted
+        if !parentExecuting {
+            awaitingSubagentWake = false
+            holdForSubagents()
+        }
+        if !status.isRunning && !status.isAwaitingPermission {
+            markRunning()
+        }
+        if inserted { lastError = nil }
+    }
+
+    /// A child session ended its execution. Its report wakes the main agent:
+    /// the chat stays running here and is not finished until the main agent
+    /// finishes its next round.
+    func subagentFinished(_ id: String) {
+        activeSubagents.remove(id)
+        if !parentExecuting && activeSubagents.isEmpty && !awaitingSubagentWake {
+            awaitingSubagentWake = true
+            wakeBaselineCount = messages.count
+            wakeBaselineLastID = messages.last?.id
+        }
+        if !status.isRunning && !status.isAwaitingPermission {
+            markRunning()
+        }
+        if heldBySubagents { holdForSubagents() }
+    }
+
+    /// The main session ended an execution. Returns `true` only when no
+    /// subagent is still working and no wake is pending: otherwise the chat
+    /// does not end.
+    func parentEnded() -> Bool {
+        parentExecuting = false
+        return !heldBySubagents
+    }
+
+    /// Keeps the activity bar saying that the main agent waits for its
+    /// subagents, so the chat does not seem finished while they work or
+    /// before their report wakes it.
+    func holdForSubagents() {
+        guard heldBySubagents else { return }
+        if !status.isRunning && !status.isAwaitingPermission {
+            markRunning()
+        }
+
+        let previous = activityState
+        var waiting = AgentActivity()
+        waiting.agent = previous.agent ?? agentID
+        waiting.model = previous.model ?? model
+        waiting.startedAt = previous.startedAt ?? Date()
+        waiting.lastEventAt = Date()
+        waiting.tokens = previous.tokens
+        waiting.filesChanged = previous.filesChanged
+        waiting.signals = AgentActivity.Signals(waitingSubagents: true)
+        activityState = waiting
+        publishActivity()
+    }
+
+    /// Reconciles the subagent state with the server's active sessions when
+    /// a chat is opened or the stream reconnects.
+    func syncSubagents(active: Set<String>, parentRunning: Bool) {
+        let changed = active != activeSubagents
+        if changed { activeSubagents = active }
+
+        if parentRunning {
+            parentStarted()
+        } else if !active.isEmpty {
+            parentExecuting = false
+            awaitingSubagentWake = false
+            markRunning()
+            holdForSubagents()
+        } else if changed {
+            parentExecuting = false
+        }
+
+        if heldBySubagents { holdForSubagents() }
+        reconcileStatus()
+    }
+
     /// The turn starts in the app before the server announces it: the bar says
     /// "Preparing" from the first instant, with no empty gap.
     func markTurnStarted() {
@@ -405,6 +588,11 @@ final class ChatSessionModel: ObservableObject {
         turnStartedAt = Date()
         turnSettled = false
         settlingToken = nil
+        turnBaselineCount = messages.count
+        turnBaselineLastID = messages.last?.id
+        snapshotExecution()
+        parentExecuting = true
+        awaitingSubagentWake = false
 
         var fresh = AgentActivity()
         fresh.startedAt = Date()
@@ -417,9 +605,29 @@ final class ChatSessionModel: ObservableObject {
         publishActivity()
     }
 
+    /// Undoes a turn the app marked as started whose request failed: there is
+    /// nothing to wait for and no end to announce.
+    private func cancelTurnStart() {
+        turnToken += 1
+        turnStartedAt = nil
+        turnSettled = true
+        settlingToken = nil
+        parentExecuting = false
+        awaitingSubagentWake = false
+        isCompacting = false
+        compactionBaseline = nil
+        flushTask?.cancel()
+        flushTask = nil
+        activityState = AgentActivity()
+        partsState = []
+        publishActivity()
+        if heldBySubagents { holdForSubagents() }
+    }
+
     func markIdle() {
         // Lo que pasó en el turno que acaba de terminar: la tarjeta lo cuenta
         // y la app avisa de ello con una notificación.
+        let resultInThread = threadHasResult
         let wasRunning = status.isRunning || activityState.isActive
         let outcome: TurnOutcome
 
@@ -439,8 +647,11 @@ final class ChatSessionModel: ObservableObject {
         // it so the loading symbol does not stay forever.
         isCompacting = false
         compactionBaseline = nil
+        parentExecuting = false
+        awaitingSubagentWake = false
+        activeSubagents.removeAll()
 
-        if ChatRunState.hasResult(messages) {
+        if resultInThread {
             turnSettled = true
             turnStartedAt = nil
             clearLive()
@@ -470,12 +681,13 @@ final class ChatSessionModel: ObservableObject {
     ///
     /// La respuesta que ya había llegado por el flujo se queda aunque el
     /// servidor no la mande: nunca se pierde lo que se estaba viendo.
-    func settle(client: OpenCodeClient, token: Int) async {
+    func settle(client: OpenCodeClient, token: Int, force: Bool = false) async -> Bool {
         // El aviso es del turno `token`: si ya ha empezado otro, este es del
         // anterior y no puede cerrar el nuevo, que era lo que dejaba un turno
         // sí y otro sin resultado.
-        guard token == turnToken else { return }
-        guard settlingToken != token else { return }
+        guard token == turnToken else { return false }
+        if !force, heldBySubagents { return false }
+        guard settlingToken != token else { return false }
         settlingToken = token
         defer { if settlingToken == token { settlingToken = nil } }
 
@@ -490,7 +702,7 @@ final class ChatSessionModel: ObservableObject {
         }
 
         // La barra dice que está terminando mientras llega la respuesta.
-        if !ChatRunState.hasResult(messages) {
+        if !threadHasResult {
             var finishing = activityState
             finishing.signals.finishing = true
             activityState = finishing
@@ -498,15 +710,17 @@ final class ChatSessionModel: ObservableObject {
         }
 
         await refresh(client: client)
+        if !force, heldBySubagents { return false }
 
         // The final message may come a little after the end notice: it is read
         // a few more times, a little apart, before giving up.
         let deadline = Date().addingTimeInterval(20)
-        while token == turnToken, !stopped, !ChatRunState.hasResult(messages),
+        while token == turnToken, !stopped, !threadHasResult,
               Date() < deadline, !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 700_000_000)
-            guard token == turnToken else { return }
+            guard token == turnToken else { return false }
             await refresh(client: client)
+            if !force, heldBySubagents { return false }
 
             switch activityState.phase {
             case .failed, .interrupted:
@@ -517,11 +731,12 @@ final class ChatSessionModel: ObservableObject {
         }
 
         // El turno siguiente ya empezó: este aviso no puede cerrarlo.
-        guard token == turnToken else { return }
+        guard token == turnToken else { return false }
+        if !force, heldBySubagents { return false }
 
         // Si el servidor no la mandó, al menos se dice, en vez de dejar el
         // chat en «en espera» como si no hubiera nada que esperar.
-        if !ChatRunState.hasResult(messages), lastError == nil {
+        if !threadHasResult, lastError == nil {
             lastError = L(
                 "El servidor no ha enviado la respuesta de este turno.",
                 "The server has not sent this turn's answer."
@@ -529,6 +744,7 @@ final class ChatSessionModel: ObservableObject {
         }
 
         markIdle()
+        return true
     }
 
     /// El turno empezó y aún no tiene su respuesta en el hilo: se sigue

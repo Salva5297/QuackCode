@@ -144,6 +144,8 @@ final class AppModel: ObservableObject {
 
     private var eventStream: EventStream?
     private var refreshTasks: [String: Task<Void, Never>] = [:]
+    /// Child sessions (subagents) by their parent session.
+    private var subagents = SubagentTracker()
     private var hasLoadedWorkspace = false
     private var pendingReconnect = false
     private var isConnecting = false
@@ -340,7 +342,13 @@ final class AppModel: ObservableObject {
             // A permission may have been answered from a notification while
             // the app was away: the chat cards are brought in line again.
             Task { await refreshChatPermissions() }
-            if pendingReconnect || !eventsConnected {
+            if isBootstrapped, !isConnecting, connection == .connected, client != nil {
+                // Al volver a la app se abre un flujo nuevo: iOS suspende la
+                // tarea en segundo plano y la conexión puede quedarse a medias
+                // sin avisar, con lo que los eventos no llegaban hasta
+                // reiniciar la app.
+                restartEvents()
+            } else if pendingReconnect || !eventsConnected {
                 pendingReconnect = false
                 Task { await connect() }
             }
@@ -577,6 +585,10 @@ final class AppModel: ObservableObject {
         "session.created",
         "session.idle",
         "session.status",
+        "session.synthetic",
+        "session.deleted",
+        "session.inbox.enqueued",
+        "session.inbox.delivered",
         "session.execution.started",
         "session.execution.succeeded",
         "session.execution.failed",
@@ -704,6 +716,16 @@ final class AppModel: ObservableObject {
         )
     }
 
+    /// Drops the current event stream and opens a new one. The state goes
+    /// through disconnected so opening it resynchronises every chat.
+    private func restartEvents() {
+        guard let client else { return }
+        eventStream?.stop()
+        eventStream = nil
+        eventsConnected = false
+        startEvents(client)
+    }
+
     /// A session's status inside an event, whether it comes as text
     /// (`"idle"`) or inside an object (`{"type": "idle"}`).
     private static func statusString(_ value: JSONValue?) -> String? {
@@ -727,10 +749,50 @@ final class AppModel: ObservableObject {
             return
         }
 
+        // Las sesiones hijas (subagentes) trabajan en segundo plano y
+        // despiertan a su padre con un informe sintético. Se sigue su estado
+        // para no dar por terminado el chat cuando acaba un subagente.
+        if let change = subagents.apply(event) {
+            applySubagent(change)
+        }
+
         guard let sessionID = event.sessionID, let chat = chats[sessionID] else {
             return
         }
+        handleChatEvent(event, chat: chat, sessionID: sessionID)
+    }
 
+    /// Applies a subagent start/end to every open ancestor chat. A subagent
+    /// finishing never finishes the parent chat: its report wakes the main
+    /// agent, which has to finish its own final round.
+    private func applySubagent(_ change: SubagentChange) {
+        let child: String
+        let started: Bool
+        switch change {
+        case .started(let id):
+            child = id
+            started = true
+        case .finished(let id):
+            child = id
+            started = false
+        }
+
+        for ancestor in subagents.ancestors(of: child) {
+            guard let chat = chats[ancestor] else { continue }
+            if started {
+                chat.subagentStarted(child)
+            } else {
+                chat.subagentFinished(child)
+            }
+            scheduleRefresh(sessionID: ancestor)
+        }
+    }
+
+    private func handleChatEvent(
+        _ event: ServerEvent,
+        chat: ChatSessionModel,
+        sessionID: String
+    ) {
         // La selección del chat cambió (desde aquí o desde otro cliente): los
         // menús se ponen al día sin volver a leer el hilo.
         if applySelection(event, to: chat) {
@@ -756,31 +818,43 @@ final class AppModel: ObservableObject {
             return
         }
 
+        // Un informe de subagente (mensaje sintético) o su entrega en la
+        // bandeja despierta al agente principal: el hilo se vuelve a leer.
+        if event.type == "session.synthetic"
+            || event.type == "session.inbox.delivered"
+            || event.type == "session.inbox.enqueued" {
+            scheduleRefresh(sessionID: sessionID)
+            return
+        }
+
         if event.type == "session.status" {
             let data = event.payload["data"]
             // The server does not always put the status in the same place: it
-            // can come as text, as an object or hanging from `status`.
+            // can come as text, as an object or hanging from `status`. The
+            // API's busy state is `busy` (or `retry` while it tries again).
             let status = Self.statusString(data?["status"])
                 ?? Self.statusString(data?["type"])
                 ?? Self.statusString(data)
 
             if status == "idle" {
-                finishChatRun(chat)
-            } else if status == "running" {
-                chat.markRunning()
+                finishMainRun(chat)
+            } else if status == "running" || status == "busy" || status == "retry" {
+                chat.parentStarted()
                 scheduleRefresh(sessionID: sessionID)
             }
             return
         }
 
         if Self.runningEvents.contains(event.type) {
-            chat.markRunning()
+            chat.parentStarted()
             scheduleRefresh(sessionID: sessionID)
             return
         }
 
         if Self.idleEvents.contains(event.type) || event.type == "session.idle" {
-            finishChatRun(chat)
+            let force = event.type == "session.execution.failed"
+                || event.type == "session.execution.interrupted"
+            finishMainRun(chat, force: force)
             return
         }
 
@@ -799,6 +873,24 @@ final class AppModel: ObservableObject {
                 chat.title = title
             }
             return
+        }
+    }
+
+    /// The main agent ended its execution. If it still has subagents working
+    /// —or a report has to wake it— the chat does not finish: it stays in
+    /// progress until the agent that launched them finishes its final round.
+    private func finishMainRun(_ chat: ChatSessionModel, force: Bool = false) {
+        if force {
+            _ = chat.parentEnded()
+            finishChatRun(chat, force: true)
+            return
+        }
+
+        if chat.parentEnded() {
+            finishChatRun(chat)
+        } else {
+            chat.holdForSubagents()
+            scheduleRefresh(sessionID: chat.sessionID)
         }
     }
 
@@ -829,7 +921,16 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    private func finishChatRun(_ chat: ChatSessionModel) {
+    private func finishChatRun(_ chat: ChatSessionModel, force: Bool = false) {
+        if !force, chat.hasPendingSubagents {
+            // El agente principal acabó su ronda pero sus subagentes siguen
+            // trabajando o falta que su informe lo despierte: el chat no se
+            // corta aquí.
+            chat.holdForSubagents()
+            scheduleRefresh(sessionID: chat.sessionID)
+            return
+        }
+
         Task {
             // El aviso de fin llega a veces antes que el mensaje final: el
             // hilo se sigue leyendo hasta que trae la respuesta y solo
@@ -842,7 +943,8 @@ final class AppModel: ObservableObject {
 
             let sessionID = chat.sessionID
             let token = chat.turnToken
-            await chat.settle(client: client, token: token)
+            let finished = await chat.settle(client: client, token: token, force: force)
+            guard finished else { return }
             await chat.refreshPermissions(client: client)
 
             // La pestaña que no se está mirando cuenta el turno acabado.
@@ -894,6 +996,7 @@ final class AppModel: ObservableObject {
 
         refreshTasks[sessionID] = Task { [weak self] in
             var quiet = 0
+            var tick = 0
 
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -902,11 +1005,19 @@ final class AppModel: ObservableObject {
 
                 await self.refreshChat(sessionID, countUnread: false)
 
+                // El flujo de eventos puede caerse o quedarse mudo: los
+                // permisos se leen también de vez en cuando del servidor,
+                // para que su tarjeta no espere a otro prompt.
+                tick += 1
+                if tick % 3 == 0, let client = self.client {
+                    await chat.refreshPermissions(client: client)
+                }
+
                 // Se sigue leyendo mientras el turno trabaja **y** hasta que su
                 // respuesta está en el hilo: el aviso de fin puede no llegar o
                 // llegar antes que el mensaje, y el resultado tiene que salir
                 // sin mandar otro prompt.
-                if chat.status.isRunning || chat.isAwaitingResult {
+                if chat.status.isRunning || chat.isAwaitingResult || chat.hasPendingSubagents {
                     quiet = 0
                 } else {
                     quiet += 1
@@ -937,6 +1048,7 @@ final class AppModel: ObservableObject {
     private func resyncChats() async {
         guard let client else { return }
 
+        var open: [ChatSessionModel] = []
         for item in tabs {
             guard case .chat(let sessionID) = item.tab,
                   let chat = chats[sessionID]
@@ -945,6 +1057,57 @@ final class AppModel: ObservableObject {
             }
             await chat.refresh(client: client)
             await chat.refreshPermissions(client: client)
+            open.append(chat)
+        }
+
+        // Los subagentes pueden seguir trabajando tras la reconexión: se
+        // leen las sesiones activas y las hijas para no dar el turno por
+        // terminado antes de que acabe el agente principal.
+        await syncSubagents(for: open, client: client)
+
+        for chat in open
+        where chat.status.isRunning || chat.isAwaitingResult || chat.hasPendingSubagents {
+            scheduleRefresh(sessionID: chat.sessionID)
+        }
+    }
+
+    /// Rebuilds the child-session relation and which subagents are working
+    /// from the server's active sessions (on reconnect and when a chat opens).
+    private func syncSubagents(
+        for openChats: [ChatSessionModel],
+        client: OpenCodeClient
+    ) async {
+        guard !openChats.isEmpty else { return }
+        let activeIDs = try? await client.activeSessions()
+
+        for chat in openChats {
+            var descendants: [ServerSession] = []
+            var queue = [chat.sessionID]
+            var seen: Set<String> = []
+            var complete = true
+
+            while let parent = queue.popLast(), seen.insert(parent).inserted {
+                guard descendants.count < 100 else { break }
+                do {
+                    let children = try await client.childSessions(parentID: parent)
+                    for child in children where child.parentID != nil {
+                        subagents.link(child: child.id, parent: parent, fork: child.isFork)
+                        descendants.append(child)
+                        queue.append(child.id)
+                    }
+                } catch {
+                    complete = false
+                    break
+                }
+            }
+
+            guard let activeIDs, complete else { continue }
+            subagents.setRunning(activeIDs)
+            let active = subagents.runningDescendants(of: chat.sessionID)
+            chat.syncSubagents(
+                active: active,
+                parentRunning: activeIDs.contains(chat.sessionID)
+            )
         }
     }
 
@@ -1293,10 +1456,11 @@ final class AppModel: ObservableObject {
                 // chat: el catálogo se vuelve a leer si hace un rato que no
                 // se hace (no se pide para cada pestaña).
                 await loadCatalog()
+                await syncSubagents(for: [chat], client: client)
 
                 // Un turno que ya estaba en marcha al abrir la pestaña se
                 // sigue leyendo hasta tener su respuesta.
-                if chat.status.isRunning || chat.isAwaitingResult {
+                if chat.status.isRunning || chat.isAwaitingResult || chat.hasPendingSubagents {
                     scheduleRefresh(sessionID: sessionID)
                 }
             }
@@ -1751,6 +1915,10 @@ final class AppModel: ObservableObject {
 
             default:
                 await chat.run(command: command, client: client)
+                // A server command (for example `/init`) can start a turn:
+                // the thread is read even if the event stream does not
+                // announce it.
+                scheduleRefresh(sessionID: sessionID)
                 return
             }
         }
@@ -1760,7 +1928,7 @@ final class AppModel: ObservableObject {
         // Even if the event stream is slow to announce the start —or misses
         // the end—, the thread is polled: its process is seen from the first
         // moment and its answer arrives without sending another prompt.
-        if chat.status.isRunning || chat.isAwaitingResult {
+        if chat.status.isRunning || chat.isAwaitingResult || chat.hasPendingSubagents {
             scheduleRefresh(sessionID: sessionID)
         }
     }
@@ -1771,7 +1939,7 @@ final class AppModel: ObservableObject {
     func compact(sessionID: String) async {
         guard let client, let chat = chats[sessionID] else { return }
         await chat.compact(client: client)
-        if chat.status.isRunning {
+        if chat.status.isRunning || chat.hasPendingSubagents {
             scheduleRefresh(sessionID: sessionID)
         }
     }
@@ -1886,6 +2054,11 @@ final class AppModel: ObservableObject {
         guard let client, let chat = chats[permission.sessionID] else { return }
         await chat.reply(permission: permission, reply: reply, client: client)
         PermissionNotifier.shared.clear(id: permission.id)
+        // Contestado el permiso, el turno sigue: se vuelve a leer aunque el
+        // flujo de eventos no lo anuncie.
+        if chat.status.isRunning || chat.isAwaitingResult || chat.hasPendingSubagents {
+            scheduleRefresh(sessionID: chat.sessionID)
+        }
     }
 
     /// Turns the permission notifications on or off from Settings. Turning them
@@ -2152,6 +2325,7 @@ final class AppModel: ObservableObject {
         }
         terminals = [:]
         chats = [:]
+        subagents = SubagentTracker()
         browsers = [:]
         files = [:]
         serverDirectoryCache = nil

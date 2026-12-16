@@ -94,6 +94,44 @@ enum SelfCheck {
             check("Evento desconocido: se descarta") {
                 ServerEvent(json: #"{"data":{}}"#) == nil
             },
+            check("Flujo SSE: cada evento acaba en su línea en blanco") {
+                let text = """
+                : keepalive
+                event: session.text.delta
+                data: {"type":"session.text.delta","data":{"sessionID":"s","delta":"hola"}}
+
+                data: {"type":"session.idle","data":{"sessionID":"s"}}
+
+                """
+                var parser = SSEParser()
+                var events: [ServerEvent] = []
+                for byte in text.utf8 {
+                    if let message = parser.consume(byte),
+                       let event = ServerEvent(sse: message) {
+                        events.append(event)
+                    }
+                }
+                if let message = parser.finish(), let event = ServerEvent(sse: message) {
+                    events.append(event)
+                }
+                return events.map(\.type) == ["session.text.delta", "session.idle"]
+                    && events.last?.sessionID == "s"
+            },
+            check("Subagente: termina con su padre, no antes") {
+                var tracker = SubagentTracker()
+                guard let child = ServerEvent(json: """
+                {"type":"session.created","data":{"sessionID":"ses_hijo","parentID":"ses_padre"}}
+                """) else { return false }
+                guard tracker.apply(child) == .started("ses_hijo") else { return false }
+
+                guard let childEnd = ServerEvent(json: """
+                {"type":"session.execution.succeeded","data":{"sessionID":"ses_hijo"}}
+                """) else { return false }
+                guard tracker.apply(childEnd) == .finished("ses_hijo") else { return false }
+
+                return tracker.ancestors(of: "ses_hijo") == ["ses_padre"]
+                    && tracker.runningDescendants(of: "ses_padre").isEmpty
+            },
             check("Tecla Ctrl+C") {
                 TerminalKeyTable.sequence(for: TerminalKeyChord(key: "c", control: true)) == "\u{03}"
             },

@@ -22,6 +22,22 @@ final class EventRouterTests: XCTestCase {
         XCTAssertNil(EventRouter.sessionID(in: Fixture.json("[1,2]")))
     }
 
+    func testParentIDShapes() {
+        XCTAssertEqual(
+            EventRouter.parentID(in: Fixture.json(#"{"data":{"parentID":"ses_p1"}}"#)),
+            "ses_p1"
+        )
+        XCTAssertEqual(
+            EventRouter.parentID(in: Fixture.json(#"{"parentID":"ses_p2"}"#)),
+            "ses_p2"
+        )
+        XCTAssertEqual(
+            EventRouter.parentID(in: Fixture.json(#"{"data":{"session":{"parentID":"ses_p3"}}}"#)),
+            "ses_p3"
+        )
+        XCTAssertNil(EventRouter.parentID(in: Fixture.json(#"{"data":{}}"#)))
+    }
+
     func testPtyIDShapes() {
         XCTAssertEqual(EventRouter.ptyID(in: Fixture.json(#"{"ptyID":"pty_1"}"#)), "pty_1")
         XCTAssertEqual(EventRouter.ptyID(in: Fixture.json(#"{"data":{"ptyID":"pty_2"}}"#)), "pty_2")
@@ -185,6 +201,22 @@ final class OpenCodeClientTests: XCTestCase {
 
         let trailing = try client("http://10.0.0.2:4096/")
         XCTAssertEqual(trailing.baseURL.absoluteString, "http://10.0.0.2:4096")
+    }
+
+    func testActiveSessionIDsShapes() {
+        let running = Fixture.json("""
+        {"data":{"ses_1":{"type":"running"},"ses_2":{"type":"running"},"ses_3":{"type":"idle"}}}
+        """)
+        XCTAssertEqual(OpenCodeClient.activeSessionIDs(from: running), ["ses_1", "ses_2"])
+
+        let list = Fixture.json("""
+        {"data":[{"id":"ses_4"},{"id":"ses_5"}]}
+        """)
+        XCTAssertEqual(OpenCodeClient.activeSessionIDs(from: list), ["ses_4", "ses_5"])
+
+        let plain = Fixture.json(#"{"sessions":["ses_6"]}"#)
+        XCTAssertEqual(OpenCodeClient.activeSessionIDs(from: plain), ["ses_6"])
+        XCTAssertEqual(OpenCodeClient.activeSessionIDs(from: Fixture.json("{}")), [])
     }
 
     func testEventStreamRequest() throws {

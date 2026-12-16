@@ -294,6 +294,17 @@ Each chat tab is an OpenCode session.
   the next one, which used to leave every other turn «en espera» with no
   result until another prompt was sent. The stream and the notice are left
   behind when a turn starts.
+- Subagents run in the background in child sessions: the parent can end its
+  round while they work, and each child sends its reply to the parent as a
+  synthetic `<background-result kind="subagent">` message and wakes it when it
+  goes idle. The chat stays in progress while a subagent works —the bar says
+  **Esperando a los subagentes**— and does not finish when the subagent ends:
+  it finishes when the main agent that launched it finishes its final round.
+  The parent relation comes from `session.created` (`parentID`) and from
+  `GET /api/session?parentID=…`; `GET /api/session/active` rebuilds which
+  subagents are working on reconnect or when a chat opens, and
+  `session.synthetic` / `session.inbox.delivered` bring the report into the
+  thread. Forks are child sessions too, but they are not subagents.
 - If the server sends nothing for more than 20 s, the bar says so —"no news 25 s"
   — instead of pretending the agent is still working.
 - When it ends, the steps fold on their own to leave the conversation clean.
@@ -594,14 +605,21 @@ API assumptions:
   own.
 - `POST /api/session` takes `agent`, `model` (with its `variant`) and
   `location`: a new session is created already on the last used selection.
-  `GET /api/session/{id}` answers its `agent` and `model` when it has one.
+  `GET /api/session/{id}` answers its `agent` and `model` when it has one, and
+  `parentID` when it is a child session. `GET /api/session?parentID=…` lists a
+  session's children and `GET /api/session/active` the sessions whose agent is
+  running right now.
 - The `/api/event` stream is filtered by `types` and feeds the turn bar:
   `session.execution.*`, `session.step.*`, `session.text.*`,
   `session.reasoning.*`, `session.tool.*`, `session.retry.scheduled`,
   `session.compaction.*`, `permission.*` and `form.*`. Each event is reduced to a
   phase, duplicates are discarded by `ordinal` as are the ones that arrive late,
   and the thread still rules: `/api/session/{id}/message` is what is read and
-  what survives a reconnection. `agent.updated`, `model.updated`,
+  what survives a reconnection. The stream is read byte by byte and dispatched
+  on the empty line that closes each event: `bytes.lines` drops those empty
+  lines, so read with it no event was ever delivered and the app was left with
+  the thread polling alone. The name in the SSE `event:` field is used when the
+  JSON payload does not carry its `type`. `agent.updated`, `model.updated`,
   `provider.updated`, `config.updated` and `location.reload` read the catalogue
   again, and `session.agent.selected` and `session.model.selected` put the chat's
   menus in line with a selection another client made.
@@ -661,7 +679,9 @@ conversations.
 - The thread rules the stream: once the server has closed the turn's message,
   nothing from the stream reopens a step, changes its output or is added behind
   it. A step the stream missed the notice of used to stay «running» for ever,
-  with the answer underneath and no way to see it until another prompt.
+  with the answer underneath and no way to see it until another prompt. Each
+  turn also remembers the thread it started from: a reading that still returns
+  the previous turn does not close the new one or throw away its live answer.
 - While the agent writes, the thread follows the end **without animation** (an
   animation for every piece left the scroll behind and the thread short of its
   end); the animation is kept for the close of the turn and for the **New
@@ -672,8 +692,12 @@ conversations.
   UTF-8 is dropped in a bounded loop, not byte by byte.
 - Connecting does not happen twice at once (the start, the return to the
   foreground and **Reconnect**): one event stream and one poll per server.
-  Coming back to the foreground resumes the poll of the sessions that are still
-  working.
+  Coming back to the foreground opens a fresh event stream — iOS can suspend
+  the task and leave the connection half open without reporting an error — and
+  resumes the poll of the sessions that are still working.
+- The poll also reads the pending permissions every few readings, so a
+  permission card still appears if the event stream is down, and a chat opened
+  with its message still open starts being read again.
 - A tab opened with no connection no longer stays on **Preparing tab**: it keeps
   its view and loads when the server is back.
 
@@ -684,8 +708,9 @@ the bar shows stays bounded.
 ## Checks
 
 In **Settings → Self-checks** the pure-logic tests run: tab and workspace
-serialisation, event routing by `sessionID`, key table and own keyboard, browser
-URL validation, message parser, QR code reading and saved servers.
+serialisation, event routing by `sessionID`, the SSE parser and its blank-line
+event boundaries, subagent tracking, key table and own keyboard, browser URL
+validation, message parser, QR code reading and saved servers.
 
 The unit tests live in `Tests/OpencodeCoreTests` and run on the Mac with
 `swift test` from the repository root. `Package.swift` compiles only the pure
@@ -693,7 +718,10 @@ logic (models, parsers, HTTP and WebSocket client, key table, file tree,
 Markdown, addresses and pairing), so they need neither simulator nor server. They
 cover tabs and workspace, connect links and QR, saved servers, message parser,
 the turn activity (from the event to the phase, with duplicates and out-of-order
-events), the mixing of the thread and the stream, Markdown in blocks, models,
+events), the mixing of the thread and the stream, the SSE stream parser
+(blank-line boundaries, chunk sizes, CRLF/CR, comments, UTF-8 split, event
+names and final flush), the subagent tree (child sessions, nested subagents,
+forks, status changes and active-session sync), Markdown in blocks, models,
 agents and slash commands, the key table and the PTY frames, file chunking,
 browser URLs, Tailscale detection, the permissions kept for their notifications,
 the dictation's text (what is heard is cleaned and joined to the draft, never in

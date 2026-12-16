@@ -353,6 +353,30 @@ final class ChatOverlayTests: XCTestCase {
         )
     }
 
+    /// A finished message from the previous turn does not hide the live answer
+    /// of the new turn while `/message` still returns the old thread.
+    func testPreviousFinishedTurnDoesNotHideTheNewLiveAnswer() {
+        let server = messages("""
+        {"data":[{"id":"u","type":"user","text":"antes","time":{"created":1}},
+          {"id":"a1","type":"assistant","time":{"created":2,"completed":3},"content":[
+            {"type":"text","text":"listo"}
+          ]}]}
+        """)
+
+        let live = [LivePart(id: "a2-text-0", kind: .text, text: "respuesta nueva")]
+        let merged = ChatOverlay.merge(server, live: live, active: true, messageID: "a2")
+
+        XCTAssertEqual(merged.count, 3)
+        XCTAssertEqual(merged.last?.id, "a2")
+        XCTAssertEqual(merged.last?.answer, "respuesta nueva")
+
+        // Aunque el turno ya se haya dado por terminado en la app, la
+        // respuesta del flujo se sigue viendo hasta que el hilo la traiga.
+        let idle = ChatOverlay.merge(server, live: live, active: false, messageID: "a2")
+        XCTAssertEqual(idle.count, 3)
+        XCTAssertEqual(idle.last?.answer, "respuesta nueva")
+    }
+
     /// The turn ended and the stream missed the notice of a step: the closed
     /// thread rules, and the result is not left under an «execute» still going.
     func testClosedThreadIgnoresTheStreamAtTheEnd() {

@@ -234,14 +234,55 @@ struct OpenCodeClient {
     }
 
     /// Sessions that already exist on the server, to reopen them from the app.
-    func sessions() async throws -> [ServerSession] {
-        guard let request = makeRequest("GET", path: "/api/session") else {
+    /// `parentID` lists only the child sessions created under that session.
+    func sessions(parentID: String? = nil) async throws -> [ServerSession] {
+        var query: [URLQueryItem] = []
+        if let parentID, !parentID.isEmpty {
+            query.append(URLQueryItem(name: "parentID", value: parentID))
+        }
+        guard let request = makeRequest("GET", path: "/api/session", query: query) else {
             throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
         }
 
         let json = try decodeJSON(try await send(request))
         let values = json["data"]?.arrayValue ?? json.arrayValue ?? []
         return values.compactMap { ServerSession.parse($0) }
+    }
+
+    /// Child sessions created under `parentID` (subagents and forks).
+    func childSessions(parentID: String) async throws -> [ServerSession] {
+        try await sessions(parentID: parentID)
+    }
+
+    /// Sessions whose agent is running right now on the server. Sessions
+    /// missing from the answer are idle.
+    func activeSessions() async throws -> Set<String> {
+        guard let request = makeRequest("GET", path: "/api/session/active") else {
+            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+        }
+
+        let json = try decodeJSON(try await send(request))
+        return Self.activeSessionIDs(from: json)
+    }
+
+    /// Reads the active sessions answer, either as a map of session IDs to
+    /// `{type: "running"}` or as a list of sessions.
+    static func activeSessionIDs(from json: JSONValue) -> Set<String> {
+        let data = json["data"]
+
+        if let object = data?.objectValue {
+            var active: Set<String> = []
+            for (id, value) in object {
+                if let type = value["type"]?.stringValue, type != "running" { continue }
+                active.insert(id)
+            }
+            return active
+        }
+
+        let values = data?.arrayValue ?? json["sessions"]?.arrayValue ?? []
+        return Set(values.compactMap {
+            $0.stringValue ?? $0["id"]?.stringValue ?? $0["sessionID"]?.stringValue
+        })
     }
 
     /// Deletes a server session (and its child sessions).
@@ -792,6 +833,12 @@ struct OpenCodeClient {
             return nil
         }
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        // Sin caché intermedia ni compresión: un proxy que guarde o comprima
+        // la respuesta retiene los eventos hasta llenar su búfer y el chat se
+        // queda a medias hasta el siguiente prompt.
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         request.timeoutInterval = 60 * 60
         return request
     }

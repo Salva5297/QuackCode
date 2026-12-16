@@ -16,6 +16,7 @@ struct AgentActivity: Equatable {
         case runningTool(String)
         case waitingPermission(String)
         case waitingForm
+        case waitingSubagents
         case compacting
         case retrying(attempt: Int, at: Date, message: String)
         case finishing
@@ -55,6 +56,9 @@ struct AgentActivity: Equatable {
         var runningTool: String?
         var permission: String?
         var form = false
+        /// The main agent ended its round and waits for its subagents to
+        /// finish and wake it with their reports.
+        var waitingSubagents = false
         var compacting = false
         var retrying: Retry?
         var finishing = false
@@ -95,6 +99,7 @@ struct AgentActivity: Equatable {
             if writing { return .writing }
             if thinking { return .thinking }
             if finishing { return .finishing }
+            if waitingSubagents { return .waitingSubagents }
             if starting { return .starting }
             return .idle
         }
@@ -186,6 +191,8 @@ extension AgentActivity.Phase {
             return "lock"
         case .waitingForm:
             return "list.bullet.rectangle"
+        case .waitingSubagents:
+            return "person.2"
         case .compacting:
             return "rectangle.compress.vertical"
         case .retrying:
@@ -223,6 +230,8 @@ extension AgentActivity {
             return L("Esperando permiso", "Waiting for permission")
         case .waitingForm:
             return L("Esperando formulario", "Waiting for a form")
+        case .waitingSubagents:
+            return L("Esperando a los subagentes", "Waiting for subagents")
         case .compacting:
             return L("Compactando contexto", "Compacting context")
         case .retrying(let attempt, _, _):
@@ -443,18 +452,25 @@ enum ChatOverlay {
         // El cierre del mensaje manda: si el hilo ya lo ha cerrado, el flujo
         // sobra. Solo rellena un mensaje abierto; si no, un paso que el
         // servidor tenía terminado volvía a «en curso» y el resultado se
-        // quedaba debajo de un «execute» que no acababa nunca.
+        // quedaba debajo de un «execute» que no acababa nunca. Un mensaje
+        // cerrado de un turno anterior no tapa la respuesta del turno nuevo
+        // que aún no está en el hilo.
         if let index = messages.lastIndex(where: { $0.role == .assistant }),
            messages[index].isFinished,
            !messages[index].hasRunningStep,
-           !messages[(index + 1)...].contains(where: { $0.role == .user }) {
+           !messages[(index + 1)...].contains(where: { $0.role == .user }),
+           messageID == nil || messageID?.isEmpty == true || messages[index].id == messageID {
             return messages
         }
 
         // Lo que llegó por el flujo se queda hasta que el servidor lo tenga en
         // `/message`, aunque el turno ya haya acabado: al terminar se tiraba y
-        // el chat se quedaba sin el resultado que estaba enseñando.
-        guard active || !ChatRunState.hasResult(messages), !live.isEmpty else {
+        // el chat se quedaba sin el resultado que estaba enseñando. Una
+        // respuesta cerrada de otro mensaje (el turno anterior) no cuenta.
+        let missingMessage = messageID.map { id in
+            !id.isEmpty && !messages.contains(where: { $0.id == id })
+        } ?? false
+        guard active || !ChatRunState.hasResult(messages) || missingMessage, !live.isEmpty else {
             return messages
         }
 
@@ -564,7 +580,7 @@ enum ChatOverlay {
     ) -> Int? {
         var seen = 0
         for (index, block) in blocks.enumerated()
-        where block.kind == .tool && (block.title ?? "") == title {
+        where block.kind == .tool && block.title == title {
             if seen == n { return index }
             seen += 1
         }
@@ -617,6 +633,10 @@ enum ChatOverlay {
 /// Turns the server events into the turn's state and into the steps that are
 /// arriving. It tolerates missing fields, repeated events and old events.
 enum AgentActivityReducer {
+    /// The message identifier in the stream events: the server calls it
+    /// `assistantMessageID`; older replies used `messageID`.
+    private static let messageKeys = ["assistantMessageID", "messageID", "messageId"]
+
     static func apply(
         _ event: ServerEvent,
         to activity: inout AgentActivity,
@@ -626,9 +646,19 @@ enum AgentActivityReducer {
         let sources = self.sources(event)
         activity.lastEventAt = now
 
+        // El mensaje del turno puede venir en cualquier evento del flujo (el
+        // texto, el razonamiento o la herramienta): se guarda aquí para que lo
+        // que llega por el flujo se dibuje con el id del mensaje del hilo y no
+        // se quede sin enseñar hasta que `/message` lo tenga. El servidor lo
+        // llama `assistantMessageID`.
+        if let messageID = string(sources, messageKeys), !messageID.isEmpty {
+            activity.messageID = messageID
+        }
+
         switch event.type {
         case "session.execution.started":
             var fresh = AgentActivity()
+            fresh.messageID = string(sources, messageKeys)
             fresh.agent = string(sources, ["agent", "agentID", "agentName"])
             fresh.model = ModelRef.parse(first(sources, ["model"]))
             fresh.startedAt = now
@@ -641,7 +671,7 @@ enum AgentActivityReducer {
             if activity.startedAt == nil { activity.startedAt = now }
             activity.agent = string(sources, ["agent", "agentID", "agentName"]) ?? activity.agent
             activity.model = ModelRef.parse(first(sources, ["model"])) ?? activity.model
-            activity.messageID = string(sources, ["messageID", "messageId"]) ?? activity.messageID
+            activity.messageID = string(sources, messageKeys) ?? activity.messageID
             begin(thinking: true, in: &activity)
 
         case "session.step.first-token":
@@ -677,6 +707,7 @@ enum AgentActivityReducer {
             callTool(sources, in: &activity, parts: &parts, now: now)
 
         case "session.tool.progress":
+            activity.signals.waitingSubagents = false
             if let progress = ToolPresentation.progress(
                 first(sources, ["metadata", "progress", "message", "detail"])
             ) {
@@ -781,8 +812,10 @@ enum AgentActivityReducer {
         case "session.status":
             // A fallback, not the main source: it only raises or lowers the
             // turn when the rest of the notices do not arrive.
-            switch statusValue(event.payload) {
-            case "running":
+            let status = statusValue(event.payload)
+            switch status {
+            case "running", "busy", "retry":
+                activity.signals.waitingSubagents = false
                 if activity.signals == AgentActivity.Signals() {
                     activity.signals.starting = true
                 }
@@ -807,6 +840,7 @@ enum AgentActivityReducer {
         activity.signals.runningTool = nil
         activity.signals.retrying = nil
         activity.signals.finishing = false
+        activity.signals.waitingSubagents = false
         activity.signals.failure = nil
     }
 
@@ -820,7 +854,7 @@ enum AgentActivityReducer {
     ) {
         let ended = type.hasSuffix(".ended")
         let label = kind == .text ? "text" : "reasoning"
-        let messageID = string(sources, ["messageID", "messageId"]) ?? activity.messageID ?? "live"
+        let messageID = string(sources, messageKeys) ?? activity.messageID ?? "live"
         let key = "\(messageID)-\(label)"
 
         let ordinal = number(sources, ["ordinal", "index"])
@@ -857,6 +891,7 @@ enum AgentActivityReducer {
         }
 
         activity.signals.starting = false
+        activity.signals.waitingSubagents = false
         if kind == .text {
             activity.signals.writing = !ended
             activity.signals.thinking = false
@@ -879,6 +914,7 @@ enum AgentActivityReducer {
         activity.signals.starting = false
         activity.signals.thinking = false
         activity.signals.writing = false
+        activity.signals.waitingSubagents = false
         activity.signals.preparingTool = name
         activity.signals.runningTool = nil
         activity.detail = name
@@ -961,6 +997,7 @@ enum AgentActivityReducer {
         activity.signals.starting = false
         activity.signals.thinking = false
         activity.signals.writing = false
+        activity.signals.waitingSubagents = false
         activity.signals.runningTool = name
         activity.signals.preparingTool = nil
         activity.progress = nil
@@ -999,6 +1036,7 @@ enum AgentActivityReducer {
 
         activity.signals.runningTool = nil
         activity.signals.preparingTool = nil
+        activity.signals.waitingSubagents = false
         activity.progress = nil
         if let failure, !failure.isEmpty {
             activity.detail = failure

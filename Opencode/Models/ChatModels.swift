@@ -9,6 +9,12 @@ struct ServerSession: Hashable {
     /// Session the app created only to host its persistent terminals. It is
     /// not a chat and is not offered in "Server sessions".
     var isTerminalHost: Bool = false
+    /// The session it was created under: subagents are child sessions that
+    /// work in the background and report back to their parent.
+    var parentID: String? = nil
+    /// A fork copies another session; it is a child too, but it is not a
+    /// subagent working for its parent.
+    var isFork: Bool = false
 
     static func parse(_ value: JSONValue) -> ServerSession? {
         guard let id = value["id"]?.stringValue else { return nil }
@@ -18,7 +24,9 @@ struct ServerSession: Hashable {
             title: value["title"]?.stringValue,
             updated: value["time"]?["updated"]?.doubleValue ?? 0,
             selection: SessionSelection.parse(value),
-            isTerminalHost: metadata?["kind"]?.stringValue == "terminal"
+            isTerminalHost: metadata?["kind"]?.stringValue == "terminal",
+            parentID: value["parentID"]?.stringValue,
+            isFork: value["fork"]?.objectValue != nil
         )
     }
 }
@@ -208,6 +216,20 @@ enum ChatRunState {
         return assistant.isFinished && !assistant.hasRunningStep && hasResult(messages)
     }
 
+    /// The thread itself shows the agent still working: its message is open
+    /// or keeps a step in progress, with no later user prompt. It is what
+    /// starts the polling again when a chat is opened with the turn already
+    /// running on the server.
+    static func isWorking(_ messages: [ChatMessage]) -> Bool {
+        guard let index = messages.lastIndex(where: { $0.role == .assistant }) else {
+            return false
+        }
+        if messages[(index + 1)...].contains(where: { $0.role == .user }) {
+            return false
+        }
+        return !messages[index].isFinished || messages[index].hasRunningStep
+    }
+
     /// The thread already carries what the turn answers: the answer's text or a
     /// step (a tool, a command) to show. An agent message that has arrived
     /// with nothing in it is not a result yet.
@@ -222,6 +244,170 @@ enum ChatRunState {
         return assistant.blocks.contains { block in
             block.kind != .text && block.kind != .reasoning
         }
+    }
+}
+
+/// What a subagent event changes in its parent chat.
+enum SubagentChange: Equatable {
+    case started(String)
+    case finished(String)
+}
+
+/// Parent/child relation of sessions and the subagent sessions still working.
+///
+/// Subagents always run in the background in child sessions: the parent can end
+/// its execution while they work, and each child wakes it with a synthetic
+/// `<background-result kind="subagent">` message when it goes idle. The chat
+/// must stay running until the main agent finishes its final round, not when a
+/// subagent ends.
+struct SubagentTracker: Equatable {
+    /// Direct parent of each child session.
+    private(set) var parents: [String: String] = [:]
+    /// Child sessions that are subagents (a fork copies a session, it does not
+    /// work for its parent).
+    private(set) var subagentIDs: Set<String> = []
+    /// Subagent sessions whose execution is still working.
+    private(set) var running: Set<String> = []
+
+    static let endEvents: Set<String> = [
+        "session.execution.succeeded",
+        "session.execution.failed",
+        "session.execution.interrupted",
+        "session.idle"
+    ]
+
+    static let runningEvents: Set<String> = [
+        "session.execution.started",
+        "session.step.started",
+        "session.step.first-token",
+        "session.step.failed",
+        "session.text.started",
+        "session.text.delta",
+        "session.text.ended",
+        "session.reasoning.started",
+        "session.reasoning.delta",
+        "session.reasoning.ended",
+        "session.tool.input.started",
+        "session.tool.input.delta",
+        "session.tool.input.ended",
+        "session.tool.called",
+        "session.tool.progress",
+        "session.tool.success",
+        "session.tool.failed",
+        "session.retry.scheduled",
+        "session.compaction.started",
+        "session.compaction.delta"
+    ]
+
+    mutating func link(child: String, parent: String, fork: Bool = false) {
+        guard !child.isEmpty, !parent.isEmpty, child != parent else { return }
+        parents[child] = parent
+        if fork {
+            subagentIDs.remove(child)
+            running.remove(child)
+        } else {
+            subagentIDs.insert(child)
+        }
+    }
+
+    /// Applies a server event. `session.created` with a `parentID` starts a
+    /// child session working (subagents run in the background as soon as they
+    /// are created); the child's execution end stops it. Only the parent's own
+    /// execution end can finish the chat.
+    mutating func apply(_ event: ServerEvent) -> SubagentChange? {
+        let type = event.type
+
+        if type == "session.created" {
+            guard let child = event.sessionID,
+                  let parent = EventRouter.parentID(in: event.payload),
+                  !child.isEmpty, !parent.isEmpty, child != parent
+            else {
+                return nil
+            }
+            link(child: child, parent: parent)
+            return running.insert(child).inserted ? .started(child) : nil
+        }
+
+        if type == "session.forked" {
+            if let child = event.sessionID,
+               let parent = EventRouter.parentID(in: event.payload) {
+                link(child: child, parent: parent, fork: true)
+            }
+            return nil
+        }
+
+        guard let session = event.sessionID, isSubagent(session) else {
+            return nil
+        }
+
+        if type == "session.deleted" {
+            return running.remove(session) != nil ? .finished(session) : nil
+        }
+
+        if type == "session.status" {
+            let status = Self.status(event.payload)
+            if status == "idle" {
+                return running.remove(session) != nil ? .finished(session) : nil
+            }
+            if status == "busy" || status == "retry" || status == "running" {
+                return running.insert(session).inserted ? .started(session) : nil
+            }
+            return nil
+        }
+
+        // A synthetic report (from a grandchild) or an inbox delivery wakes
+        // this child: it runs again until its execution ends.
+        if type == "session.synthetic" || type == "session.inbox.delivered" {
+            return running.insert(session).inserted ? .started(session) : nil
+        }
+
+        if Self.endEvents.contains(type) {
+            return running.remove(session) != nil ? .finished(session) : nil
+        }
+
+        if Self.runningEvents.contains(type) {
+            return running.insert(session).inserted ? .started(session) : nil
+        }
+
+        return nil
+    }
+
+    /// Replaces which subagents are running, from the server's active sessions.
+    mutating func setRunning(_ active: Set<String>) {
+        running = active.filter { subagentIDs.contains($0) }
+    }
+
+    func isSubagent(_ session: String) -> Bool {
+        subagentIDs.contains(session)
+    }
+
+    /// Ancestors of a session, nearest first.
+    func ancestors(of session: String) -> [String] {
+        var result: [String] = []
+        var seen: Set<String> = []
+        var current = parents[session]
+        while let id = current, seen.insert(id).inserted {
+            result.append(id)
+            current = parents[id]
+        }
+        return result
+    }
+
+    /// Subagents below a session that are still working.
+    func runningDescendants(of session: String) -> Set<String> {
+        Set(running.filter { child in
+            child != session && ancestors(of: child).contains(session)
+        })
+    }
+
+    private static func status(_ payload: JSONValue) -> String? {
+        let data = payload["data"] ?? payload
+        for value in [data["status"], data["type"], data] {
+            if let text = value?.stringValue { return text }
+            if let text = value?["type"]?.stringValue { return text }
+            if let text = value?["status"]?.stringValue { return text }
+        }
+        return nil
     }
 }
 

@@ -27,6 +27,26 @@ final class ChatMessageParserTests: XCTestCase {
         XCTAssertEqual(messages.first?.role, .user)
     }
 
+    /// The report of a finished subagent is a synthetic message: it does not
+    /// close the turn until the main agent's answer arrives.
+    func testSubagentReportDoesNotFinishTheTurn() {
+        let messages = ChatMessageParser.messages(from: [
+            Fixture.json(#"{"id":"u","type":"user","text":"revisa","time":{"created":1}}"#),
+            Fixture.json("""
+            {"id":"a1","type":"assistant","time":{"created":2,"completed":3},"content":[
+              {"type":"tool","tool":"subagent","state":{"status":"completed","input":{"agent":"reviewer"}}}
+            ]}
+            """),
+            Fixture.json("""
+            {"id":"s","type":"synthetic","time":{"created":4},
+             "text":"<background-result kind=\\"subagent\\" state=\\"completed\\">listo</background-result>"}
+            """)
+        ])
+
+        XCTAssertEqual(messages.last?.role, .user)
+        XCTAssertFalse(ChatRunState.isFinished(messages))
+    }
+
     func testAssistantPartsJoinWithBlankLine() {
         let messages = ChatMessageParser.messages(from: Data("""
         {"data":[{"id":"m2","type":"assistant","content":[{"type":"text","text":"uno"},{"type":"text","text":"dos"}]}]}
@@ -305,6 +325,22 @@ final class ServerSessionTests: XCTestCase {
         XCTAssertNil(session.selection.agent)
         XCTAssertNil(session.selection.model)
         XCTAssertFalse(session.isTerminalHost)
+    }
+
+    func testParseParentAndFork() throws {
+        let child = try XCTUnwrap(ServerSession.parse(Fixture.json("""
+        {"id":"ses_child","title":"Review","time":{"updated":1700000000},
+         "parentID":"ses_parent"}
+        """)))
+        XCTAssertEqual(child.parentID, "ses_parent")
+        XCTAssertFalse(child.isFork)
+
+        let fork = try XCTUnwrap(ServerSession.parse(Fixture.json("""
+        {"id":"ses_fork","parentID":"ses_parent",
+         "fork":{"sessionID":"ses_fork","boundary":{"type":"through","messageID":"msg_1"}}}
+        """)))
+        XCTAssertEqual(fork.parentID, "ses_parent")
+        XCTAssertTrue(fork.isFork)
     }
 
     func testParseRequiresID() {
