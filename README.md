@@ -266,10 +266,11 @@ Each chat tab is an OpenCode session.
   **Thinking**, **Writing answer**, **Preparing `bash`**, **`bash` running**,
   **Waiting for permission**, **Waiting for a form**, **Compacting context**,
   **Retry 2**, **Finishing**, **Error** or **Interrupted**; and `ready` when
-  nothing is running. The **stop** button appears only while there is something
-  to interrupt. The phase is also corrected by what the thread itself says: as
-  soon as the agent's message arrives closed and with no step in progress, the
-  session goes to `ready` even if the server's end notice never arrives.
+  nothing is running. The **stop** button in the header appears only while
+  there is something to interrupt. The phase is also corrected by what the
+  thread itself says: as soon as the agent's message arrives closed and with no
+  step in progress, the session goes to `ready` even if the server's end notice
+  never arrives.
 - The thread is read in the order it happened: first your prompt and then the
   agent's work. The server does not always return messages in order, so the app
   sorts them by creation time and, when two share a time, the user's prompt goes
@@ -277,10 +278,9 @@ Each chat tab is an OpenCode session.
 - While the agent works, a fixed bar between the header and the conversation
   shows the phase, the action of the moment —the command, the path, the pattern
   or the error, truncated in the middle—, the elapsed time, the files touched and
-  the step's tokens, and keeps **stop** always at hand. It is tinted by the
-  moment: amber when it waits for a permission, a form or a retry, green when the
-  turn closes. Tapping the bar jumps to the current step; long-pressing it copies
-  its detail.
+  the step's tokens. It is tinted by the moment: amber when it waits for a
+  permission, a form or a retry, green when the turn closes. Tapping the bar
+  jumps to the current step; long-pressing it copies its detail.
 - Steps arrive through the server's event stream and are drawn instantly, with
   their loading symbol: what the agent thinks, the tool it is preparing —with its
   half-written input, exactly as it is typed— and the text it is composing. The

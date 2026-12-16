@@ -82,7 +82,9 @@ private struct TabItemView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(isActive ? OCTheme.surfaceRaised : Color.clear)
+        // The active tab stops at the strip: without this, the background
+        // stretches through the bottom safe area to the edge of the screen.
+        .background(isActive ? OCTheme.surfaceRaised : Color.clear, ignoresSafeAreaEdges: [])
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(isActive ? OCTheme.textBright : Color.clear)

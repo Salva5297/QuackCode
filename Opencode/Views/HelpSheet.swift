@@ -139,8 +139,8 @@ struct HelpTopic: Identifiable {
             symbol: "play.circle",
             titleES: "La barra del turno",
             titleEN: "The turn bar",
-            textES: "Mientras el agente trabaja, la barra bajo el título dice la fase (razonando, escribiendo, ejecutando un comando), la acción del momento, cuánto lleva y deja detenerlo. Si el servidor calla, lo dice en vez de fingir que sigue. Al acabar llega la respuesta del servidor; si el aviso de fin se adelanta, la barra dice «Terminando» y el chat espera a tenerla.",
-            textEN: "While the agent works, the bar under the title says the phase (thinking, writing, running a command), the action of the moment, how long it has been and lets you stop it. If the server goes quiet it says so instead of pretending it is still going. At the end the server's answer arrives; if the end notice comes first, the bar says “Finishing” and the chat waits until it has it."
+            textES: "Mientras el agente trabaja, la barra bajo el título dice la fase (razonando, escribiendo, ejecutando un comando), la acción del momento y cuánto lleva; el «stop» de la cabecera lo detiene. Si el servidor calla, lo dice en vez de fingir que sigue. Al acabar llega la respuesta del servidor; si el aviso de fin se adelanta, la barra dice «Terminando» y el chat espera a tenerla.",
+            textEN: "While the agent works, the bar under the title says the phase (thinking, writing, running a command), the action of the moment and how long it has been; the header's “stop” stops it. If the server goes quiet it says so instead of pretending it is still going. At the end the server's answer arrives; if the end notice comes first, the bar says “Finishing” and the chat waits until it has it."
         ),
         HelpTopic(
             id: 5,

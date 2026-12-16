@@ -32,12 +32,10 @@ struct ChatPane: View {
             header
 
             // The turn in progress is always visible, even if the thread is
-            // scrolled up: the phase, the action right now, the time and stop.
+            // scrolled up: the phase, the action right now and the time.
             if chat.activity.isActive {
                 OCDivider()
                 AgentActivityBar(chat: chat) {
-                    Task { await app.interrupt(sessionID: chat.sessionID) }
-                } onFocus: {
                     scrollRequest += 1
                 }
             }
@@ -301,8 +299,8 @@ struct ChatPane: View {
                 helpLine(
                     "play.circle",
                     app.t(
-                        "Al enviar, la barra de arriba dice qué está haciendo; «stop» lo detiene.",
-                        "When you send, the bar above says what it is doing; “stop” stops it."
+                        "Al enviar, la cabecera dice qué está haciendo y su «stop» lo detiene.",
+                        "When you send, the header says what it is doing, and its “stop” stops it."
                     )
                 )
                 helpLine(

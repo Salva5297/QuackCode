@@ -1,13 +1,12 @@
 import SwiftUI
 
-/// Fixed bar for the turn in progress: the phase, the action right now, the
-/// time and the stop button. It stays in view while the agent works, even if
-/// the user is reading further up the thread.
+/// Fixed bar for the turn in progress: the phase, the action right now and the
+/// time. It stays in view while the agent works, even if the user is reading
+/// further up the thread.
 struct AgentActivityBar: View {
     @EnvironmentObject private var app: AppModel
     @ObservedObject var chat: ChatSessionModel
 
-    var onStop: () -> Void
     /// Brings the thread to the step being shown.
     var onFocus: (() -> Void)?
 
@@ -54,11 +53,6 @@ struct AgentActivityBar: View {
 
             staleLabel
             elapsed
-
-            if !activity.phase.isWaitingPermission {
-                Button(app.t("stop", "stop")) { onStop() }
-                    .buttonStyle(OCGhostButtonStyle())
-            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)

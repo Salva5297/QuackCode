@@ -32,7 +32,7 @@ views drawn from the implemented design, not device screenshots.
   above the field carries the level and the transcript as it arrives, and what is
   heard is written in the field when it ends, so it can be read and changed
   before it is sent.
-- **Chat**: the turn bar with the phase, the step in progress and stop; the
+- **Chat**: the turn bar with the phase and the step in progress; the
   context as a 2 pt rule under the title; the process folded and the answer
   apart, with its Markdown.
 - **Terminal**: the real PTY on the server with the app's own keys below it; on
