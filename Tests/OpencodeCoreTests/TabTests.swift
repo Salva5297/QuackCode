@@ -153,6 +153,52 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertNil(decoded.splitTabID)
     }
 
+    func testStateNormalizesSplitOnActiveAndMissingTabs() {
+        let first = TabItem(tab: .chat(sessionID: "a"))
+        let second = TabItem(tab: .browser(url: "http://x", title: "x"))
+
+        let duplicate = WorkspaceState(
+            tabs: [first],
+            activeTabID: first.id,
+            splitTabID: first.id
+        ).normalized()
+        XCTAssertEqual(duplicate.activeTabID, first.id)
+        XCTAssertNil(duplicate.splitTabID)
+
+        let missingSplit = WorkspaceState(
+            tabs: [first],
+            activeTabID: first.id,
+            splitTabID: second.id
+        ).normalized()
+        XCTAssertEqual(missingSplit.activeTabID, first.id)
+        XCTAssertNil(missingSplit.splitTabID)
+
+        let missingActive = WorkspaceState(
+            tabs: [first, second],
+            activeTabID: UUID(),
+            splitTabID: second.id
+        ).normalized()
+        XCTAssertEqual(missingActive.activeTabID, first.id)
+        XCTAssertEqual(missingActive.splitTabID, second.id)
+    }
+
+    func testStorageSavesAndLoadsTheStateNormalized() throws {
+        let defaults = Fixture.defaults()
+        let id = UUID()
+        let item = TabItem(tab: .chat(sessionID: "ses_1"))
+        let state = WorkspaceState(
+            tabs: [item],
+            activeTabID: item.id,
+            splitTabID: item.id
+        )
+        WorkspaceStorage.save(state, for: id, defaults: defaults)
+
+        let loaded = try XCTUnwrap(WorkspaceStorage.load(for: id, defaults: defaults))
+        XCTAssertEqual(loaded.tabs.map(\.id), [item.id])
+        XCTAssertEqual(loaded.activeTabID, item.id)
+        XCTAssertNil(loaded.splitTabID)
+    }
+
     func testStorageUsesPerServerKeys() {
         let id = UUID()
         XCTAssertEqual(WorkspaceStorage.key(for: nil), "opencode.workspace.v1")

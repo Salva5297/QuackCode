@@ -76,6 +76,15 @@ enum SelfCheck {
                 let decoded = try JSONDecoder().decode(WorkspaceState.self, from: data)
                 return decoded.tabs.map(\.tab) == state.tabs.map(\.tab)
             },
+            check("Espacio de trabajo: sin pestaña repetida al dividir") {
+                let item = TabItem(tab: .chat(sessionID: "a"))
+                let state = WorkspaceState(
+                    tabs: [item],
+                    activeTabID: item.id,
+                    splitTabID: item.id
+                ).normalized()
+                return state.activeTabID == item.id && state.splitTabID == nil
+            },
             check("Pestañas: al girar a vertical solo una") {
                 LayoutMode.resolve(width: 678, height: 466, compactWidth: true) == .folded
                     && LayoutMode.resolve(width: 669, height: 951, compactWidth: false) != .open
@@ -143,7 +152,7 @@ enum SelfCheck {
             check("Terminal persistente: usa el shell del servidor") {
                 let payload = OpenCodeClient.persistentPTYPayload(directory: "/tmp", title: "Terminal")
                 return payload["command"] == nil
-                    && (payload["args"] as? [String]) == []
+                    && (payload["args"] as? [String]) == ["-l"]
                     && (payload["env"] as? [String: String]) == [:]
             },
             check("Tecla Ctrl+D") {

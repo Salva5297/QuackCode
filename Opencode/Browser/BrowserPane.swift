@@ -157,6 +157,11 @@ struct BrowserPane: View {
             }
         }
         .background(OCTheme.canvas)
+        // A page loaded from the cache can finish before the view appears:
+        // the title is also sent once here so the tab is not left generic.
+        .onAppear {
+            onLocationChange(browser.currentURL, browser.pageTitle)
+        }
         .onChange(of: browser.currentURL) { _, newValue in
             onLocationChange(newValue, browser.pageTitle)
         }

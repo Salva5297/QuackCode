@@ -691,12 +691,13 @@ struct OpenCodeClient {
 
     /// Body of `POST /api/experimental/session/{id}/terminal`. The command is
     /// left out so the server starts its configured shell (`$SHELL` on the
-    /// server), and the environment is empty so the shell inherits the server's
-    /// environment: with `/usr/bin/bash` hardcoded here, macOS answered that
-    /// the program does not exist and the terminal could not run anything.
+    /// server), and `-l` starts it as a login shell so it reads the user's
+    /// profile and its `PATH` —without it, a tool installed in the profile,
+    /// such as `strata`, answered «command not found»—. The environment is
+    /// empty so the shell inherits the server's environment.
     static func persistentPTYPayload(directory: String, title: String) -> [String: Any] {
         var body: [String: Any] = [
-            "args": [String](),
+            "args": ["-l"],
             "title": title,
             "env": [String: String]()
         ]

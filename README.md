@@ -40,14 +40,15 @@ the iPhone Duo, with the microphone among them:
 [Snapshots of the iPhone Duo](Docs/snapshots/README.md).
 
 While the agent works, the **turn bar** stays fixed between the header and the
-conversation: it says the phase, the action of the moment, how long it has been
-running and lets you stop. These are its states:
+conversation: it says the phase, the action of the moment and how long it has
+been running, and the header's **stop** button lets you stop it. These are its
+states:
 
 ![Turn bar states](Docs/screenshots/activity.svg)
 
 ## Requirements
 
-- Xcode 26 or later.
+- Xcode 27.1 or later.
 - iOS 18.0 or later. The app adapts to foldables: the outer screen is
   compact and shows a single tab, the inner display in portrait also shows a
   single tab, and only the wide inner display can pin a second tab beside it.
@@ -444,8 +445,11 @@ The terminal is a real PTY on the server, in the folder you choose.
   appear in **Server sessions**. With earlier servers, which do not have that
   route, the classic PTY is still used.
 - The shell is the one configured on the server (`command` is left out so the
-  server starts its own shell and the terminal inherits its environment): it is
-  not hardcoded to `/usr/bin/bash`, which does not exist on macOS.
+  server starts its own shell, with `-l` so it starts as a login shell and
+  reads the user's profile and its `PATH`; otherwise commands installed there,
+  such as `strata`, answer «command not found»). It inherits the server's
+  environment and is not hardcoded to `/usr/bin/bash`, which does not exist on
+  macOS.
 - The view connects over WebSocket and reuses the scrollback when switching tabs.
 - If the connection drops, it retries with growing backoff and the output
   `cursor`, without losing what the process wrote meanwhile.
@@ -710,7 +714,10 @@ conversations.
   permission card still appears if the event stream is down, and a chat opened
   with its message still open starts being read again.
 - A tab opened with no connection no longer stays on **Preparing tab**: it keeps
-  its view and loads when the server is back.
+  its view and loads when the server is back (a file tab is read again on
+  reconnect too). A browser tab sends its title when it appears, even if a page
+  finished loading from the cache before the view was drawn, so the tab is not
+  left generic.
 
 `Tests/OpencodeCoreTests/StreamTextTests.swift` covers what the turn adds up
 (deltas are appended in place with the same rule as the merger) and that what
@@ -719,24 +726,27 @@ the bar shows stays bounded.
 ## Checks
 
 In **Settings → Self-checks** the pure-logic tests run: tab and workspace
-serialisation, event routing by `sessionID`, the SSE parser and its blank-line
-event boundaries, subagent tracking, key table and own keyboard, browser URL
-validation, message parser, QR code reading and saved servers.
+serialisation, layout modes when rotating, event routing by `sessionID`, the SSE
+parser and its blank-line event boundaries, subagent tracking, key table and own
+keyboard, browser URL validation, message parser, QR code reading, saved
+servers and the persistent terminal payload.
 
 The unit tests live in `Tests/OpencodeCoreTests` and run on the Mac with
 `swift test` from the repository root. `Package.swift` compiles only the pure
 logic (models, parsers, HTTP and WebSocket client, key table, file tree,
-Markdown, addresses and pairing), so they need neither simulator nor server. They
-cover tabs and workspace, connect links and QR, saved servers, message parser,
+Markdown, layout modes, addresses and pairing), so they need neither simulator
+nor server. They cover tabs and workspace, the layout modes across outer,
+portrait and wide screens, connect links and QR, saved servers, message parser,
 the turn activity (from the event to the phase, with duplicates and out-of-order
 events), the mixing of the thread and the stream, the SSE stream parser
 (blank-line boundaries, chunk sizes, CRLF/CR, comments, UTF-8 split, event
 names and final flush), the subagent tree (child sessions, nested subagents,
 forks, status changes and active-session sync), Markdown in blocks, models,
-agents and slash commands, the key table and the PTY frames, file chunking,
-browser URLs, Tailscale detection, the permissions kept for their notifications,
-the dictation's text (what is heard is cleaned and joined to the draft, never in
-place of it) and the app's internal self-checks.
+agents and slash commands, the key table and the PTY frames, the persistent
+terminal payload, file chunking, browser URLs, Tailscale detection, the
+permissions kept for their notifications, the dictation's text (what is heard is
+cleaned and joined to the draft, never in place of it) and the app's internal
+self-checks.
 
 The app is built with Xcode (the **Opencode** scheme). The tests do not replace
 checking the interface: the foldable, the Mac keyboard and the screens are only
@@ -752,11 +762,10 @@ configuration.
 - No port proxy: the browser URL is typed by hand.
 - Each server keeps its own tabs on the device; the state of chats and terminals
   lives on the server.
-- The split pane and the bottom tab are saved as a preference, but the foldable's
-  exact posture is approximated by the available width.
+- The split pane is saved as a preference, but the foldable's exact posture is
+  approximated by the compact width and height; the second pane only appears in
+  a wide landscape window.
 - The pairing QR is generated by the computer (`Docs/scripts/pair-qr.sh`) or by
   another iPhone with the app; `opencode serve` does not print it by itself.
 - The simulator camera does not read QR codes: in the simulator use **Manual**,
   **Paste link** or **From photo**.
-- The session persistent PTY (`/api/experimental/session/{id}/terminal`) is left
-  out of this version because it is experimental.

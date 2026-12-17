@@ -306,14 +306,16 @@ final class OpenCodeClientTests: XCTestCase {
     func testPersistentPtyCreatePayloadUsesTheServerShell() throws {
         // The command is left out so the server starts its own shell: with
         // `/usr/bin/bash` hardcoded the terminal did not exist on macOS and no
-        // command could run. The environment is empty so the shell inherits the
-        // server's own, and the size is left to the server's default.
+        // command could run. `-l` starts it as a login shell so the profile
+        // and its PATH are read (otherwise tools such as `strata` are not
+        // found). The environment is empty so the shell inherits the server's
+        // own, and the size is left to the server's default.
         let payload = OpenCodeClient.persistentPTYPayload(
             directory: "/Users/salva/proyecto",
             title: "repo"
         )
         XCTAssertNil(payload["command"])
-        XCTAssertEqual(payload["args"] as? [String], [])
+        XCTAssertEqual(payload["args"] as? [String], ["-l"])
         XCTAssertEqual(payload["env"] as? [String: String], [:])
         XCTAssertEqual(payload["title"] as? String, "repo")
         XCTAssertEqual(payload["cwd"] as? String, "/Users/salva/proyecto")
@@ -321,7 +323,7 @@ final class OpenCodeClientTests: XCTestCase {
         let data = try JSONValue.data(from: payload)
         let json = try XCTUnwrap(JSONValue.parse(data))
         XCTAssertNil(json["command"])
-        XCTAssertEqual(json["args"]?.arrayValue?.count, 0)
+        XCTAssertEqual(json["args"]?.arrayValue?.compactMap(\.stringValue), ["-l"])
         XCTAssertEqual(json["env"]?.objectValue?.count, 0)
         XCTAssertEqual(json["title"]?.stringValue, "repo")
         XCTAssertEqual(json["cwd"]?.stringValue, "/Users/salva/proyecto")
@@ -332,7 +334,7 @@ final class OpenCodeClientTests: XCTestCase {
         let payload = OpenCodeClient.persistentPTYPayload(directory: "  ", title: "Terminal")
         XCTAssertNil(payload["command"])
         XCTAssertNil(payload["cwd"])
-        XCTAssertEqual(payload["args"] as? [String], [])
+        XCTAssertEqual(payload["args"] as? [String], ["-l"])
         XCTAssertEqual(payload["env"] as? [String: String], [:])
     }
 

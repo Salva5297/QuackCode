@@ -1128,7 +1128,11 @@ final class AppModel: ObservableObject {
                 }
             case .terminal:
                 ensureReady(item)
-            case .browser, .file:
+            case .file:
+                // A file tab opened while the server was unreachable keeps its
+                // view and is read again once the connection is back.
+                ensureReady(item)
+            case .browser:
                 continue
             }
         }
@@ -1614,6 +1618,9 @@ final class AppModel: ObservableObject {
             } else {
                 activeTabID = tabs[min(index, tabs.count - 1)].id
             }
+            // The tab that takes over cannot be the split pane at the same
+            // time: it would be drawn twice, one pane beside the other.
+            if splitTabID == activeTabID { splitTabID = nil }
         }
         if splitTabID == id { splitTabID = nil }
 
