@@ -46,3 +46,61 @@ extension PtyInfo {
         TerminalBackend.detect(ptyID: id)
     }
 }
+
+/// How the terminal's shell is started on the server.
+///
+/// Left to itself, the server starts *its own* `$SHELL`, which is not always
+/// the account's: a server started from a bash context (`SHELL=/bin/bash`, a
+/// launch agent, a service) opened a bash whose profiles know nothing of the
+/// commands in the zsh ones, and `strata` answered «bash: strata: command not
+/// found» although the machine's own terminal ran it.
+///
+/// The PTY is therefore started with a small POSIX `sh` that looks the account
+/// up in the password database and hands the terminal to its real login shell,
+/// interactive, which is what the machine's own terminal does: the same shell,
+/// the same profiles and the same `PATH`.
+enum PtyLaunch {
+    /// `sh` is in every POSIX system; the account's shell is found from it.
+    static let command = "/bin/sh"
+
+    /// Login (`-l`) and interactive (`-i`): a login shell reads the profile and
+    /// an interactive one reads the rc file (`.zshrc`, `.bashrc`), which is
+    /// where the user's `PATH` usually ends up. `exec` replaces `sh`, so the
+    /// terminal is the shell itself, with no wrapper in between.
+    static let bootstrap = """
+    shell=''
+    if command -v getent >/dev/null 2>&1; then
+    shell="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f7)"
+    fi
+    if [ -z "$shell" ] || [ ! -x "$shell" ]; then
+    shell="$(id -P 2>/dev/null | awk -F: '{print $NF}')"
+    fi
+    if [ -z "$shell" ] || [ ! -x "$shell" ]; then
+    shell="${SHELL:-/bin/sh}"
+    fi
+    exec "$shell" -l -i
+    """
+
+    static var args: [String] { ["-l", "-c", bootstrap] }
+
+    /// Body of `POST /api/pty` and of
+    /// `POST /api/experimental/session/{id}/terminal`. The environment is left
+    /// empty on purpose: the shell inherits the server's, which is the
+    /// environment the agent's commands run in.
+    static func payload(directory: String, title: String, environment: Bool) -> [String: Any] {
+        var body: [String: Any] = [
+            "command": command,
+            "args": args,
+            "title": title
+        ]
+        if environment {
+            body["env"] = [String: String]()
+        }
+
+        let dir = directory.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !dir.isEmpty {
+            body["cwd"] = dir
+        }
+        return body
+    }
+}

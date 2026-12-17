@@ -149,11 +149,14 @@ enum SelfCheck {
             check("Tecla Ctrl+C") {
                 TerminalKeyTable.sequence(for: TerminalKeyChord(key: "c", control: true)) == "\u{03}"
             },
-            check("Terminal persistente: usa el shell del servidor") {
+            check("Terminal: lanza el shell de la cuenta") {
+                // The server's own `$SHELL` is not always the account's: bash
+                // there meant bash profiles here, and `strata` was not found.
                 let payload = OpenCodeClient.persistentPTYPayload(directory: "/tmp", title: "Terminal")
-                return payload["command"] == nil
-                    && (payload["args"] as? [String]) == ["-l"]
+                return payload["command"] as? String == "/bin/sh"
+                    && (payload["args"] as? [String]) == PtyLaunch.args
                     && (payload["env"] as? [String: String]) == [:]
+                    && PtyLaunch.bootstrap.contains("id -P")
             },
             check("Tecla Ctrl+D") {
                 TerminalKeyTable.sequence(for: TerminalKeyChord(key: "d", control: true)) == "\u{04}"

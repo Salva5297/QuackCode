@@ -535,13 +535,11 @@ struct OpenCodeClient {
     }
 
     private func createPTYRequest(directory: String, title: String) async throws -> PtyInfo {
-        var body: [String: Any] = ["title": title]
-        let dir = directory.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !dir.isEmpty {
-            body["cwd"] = dir
-        }
-
-        let data = try JSONValue.data(from: body)
+        let data = try JSONValue.data(from: PtyLaunch.payload(
+            directory: directory,
+            title: title,
+            environment: false
+        ))
         guard let request = makeRequest(
             "POST",
             path: "/api/pty",
@@ -689,23 +687,11 @@ struct OpenCodeClient {
         return pty
     }
 
-    /// Body of `POST /api/experimental/session/{id}/terminal`. The command is
-    /// left out so the server starts its configured shell (`$SHELL` on the
-    /// server), and `-l` starts it as a login shell so it reads the user's
-    /// profile and its `PATH` —without it, a tool installed in the profile,
-    /// such as `strata`, answered «command not found»—. The environment is
-    /// empty so the shell inherits the server's environment.
+    /// Body of `POST /api/experimental/session/{id}/terminal`: the shell of the
+    /// account, as `PtyLaunch` explains. The environment is empty on purpose,
+    /// so the shell inherits the server's.
     static func persistentPTYPayload(directory: String, title: String) -> [String: Any] {
-        var body: [String: Any] = [
-            "args": ["-l"],
-            "title": title,
-            "env": [String: String]()
-        ]
-        let dir = directory.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !dir.isEmpty {
-            body["cwd"] = dir
-        }
-        return body
+        PtyLaunch.payload(directory: directory, title: title, environment: true)
     }
 
     /// Persistent terminals still alive in a server session.

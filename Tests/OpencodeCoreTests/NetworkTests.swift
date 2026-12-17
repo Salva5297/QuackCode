@@ -303,27 +303,26 @@ final class OpenCodeClientTests: XCTestCase {
         XCTAssertNil(values["location[directory]"])
     }
 
-    func testPersistentPtyCreatePayloadUsesTheServerShell() throws {
-        // The command is left out so the server starts its own shell: with
-        // `/usr/bin/bash` hardcoded the terminal did not exist on macOS and no
-        // command could run. `-l` starts it as a login shell so the profile
-        // and its PATH are read (otherwise tools such as `strata` are not
-        // found). The environment is empty so the shell inherits the server's
-        // own, and the size is left to the server's default.
+    func testPersistentPtyCreatePayloadUsesTheAccountShell() throws {
+        // The server started its own `$SHELL`, which was not always the
+        // account's: from a bash context it opened bash, whose profiles knew
+        // nothing of the zsh ones and `strata` answered «command not found».
+        // A POSIX `sh` now looks the account up and hands the terminal to its
+        // real login shell, interactive, as the machine's own terminal does.
         let payload = OpenCodeClient.persistentPTYPayload(
             directory: "/Users/salva/proyecto",
             title: "repo"
         )
-        XCTAssertNil(payload["command"])
-        XCTAssertEqual(payload["args"] as? [String], ["-l"])
+        XCTAssertEqual(payload["command"] as? String, "/bin/sh")
+        XCTAssertEqual(payload["args"] as? [String], PtyLaunch.args)
         XCTAssertEqual(payload["env"] as? [String: String], [:])
         XCTAssertEqual(payload["title"] as? String, "repo")
         XCTAssertEqual(payload["cwd"] as? String, "/Users/salva/proyecto")
 
         let data = try JSONValue.data(from: payload)
         let json = try XCTUnwrap(JSONValue.parse(data))
-        XCTAssertNil(json["command"])
-        XCTAssertEqual(json["args"]?.arrayValue?.compactMap(\.stringValue), ["-l"])
+        XCTAssertEqual(json["command"]?.stringValue, "/bin/sh")
+        XCTAssertEqual(json["args"]?.arrayValue?.compactMap(\.stringValue), PtyLaunch.args)
         XCTAssertEqual(json["env"]?.objectValue?.count, 0)
         XCTAssertEqual(json["title"]?.stringValue, "repo")
         XCTAssertEqual(json["cwd"]?.stringValue, "/Users/salva/proyecto")
@@ -332,10 +331,19 @@ final class OpenCodeClientTests: XCTestCase {
 
     func testPersistentPtyCreatePayloadWithoutDirectory() {
         let payload = OpenCodeClient.persistentPTYPayload(directory: "  ", title: "Terminal")
-        XCTAssertNil(payload["command"])
+        XCTAssertEqual(payload["command"] as? String, "/bin/sh")
         XCTAssertNil(payload["cwd"])
-        XCTAssertEqual(payload["args"] as? [String], ["-l"])
+        XCTAssertEqual(payload["args"] as? [String], PtyLaunch.args)
         XCTAssertEqual(payload["env"] as? [String: String], [:])
+    }
+
+    func testClassicPtyCreatePayloadUsesTheAccountShell() throws {
+        // The classic endpoint describes no `env`: it only takes the shell.
+        let payload = PtyLaunch.payload(directory: "/repo", title: "Terminal", environment: false)
+        XCTAssertEqual(payload["command"] as? String, "/bin/sh")
+        XCTAssertEqual(payload["args"] as? [String], PtyLaunch.args)
+        XCTAssertNil(payload["env"])
+        XCTAssertEqual(payload["cwd"] as? String, "/repo")
     }
 
     func testCompactPayloadOnlyCarriesDelivery() throws {

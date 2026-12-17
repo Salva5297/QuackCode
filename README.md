@@ -444,12 +444,27 @@ The terminal is a real PTY on the server, in the folder you choose.
   **Terminal**; the app creates it the first time and reuses it, and it does not
   appear in **Server sessions**. With earlier servers, which do not have that
   route, the classic PTY is still used.
-- The shell is the one configured on the server (`command` is left out so the
-  server starts its own shell, with `-l` so it starts as a login shell and
-  reads the user's profile and its `PATH`; otherwise commands installed there,
-  such as `strata`, answer «command not found»). It inherits the server's
-  environment and is not hardcoded to `/usr/bin/bash`, which does not exist on
-  macOS.
+- The shell is **the account's own**, not the server's `$SHELL`. Left to itself
+  the server starts the shell it was launched with, which is not always the
+  user's: a server started from bash (`SHELL=/bin/bash`, a launch agent, a
+  service) opened a bash whose profiles know nothing of the zsh ones, and a
+  command installed in the zsh `PATH` answered `bash: strata: command not
+  found` although the machine's own terminal ran it. The PTY is therefore
+  started with a small POSIX `sh` (`PtyLaunch`) that looks the account up in the
+  password database (`getent passwd`, then `id -P`) and `exec`s its real shell
+  with `-l -i`: the same shell, the same profiles (`.zprofile`, `.zshrc`,
+  `.bash_profile`, `.bashrc`) and the same `PATH` as the machine's terminal. It
+  inherits the server's environment, and nothing is hardcoded to `/usr/bin/bash`,
+  which does not exist on macOS.
+- If a command still works in the computer's terminal but not here, run this in
+  both terminals:
+  `type strata; command -v strata; echo "$PATH"; echo "$SHELL"; echo "$TERM"`.
+  An **alias** or **function** is not inherited: link or copy `strata` to a
+  directory in `PATH` (`~/.local/bin`). If `command -v` prints a path, add its
+  directory to the profile of the account's shell: `export
+  PATH="$HOME/.local/bin:$PATH"` in `~/.zshenv` or `~/.zshrc` for zsh, or in
+  `~/.profile` or `~/.bashrc` for bash. `$TERM` is set by the server to
+  `xterm-256color`.
 - The view connects over WebSocket and reuses the scrollback when switching tabs.
 - If the connection drops, it retries with growing backoff and the output
   `cursor`, without losing what the process wrote meanwhile.
@@ -563,7 +578,8 @@ In terminal tabs the control shortcuts go to the PTY; in chat and browser
   in another field moves the focus.
 - **Self-checks**: pure-logic tests (tab serialisation, routing by `sessionID`,
   key table, browser URL, message parser, turn activity reducer, Markdown blocks,
-  QR codes, saved servers, persistent terminal and its WebSocket control frames).
+  QR codes, saved servers, the terminal's shell launch, persistent terminal and
+  its WebSocket control frames).
 
 ## Architecture
 
@@ -649,6 +665,12 @@ API assumptions:
   with the root as the location, the tree shows the server's whole system.
 - The PTY WebSocket sends UTF-8 text and a `0x00` + JSON control frame with the
   `cursor`.
+- Both terminal endpoints take `command`, `args`, `cwd`, `title` and (the
+  persistent one also) `env`. The app sends `/bin/sh -l -c '<PtyLaunch
+  bootstrap>'` so the terminal ends in the account's own login shell instead of
+  the server's `$SHELL`; the bootstrap `exec`s it, so the returned `command` and
+  `args` are the ones asked for and the process seen by the user is the shell
+  itself.
 - Responses and events are read with a generic JSON so new server fields are
   tolerated.
 
