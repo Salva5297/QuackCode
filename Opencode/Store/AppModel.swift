@@ -71,7 +71,6 @@ final class AppModel: ObservableObject {
     @Published var tabs: [TabItem] = []
     @Published var activeTabID: UUID?
     @Published var splitTabID: UUID?
-    @Published var bottomTabID: UUID?
 
     @Published var chats: [String: ChatSessionModel] = [:]
     @Published var terminals: [String: TerminalSession] = [:]
@@ -306,11 +305,6 @@ final class AppModel: ObservableObject {
     var splitCompanion: TabItem? {
         guard let splitTabID else { return nil }
         return tab(splitTabID)
-    }
-
-    var bottomCompanion: TabItem? {
-        guard let bottomTabID else { return nil }
-        return tab(bottomTabID)
     }
 
     // MARK: - Lifecycle
@@ -1253,9 +1247,7 @@ final class AppModel: ObservableObject {
            let info = try? await client.createPersistentPTY(
                sessionID: host,
                directory: directory,
-               title: title,
-               cols: 80,
-               rows: 24
+               title: title
            ) {
             return info
         }
@@ -1270,9 +1262,7 @@ final class AppModel: ObservableObject {
                    let info = try? await client.createPersistentPTY(
                        sessionID: host,
                        directory: directory,
-                       title: title,
-                       cols: 80,
-                       rows: 24
+                       title: title
                    ) {
                     supportsPersistentPTY = true
                     return info
@@ -1399,7 +1389,6 @@ final class AppModel: ObservableObject {
         }
 
         if splitTabID == id { splitTabID = nil }
-        if bottomTabID == id { bottomTabID = nil }
 
         ensureReady(item)
         persist()
@@ -1627,7 +1616,6 @@ final class AppModel: ObservableObject {
             }
         }
         if splitTabID == id { splitTabID = nil }
-        if bottomTabID == id { bottomTabID = nil }
 
         persist()
     }
@@ -1641,34 +1629,6 @@ final class AppModel: ObservableObject {
         ensureReady(item)
         splitTabID = id
         persist()
-    }
-
-    func setBottom(_ id: UUID?) {
-        guard let id, let item = tab(id), item.id != activeTabID else {
-            bottomTabID = nil
-            persist()
-            return
-        }
-        ensureReady(item)
-        bottomTabID = id
-        persist()
-    }
-
-    /// In half-open posture, the bottom half should show a terminal or a
-    /// browser if one exists; otherwise it keeps the active tab.
-    func chooseBottomCompanionIfNeeded() {
-        guard bottomCompanion == nil else { return }
-        let candidates = tabs.filter { $0.id != activeTabID }
-        let preferred = candidates.first {
-            if case .terminal = $0.tab { return true }
-            if case .browser = $0.tab { return true }
-            return false
-        }
-        if let preferred {
-            ensureReady(preferred)
-            bottomTabID = preferred.id
-            persist()
-        }
     }
 
     // MARK: - Create
@@ -2337,7 +2297,6 @@ final class AppModel: ObservableObject {
         tabs = []
         activeTabID = nil
         splitTabID = nil
-        bottomTabID = nil
         serverVersion = nil
         supportsPersistentPTY = false
         terminalHostSessionID = nil
@@ -2349,7 +2308,6 @@ final class AppModel: ObservableObject {
         tabs = state?.tabs ?? []
         activeTabID = existingTabID(state?.activeTabID) ?? tabs.first?.id
         splitTabID = existingTabID(state?.splitTabID)
-        bottomTabID = existingTabID(state?.bottomTabID)
 
         for item in tabs {
             ensureReady(item)
@@ -2369,8 +2327,7 @@ final class AppModel: ObservableObject {
         let state = WorkspaceState(
             tabs: tabs,
             activeTabID: activeTabID,
-            splitTabID: splitTabID,
-            bottomTabID: bottomTabID
+            splitTabID: splitTabID
         )
         WorkspaceStorage.save(state, for: activeServerID)
     }

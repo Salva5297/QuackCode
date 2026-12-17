@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Preview of a Markdown file. It covers the usual parts of a README
 /// (headings, paragraphs, lists, quotes and code blocks) without external
@@ -114,25 +115,46 @@ struct MarkdownBlockView: View {
     }
 }
 
-/// Markdown code block: highlighted by the fence's language and horizontally
-/// scrollable, as in the rest of the app.
+/// Markdown code block: highlighted by the fence's language, horizontally
+/// scrollable and with a copy button so commands can be copied and pasted, as in
+/// the rest of the app.
 private struct MarkdownCodeBlock: View {
+    @EnvironmentObject private var app: AppModel
     let text: String
     let language: String?
 
     @State private var lines: [SyntaxHighlighter.HighlightedLine] = []
+    @State private var copied = false
+    @State private var copiedTask: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let language, !language.isEmpty {
-                Text(language)
+            HStack(spacing: 6) {
+                Text(language?.uppercased() ?? app.t("CÓDIGO", "CODE"))
                     .font(OCTheme.mono(9, weight: .semibold))
-                    .textCase(.uppercase)
                     .tracking(0.8)
                     .foregroundStyle(OCTheme.textFaint)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 8)
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                Button {
+                    copy()
+                } label: {
+                    Label(
+                        copied ? app.t("Copiado", "Copied") : app.t("Copiar", "Copy"),
+                        systemImage: copied ? "checkmark" : "doc.on.doc"
+                    )
+                    .font(OCTheme.mono(9, weight: .semibold))
+                    .foregroundStyle(copied ? OCTheme.green : OCTheme.textSecondary)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(app.t("Copiar el código", "Copy the code"))
             }
+            .padding(.horizontal, 10)
+            .padding(.top, 6)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -159,6 +181,22 @@ private struct MarkdownCodeBlock: View {
             lines = await Task.detached(priority: .userInitiated) {
                 SyntaxHighlighter.lines(text, path: name)
             }.value
+        }
+        .onDisappear {
+            copiedTask?.cancel()
+        }
+    }
+
+    /// Copies the whole block to the clipboard and confirms it for a moment.
+    private func copy() {
+        UIPasteboard.general.string = text
+        Haptics.success()
+        copied = true
+        copiedTask?.cancel()
+        copiedTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else { return }
+            copied = false
         }
     }
 }

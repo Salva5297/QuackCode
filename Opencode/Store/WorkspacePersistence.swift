@@ -7,7 +7,6 @@ struct WorkspaceState: Codable {
     var tabs: [TabItem] = []
     var activeTabID: UUID?
     var splitTabID: UUID?
-    var bottomTabID: UUID?
 }
 
 enum WorkspaceStorage {

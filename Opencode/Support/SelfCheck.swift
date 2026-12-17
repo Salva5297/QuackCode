@@ -76,6 +76,11 @@ enum SelfCheck {
                 let decoded = try JSONDecoder().decode(WorkspaceState.self, from: data)
                 return decoded.tabs.map(\.tab) == state.tabs.map(\.tab)
             },
+            check("Pestañas: al girar a vertical solo una") {
+                LayoutMode.resolve(width: 678, height: 466, compactWidth: true) == .folded
+                    && LayoutMode.resolve(width: 669, height: 951, compactWidth: false) != .open
+                    && LayoutMode.resolve(width: 951, height: 669, compactWidth: false) == .open
+            },
             check("Evento: sessionID directo en data") {
                 route("""
                 {"type":"session.idle","data":{"sessionID":"ses_9"}}
@@ -134,6 +139,12 @@ enum SelfCheck {
             },
             check("Tecla Ctrl+C") {
                 TerminalKeyTable.sequence(for: TerminalKeyChord(key: "c", control: true)) == "\u{03}"
+            },
+            check("Terminal persistente: usa el shell del servidor") {
+                let payload = OpenCodeClient.persistentPTYPayload(directory: "/tmp", title: "Terminal")
+                return payload["command"] == nil
+                    && (payload["args"] as? [String]) == []
+                    && (payload["env"] as? [String: String]) == [:]
             },
             check("Tecla Ctrl+D") {
                 TerminalKeyTable.sequence(for: TerminalKeyChord(key: "d", control: true)) == "\u{04}"

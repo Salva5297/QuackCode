@@ -25,11 +25,15 @@ struct RootView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let mode = LayoutMode.resolve(width: proxy.size.width, sizeClass: sizeClass)
+            let mode = LayoutMode.resolve(
+                width: proxy.size.width,
+                height: proxy.size.height,
+                compactWidth: sizeClass == .compact
+            )
 
             TabView(selection: $model.activeSection) {
                 SwiftUI.Tab(model.t("Sesión", "Session"), systemImage: "bubble.left.and.text.bubble.right", value: RootSection.work) {
-                    sessionSection(mode: mode, size: proxy.size)
+                    sessionSection(mode: mode)
                 }
 
                 SwiftUI.Tab(model.t("Archivos", "Files"), systemImage: "folder", value: RootSection.files) {
@@ -48,16 +52,6 @@ struct RootView: View {
                 }
             }
             .duoSidebarTabBar()
-            .onChange(of: mode) { _, newMode in
-                if newMode == .semiOpen {
-                    model.chooseBottomCompanionIfNeeded()
-                }
-            }
-            .onAppear {
-                if mode == .semiOpen {
-                    model.chooseBottomCompanionIfNeeded()
-                }
-            }
         }
         // A tap anywhere that does not receive the keyboard (neither a text
         // field nor the terminal) dismisses it. It lives here, at the root, so
@@ -97,7 +91,7 @@ struct RootView: View {
     /// Main column: the system navigation bar carries the title and the
     /// actions; below it go the sessions tab strip and the content.
     @ViewBuilder
-    private func sessionSection(mode: LayoutMode, size: CGSize) -> some View {
+    private func sessionSection(mode: LayoutMode) -> some View {
         NavigationStack {
             VStack(spacing: 0) {
                 if mode != .folded {
@@ -109,7 +103,7 @@ struct RootView: View {
                     statusBanner(issue)
                 }
 
-                content(mode: mode, size: size)
+                content(mode: mode)
 
                 if mode == .folded {
                     TabStripView(compact: true, onNewBrowser: { showBrowserPrompt = true })
@@ -153,7 +147,7 @@ struct RootView: View {
     }
 
     @ViewBuilder
-    private func content(mode: LayoutMode, size: CGSize) -> some View {
+    private func content(mode: LayoutMode) -> some View {
         if let active = model.activeTab {
             switch mode {
             case .open:
@@ -171,21 +165,9 @@ struct RootView: View {
                     pane(active)
                 }
 
-            case .semiOpen:
-                VStack(spacing: 0) {
-                    pane(active)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    if let bottom = model.bottomCompanion {
-                        Rectangle()
-                            .fill(OCTheme.border)
-                            .frame(height: 1)
-                        pane(bottom)
-                            .frame(height: max(200, size.height * 0.4))
-                    }
-                }
-
-            case .folded:
+            case .semiOpen, .folded:
+                // A tall or compact window shows only the active tab: a second
+                // pane is never stacked below it after rotating the screen.
                 pane(active)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

@@ -34,7 +34,8 @@ let coreSources = [
     "Support/Localization.swift",
     "Support/SelfCheck.swift",
     "Support/VoiceText.swift",
-    "Terminal/TerminalKeyTable.swift"
+    "Terminal/TerminalKeyTable.swift",
+    "Views/LayoutMode.swift"
 ]
 
 let package = Package(
@@ -68,7 +69,6 @@ let package = Package(
                 "Terminal/TerminalKeyboard.swift",
                 "Terminal/TerminalPane.swift",
                 "Terminal/TerminalSession.swift",
-                "Views/LayoutMode.swift",
                 "Views/PairServerSheet.swift",
                 "Views/QRScanner.swift",
                 "Views/RootView.swift",

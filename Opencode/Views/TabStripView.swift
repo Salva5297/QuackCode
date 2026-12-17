@@ -119,7 +119,6 @@ private struct TabItemView: View {
             if item.id != model.activeTabID {
                 Divider()
                 Button("Abrir al lado") { model.setSplit(item.id) }
-                Button("Abrir abajo") { model.setBottom(item.id) }
             }
         }
         .alert("Renombrar pestaña", isPresented: $isRenaming) {

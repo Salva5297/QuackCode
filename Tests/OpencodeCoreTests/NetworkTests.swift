@@ -73,6 +73,15 @@ final class BrowserURLTests: XCTestCase {
         XCTAssertEqual(url?.path, "/login")
     }
 
+    func testKeepsHTTPForAnyHostAndPort() {
+        // Web pages can call HTTP services, not only HTTPS or local addresses.
+        let url = BrowserURL.normalize("http://api.example.com:8080/v1/health")
+        XCTAssertEqual(url?.scheme, "http")
+        XCTAssertEqual(url?.host, "api.example.com")
+        XCTAssertEqual(url?.port, 8080)
+        XCTAssertEqual(url?.path, "/v1/health")
+    }
+
     func testKeepsQueryAndPath() {
         XCTAssertEqual(
             BrowserURL.normalize("192.168.1.10:3000/path?x=1")?.absoluteString,
@@ -292,6 +301,39 @@ final class OpenCodeClientTests: XCTestCase {
         XCTAssertEqual(values["cursor"], "12")
         XCTAssertEqual(values["ticket"], "t")
         XCTAssertNil(values["location[directory]"])
+    }
+
+    func testPersistentPtyCreatePayloadUsesTheServerShell() throws {
+        // The command is left out so the server starts its own shell: with
+        // `/usr/bin/bash` hardcoded the terminal did not exist on macOS and no
+        // command could run. The environment is empty so the shell inherits the
+        // server's own, and the size is left to the server's default.
+        let payload = OpenCodeClient.persistentPTYPayload(
+            directory: "/Users/salva/proyecto",
+            title: "repo"
+        )
+        XCTAssertNil(payload["command"])
+        XCTAssertEqual(payload["args"] as? [String], [])
+        XCTAssertEqual(payload["env"] as? [String: String], [:])
+        XCTAssertEqual(payload["title"] as? String, "repo")
+        XCTAssertEqual(payload["cwd"] as? String, "/Users/salva/proyecto")
+
+        let data = try JSONValue.data(from: payload)
+        let json = try XCTUnwrap(JSONValue.parse(data))
+        XCTAssertNil(json["command"])
+        XCTAssertEqual(json["args"]?.arrayValue?.count, 0)
+        XCTAssertEqual(json["env"]?.objectValue?.count, 0)
+        XCTAssertEqual(json["title"]?.stringValue, "repo")
+        XCTAssertEqual(json["cwd"]?.stringValue, "/Users/salva/proyecto")
+        XCTAssertNil(json["size"])
+    }
+
+    func testPersistentPtyCreatePayloadWithoutDirectory() {
+        let payload = OpenCodeClient.persistentPTYPayload(directory: "  ", title: "Terminal")
+        XCTAssertNil(payload["command"])
+        XCTAssertNil(payload["cwd"])
+        XCTAssertEqual(payload["args"] as? [String], [])
+        XCTAssertEqual(payload["env"] as? [String: String], [:])
     }
 
     func testCompactPayloadOnlyCarriesDelivery() throws {

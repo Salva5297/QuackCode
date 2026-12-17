@@ -48,9 +48,9 @@ running and lets you stop. These are its states:
 ## Requirements
 
 - Xcode 26 or later.
-- iOS 18.0 or later. The app adapts to foldables: outer screen (compact tab
-  list), open (tab bar and, optionally, two panes) and half-open (content on top
-  and a second tab below).
+- iOS 18.0 or later. The app adapts to foldables: the outer screen is
+  compact and shows a single tab, the inner display in portrait also shows a
+  single tab, and only the wide inner display can pin a second tab beside it.
 - An OpenCode v2 server reachable from the iPhone:
 
   ```sh
@@ -182,7 +182,10 @@ a status dot and, where it applies, the number of unread messages.
   terminals that are still alive on the server.
 - Tap a tab to activate it; tabs and their order are kept across launches.
 - Long-press a tab to see its menu: close, close and terminate (terminals only),
-  move left or right, open beside and open below.
+  move left or right, or open beside. When the screen turns tall or compact
+  (the outer display or the inner display in portrait) only the active tab is
+  shown —a second pane is never stacked below it— and the split comes back when
+  the window is wide again.
 - Closing a tab closes neither the session nor kills the terminal. **Close and
   terminate** does call `DELETE /api/pty/{id}`.
 
@@ -219,6 +222,9 @@ and the server is registered.
   tab is closed if it was open.
 - Pull down in a chat to reload it from the server.
 - Long-press a message to copy it.
+- Every code block in the agent's answer —and in the Markdown preview— has a
+  **Copy** button that copies the whole block to paste it into the composer,
+  the terminal or anywhere else; it changes to **Copied** for a moment.
 - Long-press a tab to **Rename…**: the name is stored in the tab and, for a
   chat, it is also sent to the server (`PATCH /api/session/{id}`) so the session
   list shows it. An empty name brings back the server's title.
@@ -437,6 +443,9 @@ The terminal is a real PTY on the server, in the folder you choose.
   **Terminal**; the app creates it the first time and reuses it, and it does not
   appear in **Server sessions**. With earlier servers, which do not have that
   route, the classic PTY is still used.
+- The shell is the one configured on the server (`command` is left out so the
+  server starts its own shell and the terminal inherits its environment): it is
+  not hardcoded to `/usr/bin/bash`, which does not exist on macOS.
 - The view connects over WebSocket and reuses the scrollback when switching tabs.
 - If the connection drops, it retries with growing backoff and the output
   `cursor`, without losing what the process wrote meanwhile.
@@ -466,8 +475,10 @@ A native WKWebView to open any service on the LAN or the VPN.
 
 - Type the address in the top bar; `http://` is added if it is missing.
 - Back, forward, reload and the page title live in the tab.
-- Only http/https are allowed. There is no proxy and no server credentials are
-  injected: the URL must be reachable from the iPhone.
+- Only http/https are allowed. HTTP is not limited to the server: web pages can
+  load and call HTTP services on any reachable port (App Transport Security
+  allows arbitrary loads in web content). There is no proxy and no server
+  credentials are injected: the address must be reachable from the iPhone.
 - When opening **New browser**, the clipboard button pastes the link, and if the
   server is reachable over Tailscale its address appears with **Copy**,
   **Paste** and **Use**.
@@ -476,18 +487,18 @@ A native WKWebView to open any service on the LAN or the VPN.
 ### Foldables and screens
 
 - **Outer / closed**: the active tab fills the screen and the compact tab strip
-  stays at the bottom.
-- **Open**: tab bar on top and content full screen; with the pane menu you can pin
-  a second tab beside it. On the iPhone Duo the right strip is 84 pt wide and it
-  shares the time, Wi-Fi, signal, battery and Dynamic Island vertically. The app
-  uses **native** bars so the system places them in that strip: a `TabView` with
-  **Session**, **Files**, **Server** and **Settings** (with
+  stays at the bottom; only one tab is shown in either orientation.
+- **Inner, portrait**: only the active tab is shown, with the tab strip on top:
+  rotating from the wide layout never puts a second tab below it.
+- **Open, wide**: tab bar on top and content full screen; with the pane menu you
+  can pin a second tab beside it. On the iPhone Duo the right strip is 84 pt wide
+  and it shares the time, Wi-Fi, signal, battery and Dynamic Island vertically.
+  The app uses **native** bars so the system places them in that strip: a `TabView`
+  with **Session**, **Files**, **Server** and **Settings** (with
   `defaultTabBarPlacement(.sidebar)` on iOS 27) and the navigation bar buttons
   (server, server sessions and reconnect) in the same rail, **below** the time,
   Wi-Fi, signal and battery. A custom bar does not move into the rail: the system
   only places native container bars there.
-- **Half-open**: content on top and a terminal or a browser below, separated by
-  the hinge line. The app picks the second tab if one is available.
 
 WebSockets and views are kept when folding or unfolding.
 

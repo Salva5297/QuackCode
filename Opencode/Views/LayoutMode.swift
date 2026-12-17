@@ -1,18 +1,22 @@
-import SwiftUI
+import CoreGraphics
 
 enum LayoutMode: Equatable {
     case folded
     case semiOpen
     case open
 
-    /// Without a foldable-posture API in UIKit, it is deduced from the width:
-    /// the outer screen is compact, the inner one wide, and half-open leaves the
-    /// content on top and a second tab below.
-    static func resolve(width: CGFloat, sizeClass: UserInterfaceSizeClass?) -> LayoutMode {
-        if width < 560 {
+    /// The outer display is compact in both orientations. On the inner display
+    /// only a wide landscape window shows a second pane beside the active tab:
+    /// a tall portrait window or a compact screen shows the active tab alone.
+    static func resolve(
+        width: CGFloat,
+        height: CGFloat,
+        compactWidth: Bool
+    ) -> LayoutMode {
+        if compactWidth || width < 560 {
             return .folded
         }
-        if width < 900 || sizeClass == .compact {
+        if width < 900 || width <= height {
             return .semiOpen
         }
         return .open
@@ -23,7 +27,7 @@ enum LayoutMode: Equatable {
         case .folded:
             return "Pantalla externa"
         case .semiOpen:
-            return "Semiabierto"
+            return "Pantalla vertical"
         case .open:
             return "Abierto"
         }

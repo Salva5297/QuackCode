@@ -123,8 +123,7 @@ final class WorkspaceTests: XCTestCase {
         let state = WorkspaceState(
             tabs: [first, second],
             activeTabID: second.id,
-            splitTabID: first.id,
-            bottomTabID: nil
+            splitTabID: first.id
         )
 
         let data = try JSONEncoder().encode(state)
@@ -133,7 +132,25 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(decoded.tabs.map(\.tab), state.tabs.map(\.tab))
         XCTAssertEqual(decoded.activeTabID, second.id)
         XCTAssertEqual(decoded.splitTabID, first.id)
-        XCTAssertNil(decoded.bottomTabID)
+    }
+
+    func testWorkspaceIgnoresTheOldBottomTab() throws {
+        // A workspace saved before the stacked pane was removed still has
+        // `bottomTabID`: it is ignored instead of failing to decode.
+        let item = TabItem(tab: .chat(sessionID: "ses_1"))
+        let data = try JSONSerialization.data(withJSONObject: [
+            "tabs": [[
+                "id": item.id.uuidString,
+                "tab": ["kind": "chat", "sessionID": "ses_1"]
+            ]],
+            "activeTabID": item.id.uuidString,
+            "bottomTabID": item.id.uuidString
+        ])
+        let decoded = try JSONDecoder().decode(WorkspaceState.self, from: data)
+
+        XCTAssertEqual(decoded.tabs.map(\.id), [item.id])
+        XCTAssertEqual(decoded.activeTabID, item.id)
+        XCTAssertNil(decoded.splitTabID)
     }
 
     func testStorageUsesPerServerKeys() {

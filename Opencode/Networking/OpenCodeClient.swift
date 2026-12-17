@@ -671,24 +671,12 @@ struct OpenCodeClient {
     func createPersistentPTY(
         sessionID: String,
         directory: String,
-        title: String,
-        cols: Int,
-        rows: Int
+        title: String
     ) async throws -> PtyInfo {
-        var body: [String: Any] = [
-            "title": title,
-            "command": "/usr/bin/bash",
-            "args": ["-l"],
-            "env": ["TERM": "xterm-256color", "COLORTERM": "truecolor"],
-            "size": ["cols": max(1, cols), "rows": max(1, rows)]
-        ]
-
-        let dir = directory.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !dir.isEmpty {
-            body["cwd"] = dir
-        }
-
-        let data = try JSONValue.data(from: body)
+        let data = try JSONValue.data(from: Self.persistentPTYPayload(
+            directory: directory,
+            title: title
+        ))
         let path = "/api/experimental/session/\(escaped(sessionID))/terminal"
         guard let request = makeRequest("POST", path: path, body: data) else {
             throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
@@ -699,6 +687,24 @@ struct OpenCodeClient {
             throw OpenCodeClientError.malformed("crear la terminal no devolvió una terminal")
         }
         return pty
+    }
+
+    /// Body of `POST /api/experimental/session/{id}/terminal`. The command is
+    /// left out so the server starts its configured shell (`$SHELL` on the
+    /// server), and the environment is empty so the shell inherits the server's
+    /// environment: with `/usr/bin/bash` hardcoded here, macOS answered that
+    /// the program does not exist and the terminal could not run anything.
+    static func persistentPTYPayload(directory: String, title: String) -> [String: Any] {
+        var body: [String: Any] = [
+            "args": [String](),
+            "title": title,
+            "env": [String: String]()
+        ]
+        let dir = directory.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !dir.isEmpty {
+            body["cwd"] = dir
+        }
+        return body
     }
 
     /// Persistent terminals still alive in a server session.

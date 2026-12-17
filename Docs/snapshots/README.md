@@ -24,7 +24,9 @@ views drawn from the implemented design, not device screenshots.
 - **Open** (860 × 700): the content is full screen with the tab strip on top and
   the second tab pinned beside it, and the right rail (84 pt) holds the time,
   Wi-Fi, signal and battery, the navigation bar's actions below them and the four
-  sections at the bottom, as the system places the native bars there.
+  sections at the bottom, as the system places the native bars there. In a tall
+  portrait window only the active tab is shown: a second pane is never stacked
+  below it.
 
 ## What each snapshot shows
 

@@ -115,8 +115,8 @@ struct HelpTopic: Identifiable {
             symbol: "rectangle.on.rectangle",
             titleES: "Las pestañas",
             titleEN: "The tabs",
-            textES: "Cada pestaña es una conversación con el agente, una terminal en el servidor, una página web o un fichero. Mantienen su estado al cambiar de una a otra, y se cierran con ⌘W o con el aspa.",
-            textEN: "Each tab is a conversation with the agent, a terminal on the server, a web page or a file. They keep their state when you switch, and close with ⌘W or the cross."
+            textES: "Cada pestaña es una conversación con el agente, una terminal en el servidor, una página web o un fichero. Mantienen su estado al cambiar de una a otra, y se cierran con ⌘W o con el aspa. Al girar la pantalla a vertical se muestra solo la pestaña activa; la de al lado vuelve al ensancharse.",
+            textEN: "Each tab is a conversation with the agent, a terminal on the server, a web page or a file. They keep their state when you switch, and close with ⌘W or the cross. Rotating to portrait shows only the active tab; the one beside it comes back when the screen widens."
         ),
         HelpTopic(
             id: 2,
