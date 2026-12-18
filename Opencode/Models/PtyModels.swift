@@ -49,36 +49,46 @@ extension PtyInfo {
 
 /// How the terminal's shell is started on the server.
 ///
-/// Left to itself, the server starts *its own* `$SHELL`, which is not always
-/// the account's: a server started from a bash context (`SHELL=/bin/bash`, a
-/// launch agent, a service) opened a bash whose profiles know nothing of the
-/// commands in the zsh ones, and `strata` answered «bash: strata: command not
-/// found» although the machine's own terminal ran it.
+/// Three things had to be got right, and each one alone left a command
+/// unreachable:
 ///
-/// The PTY is therefore started with a small POSIX `sh` that looks the account
-/// up in the password database and hands the terminal to its real login shell,
-/// interactive, which is what the machine's own terminal does: the same shell,
-/// the same profiles and the same `PATH`.
+/// 1. **Which shell.** Left to itself the server starts *its own* `$SHELL`,
+///    which is not always the account's. The account is read from the password
+///    database instead, so the terminal is the shell the machine's own
+///    terminal opens.
+/// 2. **Both profiles.** A login shell (`-l`) reads `.bash_profile` /
+///    `.zprofile` but bash's login shell does **not** read `~/.bashrc`, which
+///    is where most `PATH` lines live; an interactive shell (`-i`) reads
+///    `.bashrc` but not the login profile. Only running both, one after the
+///    other, yields the `PATH` the machine's terminal has.
+/// 3. **`$0` is not ours.** The server appends a `-l` of its own after the
+///    arguments, so `$0` inside a `sh -c` script is `-l`, not the path it was
+///    given. The script therefore never uses `$0`, and `id -u` is not relied on
+///    either (`-u` is not accepted by every `id`).
 enum PtyLaunch {
     /// `sh` is in every POSIX system; the account's shell is found from it.
     static let command = "/bin/sh"
 
-    /// Login (`-l`) and interactive (`-i`): a login shell reads the profile and
-    /// an interactive one reads the rc file (`.zshrc`, `.bashrc`), which is
-    /// where the user's `PATH` usually ends up. `exec` replaces `sh`, so the
-    /// terminal is the shell itself, with no wrapper in between.
+    /// Finds the account's shell and hands the terminal to it: a login shell
+    /// first (profile), then an interactive one (rc), which is what a terminal
+    /// emulator does. `exec` replaces every step, so no wrapper is left in
+    /// between and the shell keeps the terminal.
     static let bootstrap = """
-    shell=''
-    if command -v getent >/dev/null 2>&1; then
-    shell="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f7)"
+    name="${USER:-}"
+    if [ -z "$name" ] && command -v id >/dev/null 2>&1; then
+    name="$(id -un 2>/dev/null)"
     fi
-    if [ -z "$shell" ] || [ ! -x "$shell" ]; then
+    shell=''
+    if [ -n "$name" ] && command -v getent >/dev/null 2>&1; then
+    shell="$(getent passwd "$name" 2>/dev/null | cut -d: -f7)"
+    fi
+    if [ -z "$shell" ] && command -v id >/dev/null 2>&1; then
     shell="$(id -P 2>/dev/null | awk -F: '{print $NF}')"
     fi
     if [ -z "$shell" ] || [ ! -x "$shell" ]; then
     shell="${SHELL:-/bin/sh}"
     fi
-    exec "$shell" -l -i
+    exec "$shell" -l -c "exec \\"$shell\\" -i"
     """
 
     static var args: [String] { ["-l", "-c", bootstrap] }

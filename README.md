@@ -452,10 +452,12 @@ The terminal is a real PTY on the server, in the folder you choose.
   found` although the machine's own terminal ran it. The PTY is therefore
   started with a small POSIX `sh` (`PtyLaunch`) that looks the account up in the
   password database (`getent passwd`, then `id -P`) and `exec`s its real shell
-  with `-l -i`: the same shell, the same profiles (`.zprofile`, `.zshrc`,
-  `.bash_profile`, `.bashrc`) and the same `PATH` as the machine's terminal. It
-  inherits the server's environment, and nothing is hardcoded to `/usr/bin/bash`,
-  which does not exist on macOS.
+  with `-l -c` to run the login shell first and then an interactive one: the
+  same shell, both profiles (the login ones, `.zprofile` and `.bash_profile`,
+  and the rc ones, `.zshrc` and `.bashrc`, since bash's login shell does not
+  read `~/.bashrc`) and the same `PATH` as the machine's terminal. It inherits
+  the server's environment, and nothing is hardcoded to `/usr/bin/bash`, which
+  does not exist on macOS.
 - If a command still works in the computer's terminal but not here, run this in
   both terminals:
   `type strata; command -v strata; echo "$PATH"; echo "$SHELL"; echo "$TERM"`.

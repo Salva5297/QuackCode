@@ -346,6 +346,32 @@ final class OpenCodeClientTests: XCTestCase {
         XCTAssertEqual(payload["cwd"] as? String, "/repo")
     }
 
+    func testTerminalBootstrapReadsBothProfiles() {
+        // Each of these three, on its own, left a command unreachable:
+        // 1. bash's login shell never reads `~/.bashrc`, where the `PATH` of
+        //    most tools lives, so `-l` alone was not enough;
+        // 2. an interactive shell reads `.bashrc` but not the login profile,
+        //    so `-i` alone loses what `.bash_profile` / `.zprofile` set;
+        // 3. the server appends a `-l` of its own **after** the arguments, so
+        //    `$0` inside the script is `-l`, not the path it was given.
+        let script = PtyLaunch.bootstrap
+        XCTAssertTrue(script.contains(" -c "), "-l -c: the profile, then the rc")
+        XCTAssertTrue(script.contains("\\\"$shell\\\" -i"), "an interactive shell reads .bashrc")
+        XCTAssertFalse(script.contains("$0"), "$0 is the server's trailing -l, not ours")
+        // `id -u` is not accepted by every `id` (the one in the sh here reads
+        // it as a user name); `id -un` and `id -P` are.
+        XCTAssertFalse(script.contains("id -u "), "`id` does not take -u everywhere")
+        XCTAssertTrue(script.contains("id -un"), "the user name must still be found")
+    }
+
+    func testTerminalBootstrapSendsNoTrailingArgument() {
+        // The arguments must stand on their own: whatever the server appends
+        // goes after `-c script`, so the script must not read its position.
+        XCTAssertEqual(PtyLaunch.args.first, "-l")
+        XCTAssertEqual(PtyLaunch.args.dropFirst().first, "-c")
+        XCTAssertEqual(PtyLaunch.args.count, 3)
+    }
+
     func testCompactPayloadOnlyCarriesDelivery() throws {
         // The endpoint only allows `id` and `delivery`: with a boolean `steer`
         // it answered 400 and `/compact` never reached the server.
