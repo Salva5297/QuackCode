@@ -21,6 +21,7 @@ struct RootView: View {
     @State private var showPair = false
     @State private var showSessions = false
     @State private var showBrowserPrompt = false
+    @State private var showSSHPrompt = false
     @State private var newBrowserURL = ""
 
     var body: some View {
@@ -80,6 +81,16 @@ struct RootView: View {
             .presentationDetents([.height(230)])
             .presentationBackground(OCTheme.canvas)
         }
+        .sheet(isPresented: $showSSHPrompt) {
+            NewSSHSheet { profile, password, save in
+                showSSHPrompt = false
+                model.newSSHTerminal(profile: profile, password: password, save: save)
+            } onCancel: {
+                showSSHPrompt = false
+            }
+            .presentationDetents([.medium, .large])
+            .presentationBackground(OCTheme.canvas)
+        }
         .background(alignment: .topLeading) {
             ShortcutLayer()
                 .frame(width: 1, height: 1)
@@ -95,7 +106,10 @@ struct RootView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 if mode != .folded {
-                    TabStripView(onNewBrowser: { showBrowserPrompt = true })
+                    TabStripView(
+                        onNewBrowser: { showBrowserPrompt = true },
+                        onNewSSH: { showSSHPrompt = true }
+                    )
                         .dismissAllKeyboardsOnTap()
                 }
 
@@ -106,7 +120,11 @@ struct RootView: View {
                 content(mode: mode)
 
                 if mode == .folded {
-                    TabStripView(compact: true, onNewBrowser: { showBrowserPrompt = true })
+                    TabStripView(
+                        compact: true,
+                        onNewBrowser: { showBrowserPrompt = true },
+                        onNewSSH: { showSSHPrompt = true }
+                    )
                         .dismissAllKeyboardsOnTap()
                 }
             }
@@ -190,6 +208,15 @@ struct RootView: View {
 
         case .terminal(let ptyID, _):
             if let session = model.terminals[ptyID] {
+                TerminalPane(session: session)
+                    .onAppear { model.ensureReady(item) }
+            } else {
+                loading
+                    .onAppear { model.ensureReady(item) }
+            }
+
+        case .ssh(let profile):
+            if let session = model.sshSessions[profile.id] {
                 TerminalPane(session: session)
                     .onAppear { model.ensureReady(item) }
             } else {
@@ -491,6 +518,11 @@ struct RootView: View {
                 }
                 .buttonStyle(OCGhostButtonStyle())
 
+                Button(model.t("Terminal por SSH", "Terminal over SSH")) {
+                    showSSHPrompt = true
+                }
+                .buttonStyle(OCGhostButtonStyle())
+
                 Button(model.t("Nuevo navegador", "New browser")) {
                     showBrowserPrompt = true
                 }
@@ -517,7 +549,7 @@ private struct NewBrowserSheet: View {
 
             HStack(spacing: 8) {
                 OCTextField(
-                    placeholder: "http://192.168.1.10:3000",
+                    placeholder: "http://0.0.0.0:3000",
                     text: $url,
                     keyboard: .URL
                 )

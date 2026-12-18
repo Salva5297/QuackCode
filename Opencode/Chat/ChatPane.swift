@@ -12,18 +12,15 @@ struct ChatPane: View {
     /// so it can be read and changed before it is sent.
     @StateObject private var voice = VoiceDictation()
 
-    /// The user is reading the end of the thread: only then is it followed.
-    @State private var isNearBottom = true
-    /// Steps that arrived while the user was reading further up.
-    @State private var pendingSteps = 0
-    /// Request to jump to the end (tap on the activity bar).
+    /// Who owns the end of the thread: the app while it follows, the reader
+    /// as soon as they touch it to read further up.
+    @State private var scrollPolicy = ChatScrollPolicy()
+    /// Request to jump to the end (opening, a prompt just sent, the activity
+    /// bar or "New steps").
     @State private var scrollRequest = 0
-    /// The user has the thread under the finger: while that lasts it is not
-    /// followed, not even if the end is still in view.
-    @State private var isScrollingByHand = false
-    /// When the thread was last brought to the end, to not do it for every
-    /// piece of the answer.
-    @State private var lastFollowAt = Date.distantPast
+    /// The end of the thread is in view, to follow again once the finger
+    /// lets go there.
+    @State private var isAtBottom = true
     /// The help sheet: what each thing in the app is for.
     @State private var showHelp = false
 
@@ -36,7 +33,7 @@ struct ChatPane: View {
             if chat.activity.isActive {
                 OCDivider()
                 AgentActivityBar(chat: chat) {
-                    scrollRequest += 1
+                    jumpToLatest()
                 }
             }
 
@@ -144,95 +141,95 @@ struct ChatPane: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .dismissKeyboardOnTap()
-            // The thread opens at its end, where the work is.
-            .defaultScrollAnchor(.bottom)
+            // A thread shorter than the screen sits at its end, next to the
+            // composer. A longer one opens where the work is: the first
+            // request below takes it to the end.
+            .defaultScrollAnchor(.bottom, for: .alignment)
+            // The bottom anchor also follows the keyboard and any other
+            // container size change while the thread is followed; when the
+            // reader takes over it is removed and the thread stays where
+            // they left it.
+            .defaultScrollAnchor(
+                scrollPolicy.followsLatest ? .bottom : nil,
+                for: .sizeChanges
+            )
             // A thread shorter than the screen does not bounce: bouncing there
             // read as the view escaping from the finger.
             .scrollBounceBehavior(.basedOnSize)
-            // The thread is followed only if the user is at the bottom AND has
-            // let go of it. Following while the finger is on the screen was
-            // most of the "stuck" feeling: every step of the agent pulled the
-            // view back down in the middle of a drag, and the list never went
-            // where the user was taking it.
-            .onScrollPhaseChange { _, phase in
-                let byHand = phase == .tracking || phase == .interacting || phase == .decelerating
-                if isScrollingByHand != byHand { isScrollingByHand = byHand }
+            // Touching the thread pauses following right away, before the
+            // gesture ends; letting go at the end follows again. Finishing a
+            // scroll further up does not pull the reader back down.
+            .onScrollPhaseChange { oldPhase, phase in
+                switch phase {
+                case .tracking, .interacting:
+                    scrollPolicy.userTouched()
+
+                case .idle:
+                    switch oldPhase {
+                    case .tracking, .interacting, .decelerating:
+                        scrollPolicy.userLetGo(atBottom: isAtBottom)
+                    default:
+                        break
+                    }
+
+                default:
+                    break
+                }
             }
             .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentSize.height
-                    - geometry.contentOffset.y
-                    - geometry.containerSize.height < 80
-            } action: { _, near in
-                isNearBottom = near
-                if near { pendingSteps = 0 }
+                geometry.contentSize.height - geometry.visibleRect.maxY < 8
+            } action: { _, atBottom in
+                isAtBottom = atBottom
             }
             .onChange(of: scrollSignature) { _, _ in
-                // A message just sent is always followed, wherever the thread
-                // was: that is where the answer is going to be written.
-                let justSent = chat.messages.last?.role == .user
-
-                guard (isNearBottom || justSent), !isScrollingByHand else {
-                    if chat.activity.isActive { pendingSteps += 1 }
-                    return
-                }
-
-                pendingSteps = 0
-                follow(proxy)
-            }
-            .onChange(of: isScrollingByHand) { _, byHand in
-                // The thread was left at the end: the steps that arrived while
-                // the finger was down are caught up with now, once.
-                if !byHand, isNearBottom, pendingSteps > 0 {
-                    pendingSteps = 0
-                    follow(proxy)
-                }
-            }
-            .onChange(of: scrollRequest) { _, _ in
-                Haptics.tap()
-                withAnimation(.easeOut(duration: 0.2)) {
+                // Each published change moves the end with it, without any
+                // throttle or animation: the old scroll every 0.12 s and the
+                // 80 pt threshold moved the view in jumps and pulled it
+                // towards the bottom from well above it. While the reader is
+                // further up it does not move, and the new content is
+                // announced with "New steps".
+                if scrollPolicy.followsLatest {
                     proxy.scrollTo("bottom", anchor: .bottom)
+                } else {
+                    scrollPolicy.contentChanged()
                 }
             }
-            .onAppear {
+            .onChange(of: scrollRequest, initial: true) { _, _ in
+                // Only an explicit request moves the thread: opening, a prompt
+                // just sent, the activity bar or "New steps". No animation:
+                // with the stream running, an interrupted animation never
+                // lands at the end.
+                guard scrollPolicy.followsLatest else { return }
                 proxy.scrollTo("bottom", anchor: .bottom)
             }
             .overlay(alignment: .bottomTrailing) {
-                if pendingSteps > 0 {
-                    newStepsButton(proxy)
+                if scrollPolicy.hasNewWhilePaused {
+                    newStepsButton
                 }
             }
         }
     }
 
-    /// Follows the end of the thread, at most a few times a second.
-    ///
-    /// While the agent writes, the text changes twenty times a second and a
-    /// scroll for each piece kept the view moving all the time. The animation
-    /// is also left out while it writes —an animation interrupted by the next
-    /// step never finishes— and kept for the end of the turn, when nothing else
-    /// is moving.
-    private func follow(_ proxy: ScrollViewProxy) {
-        let now = Date()
-        guard now.timeIntervalSince(lastFollowAt) >= 0.12 else { return }
-        lastFollowAt = now
+    /// Follows the end again and jumps there once: tapping the activity bar
+    /// or the **New steps** button.
+    private func jumpToLatest() {
+        Haptics.tap()
+        scrollPolicy.resume()
+        scrollRequest += 1
+    }
 
-        if chat.activity.isActive {
-            proxy.scrollTo("bottom", anchor: .bottom)
-        } else {
-            withAnimation(.easeOut(duration: 0.18)) {
-                proxy.scrollTo("bottom", anchor: .bottom)
-            }
-        }
+    /// Sends the prompt and returns to the end of the thread, wherever it
+    /// was: that is where the answer is going to be written.
+    private func sendPrompt() {
+        scrollPolicy.sentPrompt()
+        scrollRequest += 1
+        Task { await app.sendPrompt(sessionID: chat.sessionID) }
     }
 
     /// Notice that the turn is advancing while the user reads further up.
-    private func newStepsButton(_ proxy: ScrollViewProxy) -> some View {
+    private var newStepsButton: some View {
         Button {
-            pendingSteps = 0
-            Haptics.tap()
-            withAnimation(.easeOut(duration: 0.2)) {
-                proxy.scrollTo("bottom", anchor: .bottom)
-            }
+            jumpToLatest()
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "arrow.down")
@@ -262,9 +259,10 @@ struct ChatPane: View {
     /// Changes with every new piece of the thread (text, step or state), not
     /// only when a message comes in: so the view follows the writing agent.
     private var scrollSignature: String {
-        let last = chat.messages.last
+        let transcript = chat.transcript
+        let last = transcript.last
         return [
-            String(chat.messages.count),
+            String(transcript.count),
             last?.id ?? "",
             String(last?.text.count ?? 0),
             String(last?.blocks.count ?? 0),
@@ -805,7 +803,7 @@ struct ChatPane: View {
             }
             .buttonStyle(OCGhostButtonStyle())
             Button("⏎") {
-                Task { await app.sendPrompt(sessionID: chat.sessionID) }
+                sendPrompt()
             }
             .buttonStyle(OCGhostButtonStyle())
             .disabled(!canSend)
@@ -841,7 +839,7 @@ struct ChatPane: View {
                             .stroke(OCTheme.borderSoft, lineWidth: 1)
                     )
                     .onSubmit {
-                        Task { await app.sendPrompt(sessionID: chat.sessionID) }
+                        sendPrompt()
                     }
 
                 // Dictation: the prompt is asked out loud instead of typed,
@@ -866,7 +864,7 @@ struct ChatPane: View {
                 )
 
                 Button {
-                    Task { await app.sendPrompt(sessionID: chat.sessionID) }
+                    sendPrompt()
                 } label: {
                     Image(systemName: sendSymbol)
                         .font(.system(size: 13, weight: .semibold))

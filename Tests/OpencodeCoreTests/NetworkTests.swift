@@ -61,7 +61,7 @@ final class EventRouterTests: XCTestCase {
 
 final class BrowserURLTests: XCTestCase {
     func testAddsHTTPScheme() {
-        XCTAssertEqual(BrowserURL.normalize("192.168.1.10:3000")?.absoluteString, "http://192.168.1.10:3000")
+        XCTAssertEqual(BrowserURL.normalize("0.0.0.0:3000")?.absoluteString, "http://0.0.0.0:3000")
         XCTAssertEqual(BrowserURL.normalize("localhost:3000")?.absoluteString, "http://localhost:3000")
         XCTAssertEqual(BrowserURL.normalize("  mac.local  ")?.absoluteString, "http://mac.local")
     }
@@ -84,13 +84,13 @@ final class BrowserURLTests: XCTestCase {
 
     func testKeepsQueryAndPath() {
         XCTAssertEqual(
-            BrowserURL.normalize("192.168.1.10:3000/path?x=1")?.absoluteString,
-            "http://192.168.1.10:3000/path?x=1"
+            BrowserURL.normalize("0.0.0.0:3000/path?x=1")?.absoluteString,
+            "http://0.0.0.0:3000/path?x=1"
         )
     }
 
     func testRejectsNonWebSchemes() {
-        XCTAssertNil(BrowserURL.normalize("ftp://192.168.1.10"))
+        XCTAssertNil(BrowserURL.normalize("ftp://0.0.0.0"))
         XCTAssertNil(BrowserURL.normalize("file:///etc/passwd"))
     }
 
@@ -107,8 +107,8 @@ final class BrowserURLTests: XCTestCase {
         )
         XCTAssertTrue(
             BrowserURL.sameOrigin(
-                try XCTUnwrap(URL(string: "http://192.168.1.10:4096/")),
-                try XCTUnwrap(URL(string: "http://192.168.1.10:4096/settings"))
+                try XCTUnwrap(URL(string: "http://0.0.0.0:4096/")),
+                try XCTUnwrap(URL(string: "http://0.0.0.0:4096/settings"))
             )
         )
         XCTAssertTrue(
@@ -154,7 +154,7 @@ final class TailscaleStatusTests: XCTestCase {
         XCTAssertTrue(TailscaleStatus.isTailscaleAddress("100.127.255.254"))
         XCTAssertFalse(TailscaleStatus.isTailscaleAddress("100.128.0.1"))
         XCTAssertFalse(TailscaleStatus.isTailscaleAddress("100.63.0.1"))
-        XCTAssertFalse(TailscaleStatus.isTailscaleAddress("192.168.1.10"))
+        XCTAssertFalse(TailscaleStatus.isTailscaleAddress("0.0.0.0"))
         XCTAssertFalse(TailscaleStatus.isTailscaleAddress("1.2.3"))
     }
 
@@ -168,7 +168,7 @@ final class TailscaleStatusTests: XCTestCase {
         XCTAssertTrue(TailscaleStatus.isTailscaleHost("MAC.TAILNET.TS.NET"))
         XCTAssertTrue(TailscaleStatus.isTailscaleHost("100.64.0.1"))
         XCTAssertFalse(TailscaleStatus.isTailscaleHost("mac.local"))
-        XCTAssertFalse(TailscaleStatus.isTailscaleHost("192.168.1.10"))
+        XCTAssertFalse(TailscaleStatus.isTailscaleHost("0.0.0.0"))
     }
 
     func testCurrentReportIsConsistent() {
@@ -338,14 +338,14 @@ final class OpenCodeClientTests: XCTestCase {
         // A POSIX `sh` now looks the account up and hands the terminal to its
         // real login shell, interactive, as the machine's own terminal does.
         let payload = OpenCodeClient.persistentPTYPayload(
-            directory: "/Users/salva/proyecto",
+            directory: "/Users/ana/proyecto",
             title: "repo"
         )
         XCTAssertEqual(payload["command"] as? String, "/bin/sh")
         XCTAssertEqual(payload["args"] as? [String], PtyLaunch.args)
         XCTAssertEqual(payload["env"] as? [String: String], [:])
         XCTAssertEqual(payload["title"] as? String, "repo")
-        XCTAssertEqual(payload["cwd"] as? String, "/Users/salva/proyecto")
+        XCTAssertEqual(payload["cwd"] as? String, "/Users/ana/proyecto")
 
         let data = try JSONValue.data(from: payload)
         let json = try XCTUnwrap(JSONValue.parse(data))
@@ -353,7 +353,7 @@ final class OpenCodeClientTests: XCTestCase {
         XCTAssertEqual(json["args"]?.arrayValue?.compactMap(\.stringValue), PtyLaunch.args)
         XCTAssertEqual(json["env"]?.objectValue?.count, 0)
         XCTAssertEqual(json["title"]?.stringValue, "repo")
-        XCTAssertEqual(json["cwd"]?.stringValue, "/Users/salva/proyecto")
+        XCTAssertEqual(json["cwd"]?.stringValue, "/Users/ana/proyecto")
         XCTAssertNil(json["size"])
     }
 

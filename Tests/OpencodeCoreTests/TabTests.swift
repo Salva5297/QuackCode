@@ -6,7 +6,8 @@ final class TabTests: XCTestCase {
         let tabs: [Tab] = [
             .chat(sessionID: "ses_1"),
             .terminal(ptyID: "pty_1", cwd: "/tmp"),
-            .browser(url: "http://192.168.1.10:3000", title: "REST"),
+            .ssh(profile: SSHProfile(host: "0.0.0.0", username: "usuario")),
+            .browser(url: "http://0.0.0.0:3000", title: "REST"),
             .file(path: "Sources/App.swift", directory: "/Users/ana/proyecto")
         ]
 
@@ -45,17 +46,23 @@ final class TabTests: XCTestCase {
     func testKindAndIcon() {
         XCTAssertEqual(Tab.chat(sessionID: "a").kind, .chat)
         XCTAssertEqual(Tab.terminal(ptyID: "a", cwd: "").kind, .terminal)
+        XCTAssertEqual(
+            Tab.ssh(profile: SSHProfile(host: "0.0.0.0", username: "usuario")).kind,
+            .ssh
+        )
         XCTAssertEqual(Tab.browser(url: "http://x", title: "").kind, .browser)
         XCTAssertEqual(Tab.file(path: "a", directory: "").kind, .file)
 
         let icons = [
             Tab.chat(sessionID: "a").iconName,
             Tab.terminal(ptyID: "a", cwd: "").iconName,
+            Tab.ssh(profile: SSHProfile(host: "0.0.0.0", username: "usuario")).iconName,
             Tab.browser(url: "http://x", title: "").iconName,
             Tab.file(path: "a", directory: "").iconName
         ]
-        XCTAssertEqual(Set(icons).count, 4)
+        XCTAssertEqual(Set(icons).count, 5)
         XCTAssertEqual(TabKind.chat.label, "Chat")
+        XCTAssertEqual(TabKind.ssh.label, "SSH")
         withLanguage(.spanish) {
             XCTAssertEqual(TabKind.file.label, "Archivo")
         }
@@ -74,6 +81,12 @@ final class TabTests: XCTestCase {
         XCTAssertEqual(terminal.terminalPtyID, "pty_1")
         XCTAssertEqual(terminal.terminalCwd, "/tmp")
         XCTAssertNil(terminal.chatSessionID)
+        XCTAssertNil(terminal.sshProfile)
+
+        let ssh = Tab.ssh(profile: SSHProfile(host: "0.0.0.0", username: "usuario"))
+        XCTAssertEqual(ssh.sshProfile?.host, "0.0.0.0")
+        XCTAssertNil(ssh.terminalPtyID)
+        XCTAssertNil(ssh.chatSessionID)
 
         let file = Tab.file(path: "a.swift", directory: "/repo")
         XCTAssertNil(file.chatSessionID)

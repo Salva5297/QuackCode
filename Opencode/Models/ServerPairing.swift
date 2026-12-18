@@ -293,7 +293,7 @@ extension ServerPairing {
             address = joinedHostPort(address, port: port)
         }
 
-        // `opencode://192.168.1.10:4096` without parameters.
+        // `opencode://0.0.0.0:4096` without parameters.
         if address.isEmpty,
            let host = components.host,
            !linkHosts.contains(host.lowercased())

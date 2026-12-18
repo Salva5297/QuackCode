@@ -107,16 +107,16 @@ struct HelpTopic: Identifiable {
             symbol: "server.rack",
             titleES: "El servidor",
             titleEN: "The server",
-            textES: "OpenCode corre en tu ordenador y la app habla con él por la red local o por Tailscale. Guarda su dirección y su contraseña en el Llavero. Sin servidor no hay nada con lo que trabajar: se añade escaneando su QR o pegando el enlace de conexión.",
-            textEN: "OpenCode runs on your computer and the app talks to it over the local network or Tailscale. It keeps its address and password in the Keychain. Without a server there is nothing to work with: add one by scanning its QR or pasting the connect link."
+            textES: "OpenCode corre en tu ordenador y la app habla con él por la red local o por Tailscale. Los servidores de OpenCode y los servidores SSH se pueden guardar en el dispositivo, con sus contraseñas en el Llavero. Sin servidor de OpenCode no hay chats, pero las terminales SSH directas siguen funcionando. Un servidor de OpenCode se añade escaneando su QR o pegando el enlace de conexión; uno SSH, con «Guardar servidor SSH» en «Terminal por SSH».",
+            textEN: "OpenCode runs on your computer and the app talks to it over the local network or Tailscale. OpenCode servers and SSH servers can be saved on the device, with their passwords in the Keychain. Without an OpenCode server there are no chats, but direct SSH terminals keep working. An OpenCode server is added by scanning its QR or pasting the connect link; an SSH one with “Save SSH server” in “Terminal over SSH”."
         ),
         HelpTopic(
             id: 1,
             symbol: "rectangle.on.rectangle",
             titleES: "Las pestañas",
             titleEN: "The tabs",
-            textES: "Cada pestaña es una conversación con el agente, una terminal en el servidor, una página web o un fichero. Mantienen su estado al cambiar de una a otra, y se cierran con ⌘W o con el aspa. Al girar la pantalla a vertical se muestra solo la pestaña activa; la de al lado vuelve al ensancharse.",
-            textEN: "Each tab is a conversation with the agent, a terminal on the server, a web page or a file. They keep their state when you switch, and close with ⌘W or the cross. Rotating to portrait shows only the active tab; the one beside it comes back when the screen widens."
+            textES: "Cada pestaña es una conversación con el agente, una terminal en el servidor, una terminal SSH directa, una página web o un fichero. Mantienen su estado al cambiar de una a otra, y se cierran con ⌘W o con el aspa. Al girar la pantalla a vertical se muestra solo la pestaña activa; la de al lado vuelve al ensancharse.",
+            textEN: "Each tab is a conversation with the agent, a terminal on the server, a direct SSH terminal, a web page or a file. They keep their state when you switch, and close with ⌘W or the cross. Rotating to portrait shows only the active tab; the one beside it comes back when the screen widens."
         ),
         HelpTopic(
             id: 2,
@@ -171,8 +171,8 @@ struct HelpTopic: Identifiable {
             symbol: "folder",
             titleES: "Archivos y terminal",
             titleEN: "Files and terminal",
-            textES: "«Archivos» recorre el árbol del servidor desde la raíz que fijes en Ajustes, y abre cada fichero con colores. «Terminal» es un shell de verdad en el servidor; la barra de teclas añade ⌘, ⌃, ⌥, ⇧, esc y tab. Si un comando solo funciona en el ordenador, «Reiniciar shell» en el menú de la pestaña abre una terminal nueva en la misma carpeta, y Ajustes copia un diagnóstico para comparar el shell, la cuenta y el PATH.",
-            textEN: "“Files” walks the server's tree from the root you set in Settings, and opens each file with colours. “Terminal” is a real shell on the server; the key bar adds ⌘, ⌃, ⌥, ⇧, esc and tab. If a command only works on the computer, “Restart shell” in the tab's menu opens a new terminal in the same folder, and Settings copies a diagnostic to compare the shell, the account and the PATH."
+            textES: "«Archivos» recorre el árbol del servidor desde la raíz que fijes en Ajustes, y abre cada fichero con colores. «Terminal» es un shell de verdad en el servidor; la barra de teclas añade ⌘, ⌃, ⌥, ⇧, esc y tab. «Terminal por SSH», en el menú «+» y en la pantalla sin pestañas, abre una terminal SSH directa desde el iPhone: se le da la IP o el nombre del equipo, el puerto, el usuario y la contraseña, se conecta sin pasar por la terminal del servidor, acepta la clave del servidor automáticamente y guarda la contraseña en el Llavero. Con «Guardar servidor SSH» el servidor queda en la lista de Ajustes y del propio formulario para abrirlo con un toque; la papelera o una pulsación larga lo olvida. Si un comando solo funciona en el ordenador, «Reiniciar shell» en el menú de la pestaña abre una terminal nueva en la misma carpeta, y Ajustes copia un diagnóstico para comparar el shell, la cuenta y el PATH.",
+            textEN: "“Files” walks the server's tree from the root you set in Settings, and opens each file with colours. “Terminal” is a real shell on the server; the key bar adds ⌘, ⌃, ⌥, ⇧, esc and tab. “Terminal over SSH”, in the “+” menu and in the no-tabs screen, opens a direct SSH terminal from the iPhone: it is given the device's IP or host name, the port, the user and the password, connects without going through the server's terminal, accepts the server's key automatically and keeps the password in the Keychain. With “Save SSH server” the server stays in the Settings list and in the sheet's own list to open it with one tap; the trash button or a long press forgets it. If a command only works on the computer, “Restart shell” in the tab's menu opens a new terminal in the same folder, and Settings copies a diagnostic to compare the shell, the account and the PATH."
         )
     ]
 }

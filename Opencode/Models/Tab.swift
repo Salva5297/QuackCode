@@ -1,9 +1,11 @@
 import Foundation
 
-/// A tab of the app: an agent chat, a server terminal or a browser.
+/// A tab of the app: an agent chat, a server terminal, a direct SSH terminal
+/// or a browser.
 enum Tab: Hashable {
     case chat(sessionID: String)
     case terminal(ptyID: String, cwd: String)
+    case ssh(profile: SSHProfile)
     case browser(url: String, title: String)
     case file(path: String, directory: String)
 }
@@ -11,6 +13,7 @@ enum Tab: Hashable {
 enum TabKind: String, Codable {
     case chat
     case terminal
+    case ssh
     case browser
     case file
 
@@ -20,6 +23,8 @@ enum TabKind: String, Codable {
             return "Chat"
         case .terminal:
             return "Terminal"
+        case .ssh:
+            return "SSH"
         case .browser:
             return L("Navegador", "Browser")
         case .file:
@@ -35,6 +40,8 @@ extension Tab {
             return .chat
         case .terminal:
             return .terminal
+        case .ssh:
+            return .ssh
         case .browser:
             return .browser
         case .file:
@@ -48,6 +55,8 @@ extension Tab {
             return "bubble.left.and.text.bubble.right"
         case .terminal:
             return "terminal"
+        case .ssh:
+            return "network"
         case .browser:
             return "globe"
         case .file:
@@ -69,6 +78,11 @@ extension Tab {
         if case .terminal(_, let cwd) = self { return cwd }
         return nil
     }
+
+    var sshProfile: SSHProfile? {
+        if case .ssh(let profile) = self { return profile }
+        return nil
+    }
 }
 
 extension Tab: Codable {
@@ -77,6 +91,7 @@ extension Tab: Codable {
         case sessionID
         case ptyID
         case cwd
+        case profile
         case url
         case title
         case path
@@ -86,6 +101,7 @@ extension Tab: Codable {
     private enum Kind: String, Codable {
         case chat
         case terminal
+        case ssh
         case browser
         case file
     }
@@ -100,6 +116,8 @@ extension Tab: Codable {
                 ptyID: try container.decode(String.self, forKey: .ptyID),
                 cwd: try container.decodeIfPresent(String.self, forKey: .cwd) ?? ""
             )
+        case .ssh:
+            self = .ssh(profile: try container.decode(SSHProfile.self, forKey: .profile))
         case .browser:
             self = .browser(
                 url: try container.decode(String.self, forKey: .url),
@@ -123,6 +141,9 @@ extension Tab: Codable {
             try container.encode(Kind.terminal, forKey: .kind)
             try container.encode(ptyID, forKey: .ptyID)
             try container.encode(cwd, forKey: .cwd)
+        case .ssh(let profile):
+            try container.encode(Kind.ssh, forKey: .kind)
+            try container.encode(profile, forKey: .profile)
         case .browser(let url, let title):
             try container.encode(Kind.browser, forKey: .kind)
             try container.encode(url, forKey: .url)

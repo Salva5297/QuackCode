@@ -198,8 +198,8 @@ appear in the vertical rail on the right.
 The top strip (or the bottom one on the outer screen) shows every open tab with
 a status dot and, where it applies, the number of unread messages.
 
-- **+** opens the menu: new chat session, new terminal, new browser or reopen the
-  terminals that are still alive on the server.
+- **+** opens the menu: new chat session, new terminal, new terminal over SSH,
+  new browser or reopen the terminals that are still alive on the server.
 - Tap a tab to activate it; tabs and their order are kept across launches.
 - Long-press a tab to see its menu: close, close and terminate (terminals only),
   move left or right, or open beside. When the screen turns tall or compact
@@ -211,19 +211,35 @@ a status dot and, where it applies, the number of unread messages.
 
 ### Servers
 
-- You can save several computers. The active server's name appears in the top
-  bar: tap it to switch server or add another one.
-- Each server keeps its own tabs and its password (in the Keychain, this device
-  only). Switching server saves the previous one's tabs and restores the new
-  one's.
-- **Share QR** (in *Settings → Servers*) shows the active server's QR so you can
-  add it on another iPhone. You can leave the password out of the code.
-- Long-press a server in *Settings* to forget it: its Keychain entry, its
-  workspace and its session cookies in `HTTPCookieStorage.shared` are removed.
+- You can save several computers of both kinds, **OpenCode servers** and
+  **SSH servers**, on the device. A new server of either kind is saved with
+  its password in the Keychain (this device only): an OpenCode server when it
+  is added with its QR or link, or with **Save and reconnect** in Settings;
+  an SSH server when **Save SSH server** is on in **Terminal over SSH**.
+- The sample addresses in the fields are neutral (`0.0.0.0` and `usuario`), so
+  no real IP or account is shown by default.
+- The active OpenCode server's name appears in the top bar: tap it to switch
+  server or add another one. Each OpenCode server keeps its own tabs and its
+  password in the Keychain. Switching server saves the previous one's tabs and
+  restores the new one's.
+- **Share QR** (in *Settings → OpenCode servers*) shows the active server's QR
+  so you can add it on another iPhone. You can leave the password out of the
+  code.
+- Long-press an **OpenCode server** in *Settings* to forget it: its Keychain
+  entry, its workspace and its session cookies in `HTTPCookieStorage.shared`
+  are removed.
+- Saved **SSH servers** appear in *Settings → SSH servers* and in the saved
+  list of **Terminal over SSH**. Tap one to open its terminal directly (or to
+  fill the SSH sheet); long-press or use its trash button to forget it. Its
+  password is removed from the Keychain only when no open tab is using the
+  profile; an open SSH tab keeps working after the saved entry is forgotten.
+  The SSH sheet stays on the same saved server while its checkmark is selected,
+  so editing its host, port or user updates that entry; **New** clears the
+  fields to save another one.
 
 Accepted QR formats: the connect link `https://…/auth/connect/<code>`, an
 `opencode://pair?url=…&password=…` link, the address alone
-(`192.168.1.10:4096`), a JSON with `url`, `user` and `password`, or the text
+(`0.0.0.0:4096`), a JSON with `url`, `user` and `password`, or the text
 `opencode serve` prints. The connect link is redeemed when it is added and leaves
 the session cookie; the rest use the address and, if there is one, the server's
 password. If you scan a link with the iPhone camera, iOS offers to open OpenCode
@@ -374,9 +390,11 @@ Each chat tab is an OpenCode session.
   **Always** and **Reject**. If it is waiting for the answer to a server form,
   the chat shows the pending question in a notice above the composer.
 - Inactive tabs accumulate an unread message counter.
-- The conversation scrolls on its own only if you are at the end of the thread:
-  if you have scrolled up to read, a **New steps** button appears with the phase
-  in progress and the view stays where it was.
+- The conversation scrolls on its own only while you are at the end of the
+  thread: touching it stops following right away, and if you have scrolled up
+  to read, a **New steps** button appears with the phase in progress while the
+  view stays where it was. Letting go at the end follows again; a prompt sent,
+  the activity bar or **New steps** jump to the end.
 - If the event stream drops, the app retries with growing backoff and, on
   reconnecting, resynchronises **every** open chat tab.
 
@@ -512,6 +530,22 @@ The terminal is a real PTY on the server, in the folder you choose.
   inside the container and add their directory to the `PATH` of the account
   that runs the server there; do not expect the container to read the host
   account's `~/.zshrc`.
+- **Terminal por SSH** (in the **+** menu and in the no-tabs screen) opens a
+  **direct** SSH terminal from the phone, not through the server's terminal:
+  the sheet asks for the device's IP or host name, the port, the user and the
+  password. The connection is made in the app with `swift-nio-ssh`: password
+  authentication, a PTY shell (`PtyLaunch`/`xterm-256color`) with window-size
+  changes as the phone rotates, and the host key accepted when presented
+  (`known_hosts` and OpenSSH's strict checking are not used: an unknown
+  `ED25519` host key no longer stops the connection). The password is kept in
+  the Keychain under `ssh-<profile.id>` and the tab is saved with its profile
+  (`usuario@equipo[:puerto]`), so the tab reconnects after the app is opened
+  again. With **Save SSH server** on, the server is also kept in
+  `SSHProfileStore` (`opencode.ssh.servers.v1`) next to the OpenCode servers
+  and shown in Settings and in the sheet's saved list. Input, output and resize
+  are independent of the OpenCode server; when the shell exits or the
+  connection drops the tab says why and offers **Reconnect**. No shell command
+  or `ssh` binary on the server is involved.
 - A terminal created before the shell launch was fixed keeps its old shell
   until it is replaced. The tab's context menu and the bar shown when it ends
   offer **Restart shell**: it terminates the old PTY once the new one exists,
@@ -630,7 +664,9 @@ In terminal tabs the control shortcuts go to the PTY; in chat and browser
 
 ### Settings
 
-- Saved servers: add with QR, share QR and forget.
+- Saved servers: OpenCode servers (add with QR, share QR, forget) and SSH
+  servers (tap to open, long-press to forget); both keep their passwords in the
+  Keychain.
 - URL, user and password of the active server.
 - **OpenCode settings**: opens the server's web UI in a browser tab, over HTTPS
   if it is a Tailscale address; if that tab is already open for the same
@@ -652,6 +688,8 @@ In terminal tabs the control shortcuts go to the PTY; in chat and browser
   in another field moves the focus.
 - **Self-checks**: pure-logic tests (tab serialisation, routing by `sessionID`,
   key table, browser URL, message parser, turn activity reducer, Markdown blocks,
+  the chat scroll policy, the SSH profile and its validation, the saved SSH
+  servers (upsert by id or by address and user, and removal),
   QR codes, saved servers, the terminal's shell launch, persistent terminal and
   its WebSocket control frames). The SwiftPM suite also runs the real terminal
   bootstrap with `/bin/sh`, a temporary `HOME` and fake `getent`/`id` in `PATH`:
@@ -668,16 +706,16 @@ Live Activity planner and same-origin matching for the server settings tab.
 
 ```
 Opencode/
-  Models/       Tab, settings, servers, messages and turn activity
-  Networking/   HTTP/SSE client, PTY WebSocket and Keychain
+  Models/       Tab, SSH profile, settings, servers, messages and turn activity
+  Networking/   HTTP/SSE client, PTY WebSocket, direct SSH connection and Keychain
   Store/        AppModel (servers, tabs, events) and workspaces
   Chat/         Model, activity bar, chat tab view and dictation
   Terminal/     Key table, own keyboard, PTY session and SwiftTerm view
   Browser/      WKWebView, address bar and URL validation
   Files/        Server tree, Markdown in blocks and highlighted viewer
   Views/        Adaptive root, tabs, settings, QR pairing and sessions
-  Support/      Generic JSON, theme, haptics, keyboard, addresses, the
-                dictation's text and self-checks
+  Support/      Generic JSON, theme, haptics, keyboard, addresses, the chat
+                scroll policy, the dictation's text and self-checks
 Docs/
   screenshots/  Interface views used in this README
   scripts/      pair-qr.sh: pairing QR in the computer's terminal
@@ -805,10 +843,14 @@ conversations.
   with the answer underneath and no way to see it until another prompt. Each
   turn also remembers the thread it started from: a reading that still returns
   the previous turn does not close the new one or throw away its live answer.
-- While the agent writes, the thread follows the end **without animation** (an
-  animation for every piece left the scroll behind and the thread short of its
-  end); the animation is kept for the close of the turn and for the **New
-  steps** button.
+- While the agent writes, the thread is followed on **every published change**
+  (at most every 50 ms) with `scrollTo` to the end **without animation**; the
+  previous throttle of 0.12 s, the near-bottom threshold of 80 pt and the
+  animated follow moved the view in jumps. Touching the thread pauses
+  following right away; letting go at the end or **New steps** brings it back.
+  The scroll view's bottom anchor is kept for container size changes only
+  while following, and **New steps** appears for content that arrived while
+  reading further up.
 - The terminal gathers what arrives (a command like `yes` sends thousands of
   frames per second) and hands it over every 16 ms, with a limit: it used to
   leave the app inside the terminal and stop answering. A piece that is not
@@ -859,7 +901,10 @@ Markdown, layout modes, addresses and pairing), so they need neither simulator
 nor server. They cover tabs and workspace, the layout modes across outer,
 portrait and wide screens, connect links and QR, saved servers, message parser,
 the turn activity (from the event to the phase, with duplicates and out-of-order
-events), the mixing of the thread and the stream, the SSE stream parser
+events), the mixing of the thread and the stream, the scroll policy (touch
+pauses, letting go at the end or **New steps** returns, sending follows), the
+SSH profile (IP, user, port and validation), the saved SSH server store
+(save, upsert, removal), the SSE stream parser
 (blank-line boundaries, chunk sizes, CRLF/CR, comments, UTF-8 split, event
 names and final flush), the subagent tree (child sessions, nested subagents,
 forks, status changes and active-session sync), Markdown in blocks, models,
@@ -885,6 +930,11 @@ build on the `xcode-27` runner (Xcode 27.1) with `CODE_SIGNING_ALLOWED=NO`.
   take a few minutes, and an instant arrival would need a silent push from a
   server of your own (APNs).
 - No port proxy: the browser URL is typed by hand.
+- Direct SSH terminals use password authentication and accept the host key
+  when it is presented: they do not verify a saved fingerprint or use a key
+  file. Password-only servers (no keyboard-interactive) are supported; an
+  OpenSSH server that only offers keyboard-interactive or a key file needs
+  `PasswordAuthentication yes` or a terminal on the server.
 - Each server keeps its own tabs on the device; the state of chats and terminals
   lives on the server.
 - The split pane is saved as a preference, but the foldable's exact posture is

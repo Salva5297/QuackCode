@@ -87,11 +87,11 @@ struct SettingsView: View {
                             .foregroundStyle(OCTheme.textMuted)
                         }
 
-                        OCFormSection(title: model.t("Servidores", "Servers")) {
+                        OCFormSection(title: model.t("Servidores de OpenCode", "OpenCode servers")) {
                             if model.servers.isEmpty {
                                 Text(model.t(
-                                    "Todavía no hay ningún servidor. Escanea el QR de tu OpenCode para añadirlo.",
-                                    "There is no server yet. Scan your OpenCode QR to add one."
+                                    "Todavía no hay ningún servidor de OpenCode. Escanea su QR para añadirlo.",
+                                    "There is no OpenCode server yet. Scan its QR to add one."
                                 ))
                                     .font(OCTheme.mono(10))
                                     .foregroundStyle(OCTheme.textMuted)
@@ -113,8 +113,32 @@ struct SettingsView: View {
                             }
 
                             Text(model.t(
-                                "Mantén pulsado un servidor para olvidarlo. Cada uno guarda su contraseña y sus pestañas.",
-                                "Long-press a server to forget it. Each one keeps its password and its tabs."
+                                "Mantén pulsado un servidor para olvidarlo. Cada uno guarda su contraseña en el Llavero y sus pestañas.",
+                                "Long-press a server to forget it. Each one keeps its password in the Keychain and its tabs."
+                            ))
+                                .font(OCTheme.mono(10))
+                                .foregroundStyle(OCTheme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        OCFormSection(title: model.t("Servidores SSH", "SSH servers")) {
+                            if model.sshServers.isEmpty {
+                                Text(model.t(
+                                    "No hay servidores SSH guardados. En «Terminal por SSH» activa «Guardar servidor SSH».",
+                                    "No saved SSH servers. Turn on “Save SSH server” in “Terminal over SSH”."
+                                ))
+                                    .font(OCTheme.mono(10))
+                                    .foregroundStyle(OCTheme.textMuted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                ForEach(model.sshServers) { profile in
+                                    sshServerRow(profile)
+                                }
+                            }
+
+                            Text(model.t(
+                                "Pulsa un servidor SSH para abrir su terminal. Mantenlo pulsado para olvidarlo; la contraseña se guarda en el Llavero.",
+                                "Tap an SSH server to open its terminal. Long-press it to forget it; the password is kept in the Keychain."
                             ))
                                 .font(OCTheme.mono(10))
                                 .foregroundStyle(OCTheme.textMuted)
@@ -125,7 +149,7 @@ struct SettingsView: View {
                             ? model.t("Nuevo servidor", "New server")
                             : model.t("Servidor activo", "Active server")) {
                             OCTextField(
-                                placeholder: "http://192.168.1.10:4096",
+                                placeholder: "http://0.0.0.0:4096",
                                 text: $draft.baseURL,
                                 keyboard: .URL
                             )
@@ -661,6 +685,52 @@ struct SettingsView: View {
         .contextMenu {
             Button(model.t("Olvidar servidor", "Forget server"), role: .destructive) {
                 Task { await model.removeServer(server.id) }
+            }
+        }
+    }
+
+    private func sshServerRow(_ profile: SSHProfile) -> some View {
+        Button {
+            Haptics.selection()
+            model.openSSHTerminal(profile)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "network")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(OCTheme.accent)
+                    .frame(width: 16)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(profile.displayName)
+                        .font(OCTheme.mono(12))
+                        .foregroundStyle(OCTheme.textBright)
+                        .lineLimit(1)
+
+                    Text(model.t(
+                        "\(profile.host) · puerto \(profile.port)",
+                        "\(profile.host) · port \(profile.port)"
+                    ))
+                        .font(OCTheme.mono(9))
+                        .foregroundStyle(OCTheme.textMuted)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(OCTheme.textFaint)
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(model.t("Abrir terminal", "Open terminal")) {
+                model.openSSHTerminal(profile)
+            }
+            Button(model.t("Olvidar servidor SSH", "Forget SSH server"), role: .destructive) {
+                model.removeSSHServer(profile)
             }
         }
     }

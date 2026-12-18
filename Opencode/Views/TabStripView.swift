@@ -5,6 +5,7 @@ struct TabStripView: View {
 
     var compact = false
     var onNewBrowser: (() -> Void)?
+    var onNewSSH: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -17,7 +18,11 @@ struct TabStripView: View {
                 .padding(.horizontal, 6)
             }
 
-            NewTabMenu(compact: compact, onNewBrowser: onNewBrowser)
+            NewTabMenu(
+                compact: compact,
+                onNewBrowser: onNewBrowser,
+                onNewSSH: onNewSSH
+            )
                 .padding(.horizontal, 8)
         }
         .frame(height: OCTheme.tapTarget)
@@ -113,6 +118,14 @@ private struct TabItemView: View {
                 }
             }
 
+            if let profile = item.tab.sshProfile {
+                Button {
+                    model.reconnectSSH(profile.id)
+                } label: {
+                    Label(model.t("Reconectar SSH", "Reconnect SSH"), systemImage: "arrow.clockwise")
+                }
+            }
+
             Divider()
 
             Button(model.t("Cerrar", "Close")) { model.closeTab(item.id) }
@@ -156,6 +169,7 @@ struct NewTabMenu: View {
 
     var compact = false
     var onNewBrowser: (() -> Void)?
+    var onNewSSH: (() -> Void)?
 
     var body: some View {
         Menu {
@@ -170,6 +184,13 @@ struct NewTabMenu: View {
             } label: {
                 Label(model.t("Nueva terminal", "New terminal"), systemImage: "terminal")
             }
+
+            Button {
+                onNewSSH?()
+            } label: {
+                Label(model.t("Terminal por SSH", "Terminal over SSH"), systemImage: "network")
+            }
+            .disabled(onNewSSH == nil)
 
             Button {
                 if let onNewBrowser {

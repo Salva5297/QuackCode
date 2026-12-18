@@ -74,6 +74,12 @@ final class AppModel: ObservableObject {
 
     @Published var chats: [String: ChatSessionModel] = [:]
     @Published var terminals: [String: TerminalSession] = [:]
+    /// Direct SSH terminals, apart from the server's PTYs: they connect from
+    /// the phone even when the OpenCode server is not in the middle.
+    @Published var sshSessions: [UUID: TerminalSession] = [:]
+    /// SSH servers saved on the device, next to the OpenCode ones. Their
+    /// passwords live in the Keychain.
+    @Published var sshServers: [SSHProfile] = []
     @Published var browsers: [UUID: BrowserModel] = [:]
     @Published var files: [UUID: FileDocument] = [:]
 
@@ -197,6 +203,7 @@ final class AppModel: ObservableObject {
         self.password = active.map { Keychain.load(account: $0.keychainAccount) } ?? ""
 
         PermissionNotifier.shared.configure(serverName: active?.displayName)
+        self.sshServers = SSHProfileStore.load()
 
         // Una notificación de un turno terminado que se pulsa abre su chat.
         NotificationCenter.default.addObserver(
@@ -1141,6 +1148,8 @@ final class AppModel: ObservableObject {
                 }
             case .terminal:
                 ensureReady(item)
+            case .ssh:
+                ensureReady(item)
             case .file:
                 // A file tab opened while the server was unreachable keeps its
                 // view and is read again once the connection is back.
@@ -1320,6 +1329,11 @@ final class AppModel: ObservableObject {
             }
             let name = (cwd as NSString).lastPathComponent
             return name.isEmpty ? "Terminal" : name
+        case .ssh(let profile):
+            if let title = sshSessions[profile.id]?.title, !title.isEmpty {
+                return title
+            }
+            return profile.displayName
         case .browser(_, let title):
             return title.isEmpty ? t("Navegador", "Browser") : title
         case .file(let path, _):
@@ -1334,6 +1348,8 @@ final class AppModel: ObservableObject {
             return chats[sessionID]?.status.label
         case .terminal(let ptyID, _):
             return terminals[ptyID]?.status.label
+        case .ssh(let profile):
+            return sshSessions[profile.id]?.status.label
         case .browser, .file:
             return nil
         }
@@ -1357,6 +1373,18 @@ final class AppModel: ObservableObject {
             }
         case .terminal(let ptyID, _):
             guard let session = terminals[ptyID] else { return .none }
+            switch session.status {
+            case .running:
+                return .live
+            case .connecting:
+                return .running
+            case .exited:
+                return .exited
+            case .disconnected:
+                return .offline
+            }
+        case .ssh(let profile):
+            guard let session = sshSessions[profile.id] else { return .none }
             switch session.status {
             case .running:
                 return .live
@@ -1493,6 +1521,23 @@ final class AppModel: ObservableObject {
             guard let client else { return }
             terminals[ptyID]?.connect(client: client)
 
+        case .ssh(let profile):
+            let session: TerminalSession
+            if let existing = sshSessions[profile.id] {
+                session = existing
+            } else {
+                let password = Keychain.load(account: profile.keychainAccount)
+                session = TerminalSession(profile: profile, password: password)
+                sshSessions[profile.id] = session
+                session.connectSSH()
+            }
+            switch session.status {
+            case .connecting:
+                session.connectSSH()
+            default:
+                break
+            }
+
         case .browser:
             if browsers[item.id] == nil, case .browser(let url, _) = item.tab {
                 browsers[item.id] = BrowserModel(url: url)
@@ -1626,6 +1671,14 @@ final class AppModel: ObservableObject {
             let session = terminals[ptyID]
             session?.close(terminate: terminate, client: client)
             terminals[ptyID] = nil
+        }
+
+        if case .ssh(let profile) = item.tab {
+            sshSessions[profile.id]?.close(terminate: true, client: nil)
+            sshSessions[profile.id] = nil
+            if !sshServers.contains(where: { $0.id == profile.id }) {
+                Keychain.delete(account: profile.keychainAccount)
+            }
         }
 
         browsers[id] = nil
@@ -1780,6 +1833,54 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Opens a terminal that connects directly from the phone to the device
+    /// over SSH, with the host, user and password entered in the sheet. The
+    /// password is kept in the Keychain so the tab reconnects after the app
+    /// is opened again. With `save` the server is also kept in the saved SSH
+    /// servers, with its password.
+    func newSSHTerminal(
+        profile: SSHProfile,
+        password: String,
+        save: Bool = false
+    ) {
+        let stored = save ? saveSSHServer(profile) : profile
+        Keychain.save(password, account: stored.keychainAccount)
+        let session = TerminalSession(profile: stored, password: password)
+        sshSessions[stored.id] = session
+        addsTab(TabItem(tab: .ssh(profile: stored)))
+        session.connectSSH()
+    }
+
+    /// Opens a terminal with a saved SSH server: the password comes from the
+    /// Keychain.
+    func openSSHTerminal(_ profile: SSHProfile) {
+        let password = Keychain.load(account: profile.keychainAccount)
+        newSSHTerminal(profile: profile, password: password, save: false)
+    }
+
+    /// Saves an SSH server and its password in the Keychain.
+    @discardableResult
+    func saveSSHServer(_ profile: SSHProfile) -> SSHProfile {
+        let stored = SSHProfileStore.upsert(profile)
+        sshServers = SSHProfileStore.load()
+        return stored
+    }
+
+    /// Forgets a saved SSH server. Its password is removed from the Keychain
+    /// only when no open tab is using it.
+    func removeSSHServer(_ profile: SSHProfile) {
+        SSHProfileStore.remove(id: profile.id)
+        sshServers = SSHProfileStore.load()
+        if !tabs.contains(where: { $0.tab.sshProfile?.id == profile.id }) {
+            Keychain.delete(account: profile.keychainAccount)
+        }
+    }
+
+    /// Reconnects a direct SSH terminal in the same tab and scrollback.
+    func reconnectSSH(_ profileID: UUID) {
+        sshSessions[profileID]?.reconnectSSH()
+    }
+
     /// Restarts a terminal's shell in the same tab, keeping its folder, title
     /// and place. The old PTY is terminated once the new one exists; if the
     /// new one cannot be created, the tab is left as it was. A tab closed
@@ -1855,7 +1956,7 @@ final class AppModel: ObservableObject {
     }
 
     func newBrowser(rawURL: String) {
-        let fallback = settings.normalizedBaseURL?.absoluteString ?? "http://192.168.1.10:3000"
+        let fallback = settings.normalizedBaseURL?.absoluteString ?? "http://0.0.0.0:3000"
         let candidate = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
         let value = candidate.isEmpty ? fallback : candidate
 
@@ -2418,6 +2519,10 @@ final class AppModel: ObservableObject {
             session.disconnect()
         }
         terminals = [:]
+        for session in sshSessions.values {
+            session.disconnect()
+        }
+        sshSessions = [:]
         chats = [:]
         subagentSyncs = []
         subagents = SubagentTracker()

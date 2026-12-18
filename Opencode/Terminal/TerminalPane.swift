@@ -120,15 +120,15 @@ struct TerminalPane: View {
                 HStack(spacing: 8) {
                     statusText
                     Spacer(minLength: 8)
-                    if case .disconnected = session.status, let client = app.client {
-                        reconnectButton(client)
-                    }
+                    reconnectAction
                 }
 
-                HStack(spacing: 8) {
-                    Spacer(minLength: 0)
-                    restartButton
-                    newTerminalButton
+                if !session.isSSH {
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        restartButton
+                        newTerminalButton
+                    }
                 }
             }
         }
@@ -146,12 +146,24 @@ struct TerminalPane: View {
     }
 
     @ViewBuilder
-    private var finishedButtons: some View {
-        if case .disconnected = session.status, let client = app.client {
+    private var reconnectAction: some View {
+        if session.isSSH {
+            Button(app.t("Reconectar", "Reconnect")) {
+                session.reconnectSSH()
+            }
+            .buttonStyle(OCSecondaryButtonStyle())
+        } else if case .disconnected = session.status, let client = app.client {
             reconnectButton(client)
         }
-        restartButton
-        newTerminalButton
+    }
+
+    @ViewBuilder
+    private var finishedButtons: some View {
+        reconnectAction
+        if !session.isSSH {
+            restartButton
+            newTerminalButton
+        }
     }
 
     private func reconnectButton(_ client: OpenCodeClient) -> some View {

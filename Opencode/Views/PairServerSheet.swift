@@ -191,8 +191,8 @@ struct PairServerSheet: View {
             OCFormSection(title: model.t("Servidor", "Server")) {
                 OCTextField(
                     placeholder: model.t(
-                        "https://…/auth/connect/… o http://192.168.1.10:4096",
-                        "https://…/auth/connect/… or http://192.168.1.10:4096"
+                        "https://…/auth/connect/… o http://0.0.0.0:4096",
+                        "https://…/auth/connect/… or http://0.0.0.0:4096"
                     ),
                     text: $manualURL,
                     keyboard: .URL
@@ -381,7 +381,7 @@ struct PairServerSheet: View {
             password: manualPassword,
             directory: manualDirectory
         ) else {
-            message = model.t("La dirección no es válida. Escribe algo como http://192.168.1.10:4096.", "The address is not valid. Type something like http://192.168.1.10:4096.")
+            message = model.t("La dirección no es válida. Escribe algo como http://0.0.0.0:4096.", "The address is not valid. Type something like http://0.0.0.0:4096.")
             return
         }
 

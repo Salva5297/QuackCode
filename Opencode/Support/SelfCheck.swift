@@ -53,7 +53,7 @@ enum SelfCheck {
                 try roundTrip(Tab.terminal(ptyID: "pty_1", cwd: "/tmp"))
             },
             check(L("Pestaña de navegador: ida y vuelta", "Browser tab: round trip")) {
-                try roundTrip(Tab.browser(url: "http://192.168.1.10:3000", title: "REST"))
+                try roundTrip(Tab.browser(url: "http://0.0.0.0:3000", title: "REST"))
             },
             check(L("Pestaña de archivo: ida y vuelta", "File tab: round trip")) {
                 try roundTrip(Tab.file(path: "Sources/App.swift", directory: "/Users/ana/proyecto"))
@@ -200,10 +200,10 @@ enum SelfCheck {
                     && TerminalKeyTable.keyboardSequence(for: TerminalKeyChord(key: "up")) == "\u{1B}[A"
             },
             check(L("Navegador añade http://", "Browser adds http://")) {
-                BrowserURL.normalize("192.168.1.10:3000")?.scheme == "http"
+                BrowserURL.normalize("0.0.0.0:3000")?.scheme == "http"
             },
             check(L("Navegador rechaza ftp", "Browser rejects ftp")) {
-                BrowserURL.normalize("ftp://192.168.1.10") == nil
+                BrowserURL.normalize("ftp://0.0.0.0") == nil
             },
             check(L("Mensaje de usuario", "User message")) {
                 let data = Data("""
@@ -389,8 +389,8 @@ enum SelfCheck {
                     && TextLayout.gutterWidth(for: 120) > TextLayout.gutterWidth(for: 9)
             },
             check(L("QR: enlace opencode://pair", "QR: opencode://pair link")) {
-                let pairing = ServerPairing.parse("opencode://pair?url=http%3A%2F%2F192.168.1.10%3A4096&password=secreto")
-                return pairing?.baseURL == "http://192.168.1.10:4096" && pairing?.password == "secreto"
+                let pairing = ServerPairing.parse("opencode://pair?url=http%3A%2F%2F0.0.0.0%3A4096&password=secreto")
+                return pairing?.baseURL == "http://0.0.0.0:4096" && pairing?.password == "secreto"
             },
             check(L("QR: enlace /auth/connect con su código", "QR: /auth/connect link with its code")) {
                 let link = "https://spark-d645.tail1c8043.ts.net/auth/connect/KuWXvK3pq2G1qGxiaEoq3g"
@@ -407,7 +407,7 @@ enum SelfCheck {
                 return pairing?.baseURL == "https://mac.local:4096" && pairing?.username == "ana"
             },
             check(L("QR: solo la dirección", "QR: address only")) {
-                ServerPairing.parse("192.168.1.10:4096")?.baseURL == "http://192.168.1.10:4096"
+                ServerPairing.parse("0.0.0.0:4096")?.baseURL == "http://0.0.0.0:4096"
             },
             check(L("QR: texto de opencode serve", "QR: opencode serve text")) {
                 ServerPairing.parse("Listening on http://127.0.0.1:4096")?.baseURL == "http://127.0.0.1:4096"
@@ -443,7 +443,7 @@ enum SelfCheck {
             check(L("Tailscale: dirección 100.x reconocida", "Tailscale: 100.x address recognised")) {
                 TailscaleStatus.isTailscaleAddress("100.101.102.103")
                     && !TailscaleStatus.isTailscaleAddress("100.128.0.1")
-                    && !TailscaleStatus.isTailscaleAddress("192.168.1.10")
+                    && !TailscaleStatus.isTailscaleAddress("0.0.0.0")
             },
             check(L("Tailscale: dirección IPv6 reconocida", "Tailscale: IPv6 address recognised")) {
                 TailscaleStatus.isTailscaleAddress("fd7a:115c:a1e0::1")
@@ -458,6 +458,35 @@ enum SelfCheck {
                 {"id":"pty_persistent_123","title":"t","cwd":"/tmp","status":"running","exitCode":0}
                 """.utf8))!)?.backend == .persistent
                     && TerminalBackend.detect(ptyID: "pty_2094") == .classic
+            },
+            check(L("Terminal SSH directa: IP, usuario y puerto", "Direct SSH terminal: IP, user and port")) {
+                guard case .success(let profile) = SSHProfile.parse(
+                    host: "0.0.0.0",
+                    port: "2222",
+                    username: "usuario"
+                ), case .failure(.invalidPort) = SSHProfile.parse(
+                    host: "0.0.0.0",
+                    port: "0",
+                    username: "usuario"
+                ) else {
+                    return false
+                }
+                return profile.displayName == "usuario@0.0.0.0:2222"
+                    && profile.port == 2222
+                    && Tab.ssh(profile: profile).sshProfile == profile
+            },
+            check(L("Chat: el lector manda al tocar y «Nuevos pasos» vuelve", "Chat: the reader owns the scroll on touch and “New steps” returns")) {
+                var policy = ChatScrollPolicy()
+                guard policy.followsLatest else { return false }
+                policy.userTouched()
+                policy.contentChanged()
+                guard !policy.followsLatest, policy.hasNewWhilePaused else { return false }
+                policy.userLetGo(atBottom: true)
+                guard policy.followsLatest, !policy.hasNewWhilePaused else { return false }
+                policy.userTouched()
+                policy.contentChanged()
+                policy.resume()
+                return policy.followsLatest && !policy.hasNewWhilePaused
             },
             check(L("Terminal: frame «attached» con cursor", "Terminal: “attached” frame with cursor")) {
                 let control = PtyControl.parse("""

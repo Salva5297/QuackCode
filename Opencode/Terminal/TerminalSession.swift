@@ -74,6 +74,11 @@ final class TerminalSession: ObservableObject {
     private var isConnecting = false
     private var terminalView: KeyCommandTerminalView?
     private var lastSize: (cols: Int, rows: Int)?
+    /// Direct SSH terminal: its profile, password and live connection, apart
+    /// from the server's PTY.
+    let sshProfile: SSHProfile?
+    private let sshPassword: String
+    private var sshConnection: SSHConnection?
 
     init(
         ptyID: String,
@@ -86,6 +91,8 @@ final class TerminalSession: ObservableObject {
         self.cwd = cwd
         self.title = title
         self.backend = backend ?? TerminalBackend.detect(ptyID: ptyID)
+        self.sshProfile = nil
+        self.sshPassword = ""
 
         if let info, !info.isRunning {
             self.status = .exited(info.exitCode)
@@ -93,6 +100,20 @@ final class TerminalSession: ObservableObject {
             self.status = .connecting
         }
     }
+
+    /// A terminal that connects directly from the phone to a device over
+    /// SSH: the OpenCode server is not in the middle.
+    init(profile: SSHProfile, password: String) {
+        self.ptyID = "ssh-\(profile.id.uuidString)"
+        self.cwd = ""
+        self.title = profile.displayName
+        self.backend = .classic
+        self.sshProfile = profile
+        self.sshPassword = password
+        self.status = .connecting
+    }
+
+    var isSSH: Bool { sshProfile != nil }
 
     var isPersistent: Bool { backend == .persistent }
 
@@ -161,6 +182,7 @@ final class TerminalSession: ObservableObject {
     }
 
     func connect(client: OpenCodeClient) {
+        guard sshProfile == nil else { return }
         guard !isClosed else { return }
         if case .exited = status { return }
         guard socket == nil, !isConnecting else { return }
@@ -479,7 +501,64 @@ final class TerminalSession: ObservableObject {
     }
 
     func send(_ data: Data) {
+        if let sshConnection {
+            sshConnection.send(data)
+            return
+        }
         socket?.send(data)
+    }
+
+    /// Connects the direct SSH terminal to its device with the profile's
+    /// host, user and password.
+    func connectSSH() {
+        guard let profile = sshProfile, !isClosed else { return }
+        if sshConnection != nil {
+            switch status {
+            case .connecting, .running:
+                return
+            default:
+                break
+            }
+        }
+
+        let connection = SSHConnection(profile: profile, password: sshPassword)
+        if let lastSize {
+            connection.resize(cols: lastSize.cols, rows: lastSize.rows)
+        }
+        connection.onOutput = { [weak self] data in
+            self?.receive(data)
+        }
+        connection.onState = { [weak self] state in
+            self?.handleSSHState(state)
+        }
+        sshConnection = connection
+        status = .connecting
+        lastError = nil
+        connection.connect()
+    }
+
+    /// Reconnects the direct SSH terminal keeping its scrollback in the same
+    /// tab.
+    func reconnectSSH() {
+        guard sshProfile != nil, !isClosed else { return }
+        disconnect()
+        status = .connecting
+        lastError = nil
+        connectSSH()
+    }
+
+    private func handleSSHState(_ state: SSHConnection.State) {
+        switch state {
+        case .connected:
+            status = .running
+            lastError = nil
+        case .exited(let code):
+            status = .exited(code)
+            sshConnection = nil
+        case .failed(let message):
+            status = .disconnected(message)
+            sshConnection = nil
+        }
     }
 
     func send(_ text: String) {
@@ -496,6 +575,11 @@ final class TerminalSession: ObservableObject {
         guard cols > 0, rows > 0 else { return }
         if let lastSize, lastSize.cols == cols, lastSize.rows == rows { return }
         lastSize = (cols, rows)
+
+        if isSSH {
+            sshConnection?.resize(cols: cols, rows: rows)
+            return
+        }
 
         guard let client else { return }
         Task {
@@ -517,7 +601,7 @@ final class TerminalSession: ObservableObject {
         isClosed = true
         disconnect()
 
-        if terminate, let client {
+        if terminate, let client, !isSSH {
             Task {
                 if isPersistent {
                     try? await client.deletePersistentPTY(id: ptyID)
@@ -533,6 +617,8 @@ final class TerminalSession: ObservableObject {
         reconnectTask = nil
         feedTask?.cancel()
         feedTask = nil
+        sshConnection?.close()
+        sshConnection = nil
         feedBuffer.removeAll(keepingCapacity: false)
         socket?.disconnect(report: false)
         socket = nil

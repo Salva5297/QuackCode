@@ -194,7 +194,7 @@ struct BrowserPane: View {
             }
             .buttonStyle(OCGhostButtonStyle())
 
-            TextField("http://192.168.1.10:3000", text: $browser.address)
+            TextField("http://0.0.0.0:3000", text: $browser.address)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .keyboardType(.URL)

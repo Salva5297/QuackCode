@@ -11,6 +11,9 @@
 		4B40AF62EFA5CF5A8FA274A2 /* TurnActivityKit in Frameworks */ = {isa = PBXBuildFile; productRef = 72826AAC57E25E94D50F6EBF /* TurnActivityKit */; };
 		5BD076659AC975412AC10BD0 /* OpencodeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61C41C7F77EA97D33D2A29AA /* OpencodeWidgets.swift */; };
 		B4275A1D30B45A0C00EB73D2 /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = ACF8A0092A2CC3E2FD282CCE /* SwiftTerm */; };
+		C1A2B3C4D5E6F708192A3B53 /* NIOSSH in Frameworks */ = {isa = PBXBuildFile; productRef = C1A2B3C4D5E6F708192A3B50 /* NIOSSH */; };
+		C1A2B3C4D5E6F708192A3B54 /* NIOCore in Frameworks */ = {isa = PBXBuildFile; productRef = C1A2B3C4D5E6F708192A3B51 /* NIOCore */; };
+		C1A2B3C4D5E6F708192A3B55 /* NIOPosix in Frameworks */ = {isa = PBXBuildFile; productRef = C1A2B3C4D5E6F708192A3B52 /* NIOPosix */; };
 		DA5107442A76ECDF371934E0 /* TurnActivityKit in Frameworks */ = {isa = PBXBuildFile; productRef = 72826AAC57E25E94D50F6EBF /* TurnActivityKit */; };
 /* End PBXBuildFile section */
 
@@ -76,6 +79,9 @@
 			files = (
 				B4275A1D30B45A0C00EB73D2 /* SwiftTerm in Frameworks */,
 				4B40AF62EFA5CF5A8FA274A2 /* TurnActivityKit in Frameworks */,
+				C1A2B3C4D5E6F708192A3B53 /* NIOSSH in Frameworks */,
+				C1A2B3C4D5E6F708192A3B54 /* NIOCore in Frameworks */,
+				C1A2B3C4D5E6F708192A3B55 /* NIOPosix in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -144,6 +150,9 @@
 			packageProductDependencies = (
 				ACF8A0092A2CC3E2FD282CCE /* SwiftTerm */,
 				72826AAC57E25E94D50F6EBF /* TurnActivityKit */,
+				C1A2B3C4D5E6F708192A3B50 /* NIOSSH */,
+				C1A2B3C4D5E6F708192A3B51 /* NIOCore */,
+				C1A2B3C4D5E6F708192A3B52 /* NIOPosix */,
 			);
 			productName = Opencode;
 			productReference = 0B0000000000000000000003 /* Opencode.app */;
@@ -197,6 +206,8 @@
 			packageReferences = (
 				5F1A387DC9EA595667ACBC7E /* XCRemoteSwiftPackageReference "SwiftTerm" */,
 				A1B2C3D4E5F60718293A4B5C /* XCLocalSwiftPackageReference "TurnActivityKit" */,
+				C1A2B3C4D5E6F708192A3B4E /* XCRemoteSwiftPackageReference "swift-nio-ssh" */,
+				C1A2B3C4D5E6F708192A3B4F /* XCRemoteSwiftPackageReference "swift-nio" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 0B0000000000000000000004 /* Products */;
@@ -545,6 +556,22 @@
 				minimumVersion = 1.11.2;
 			};
 		};
+		C1A2B3C4D5E6F708192A3B4E /* XCRemoteSwiftPackageReference "swift-nio-ssh" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-nio-ssh.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.9.1;
+			};
+		};
+		C1A2B3C4D5E6F708192A3B4F /* XCRemoteSwiftPackageReference "swift-nio" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-nio.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.81.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -557,6 +584,21 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 5F1A387DC9EA595667ACBC7E /* XCRemoteSwiftPackageReference "SwiftTerm" */;
 			productName = SwiftTerm;
+		};
+		C1A2B3C4D5E6F708192A3B50 /* NIOSSH */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C1A2B3C4D5E6F708192A3B4E /* XCRemoteSwiftPackageReference "swift-nio-ssh" */;
+			productName = NIOSSH;
+		};
+		C1A2B3C4D5E6F708192A3B51 /* NIOCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C1A2B3C4D5E6F708192A3B4F /* XCRemoteSwiftPackageReference "swift-nio" */;
+			productName = NIOCore;
+		};
+		C1A2B3C4D5E6F708192A3B52 /* NIOPosix */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C1A2B3C4D5E6F708192A3B4F /* XCRemoteSwiftPackageReference "swift-nio" */;
+			productName = NIOPosix;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

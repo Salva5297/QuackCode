@@ -71,16 +71,16 @@ final class ConnectionSettingsTests: XCTestCase {
 
     func testHTTPWithPasswordWarnsBeforeSendingBasicAuth() {
         XCTAssertTrue(
-            ConnectionSettings(baseURL: "http://192.168.1.10:4096").sendsPasswordUnencrypted("secreto")
+            ConnectionSettings(baseURL: "http://0.0.0.0:4096").sendsPasswordUnencrypted("secreto")
         )
         XCTAssertTrue(
-            ConnectionSettings(baseURL: "192.168.1.10:4096").sendsPasswordUnencrypted("secreto")
+            ConnectionSettings(baseURL: "0.0.0.0:4096").sendsPasswordUnencrypted("secreto")
         )
         XCTAssertFalse(
             ConnectionSettings(baseURL: "https://mac.ts.net").sendsPasswordUnencrypted("secreto")
         )
         XCTAssertFalse(
-            ConnectionSettings(baseURL: "http://192.168.1.10:4096").sendsPasswordUnencrypted("")
+            ConnectionSettings(baseURL: "http://0.0.0.0:4096").sendsPasswordUnencrypted("")
         )
         XCTAssertFalse(
             ConnectionSettings(baseURL: "").sendsPasswordUnencrypted("secreto")
@@ -91,9 +91,9 @@ final class ConnectionSettingsTests: XCTestCase {
 final class PairingTests: XCTestCase {
     func testOpencodeLink() {
         let pairing = ServerPairing.parse(
-            "opencode://pair?url=http%3A%2F%2F192.168.1.10%3A4096&password=secreto"
+            "opencode://pair?url=http%3A%2F%2F0.0.0.0%3A4096&password=secreto"
         )
-        XCTAssertEqual(pairing?.baseURL, "http://192.168.1.10:4096")
+        XCTAssertEqual(pairing?.baseURL, "http://0.0.0.0:4096")
         XCTAssertEqual(pairing?.password, "secreto")
     }
 
@@ -132,7 +132,7 @@ final class PairingTests: XCTestCase {
     }
 
     func testPlainAddresses() {
-        XCTAssertEqual(ServerPairing.parse("192.168.1.10:4096")?.baseURL, "http://192.168.1.10:4096")
+        XCTAssertEqual(ServerPairing.parse("0.0.0.0:4096")?.baseURL, "http://0.0.0.0:4096")
         XCTAssertEqual(ServerPairing.parse("localhost:3000")?.baseURL, "http://localhost:3000")
         XCTAssertEqual(ServerPairing.parse("mac.local")?.baseURL, "http://mac.local")
     }
@@ -152,7 +152,7 @@ final class PairingTests: XCTestCase {
     }
 
     func testQuotedAndPaddedTextIsCleaned() {
-        XCTAssertEqual(ServerPairing.parse("  \"192.168.1.10:4096\"  ")?.baseURL, "http://192.168.1.10:4096")
+        XCTAssertEqual(ServerPairing.parse("  \"0.0.0.0:4096\"  ")?.baseURL, "http://0.0.0.0:4096")
     }
 
     func testEncodedLinkRoundTrips() {
@@ -210,7 +210,7 @@ final class PairingTests: XCTestCase {
         XCTAssertTrue(ServerPairing.isCodeLessConnectLink("https://mac.ts.net/prefix/auth/connect"))
         XCTAssertFalse(ServerPairing.isCodeLessConnectLink("https://mac.ts.net/auth/connect/abc123"))
         XCTAssertFalse(ServerPairing.isCodeLessConnectLink("https://mac.ts.net/health"))
-        XCTAssertFalse(ServerPairing.isCodeLessConnectLink("192.168.1.10:4096"))
+        XCTAssertFalse(ServerPairing.isCodeLessConnectLink("0.0.0.0:4096"))
     }
 
     func testConnectLinkDetection() throws {        let good = try XCTUnwrap(URL(string: "https://mac.ts.net/auth/connect/abc"))
