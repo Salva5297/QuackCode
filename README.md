@@ -199,7 +199,9 @@ The top strip (or the bottom one on the outer screen) shows every open tab with
 a status dot and, where it applies, the number of unread messages.
 
 - **+** opens the menu: new chat session, new terminal, new terminal over SSH,
-  new browser or reopen the terminals that are still alive on the server.
+  new browser, the **Servidores** list (OpenCode servers and SSH servers in
+  two separate lists) or reopen the terminals that are still alive on the
+  server.
 - Tap a tab to activate it; tabs and their order are kept across launches.
 - Long-press a tab to see its menu: close, close and terminate (terminals only),
   move left or right, or open beside. When the screen turns tall or compact
@@ -216,6 +218,12 @@ a status dot and, where it applies, the number of unread messages.
   its password in the Keychain (this device only): an OpenCode server when it
   is added with its QR or link, or with **Save and reconnect** in Settings;
   an SSH server when **Save SSH server** is on in **Terminal over SSH**.
+- The top bar server menu shows **two server lists**: **Servidores de
+  OpenCode** and **Servidores SSH** (tap an OpenCode server to switch, or an
+  SSH server to open its terminal), next to **Terminal SSH…**, **Añadir
+  servidor con QR**, **Gestionar servidores** and **Ajustes del servidor**.
+  The **+** menu's **Servidores** entry opens the same lists in a dedicated
+  sheet, where both kinds can be opened, switched, added and forgotten.
 - The sample addresses in the fields are neutral (`0.0.0.0` and `usuario`), so
   no real IP or account is shown by default.
 - The active OpenCode server's name appears in the top bar: tap it to switch

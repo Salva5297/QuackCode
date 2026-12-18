@@ -22,6 +22,7 @@ struct RootView: View {
     @State private var showSessions = false
     @State private var showBrowserPrompt = false
     @State private var showSSHPrompt = false
+    @State private var showServers = false
     @State private var newBrowserURL = ""
 
     var body: some View {
@@ -91,6 +92,9 @@ struct RootView: View {
             .presentationDetents([.medium, .large])
             .presentationBackground(OCTheme.canvas)
         }
+        .sheet(isPresented: $showServers) {
+            ServersSheet()
+        }
         .background(alignment: .topLeading) {
             ShortcutLayer()
                 .frame(width: 1, height: 1)
@@ -108,7 +112,8 @@ struct RootView: View {
                 if mode != .folded {
                     TabStripView(
                         onNewBrowser: { showBrowserPrompt = true },
-                        onNewSSH: { showSSHPrompt = true }
+                        onNewSSH: { showSSHPrompt = true },
+                        onServers: { showServers = true }
                     )
                         .dismissAllKeyboardsOnTap()
                 }
@@ -123,7 +128,8 @@ struct RootView: View {
                     TabStripView(
                         compact: true,
                         onNewBrowser: { showBrowserPrompt = true },
-                        onNewSSH: { showSSHPrompt = true }
+                        onNewSSH: { showSSHPrompt = true },
+                        onServers: { showServers = true }
                     )
                         .dismissAllKeyboardsOnTap()
                 }
@@ -308,27 +314,58 @@ struct RootView: View {
     /// the symbol is left in the vertical rail.
     private var serverMenu: some View {
         Menu {
-            ForEach(model.servers) { server in
-                Button {
-                    guard server.id != model.activeServerID else { return }
-                    Haptics.selection()
-                    Task { await model.switchServer(to: server.id) }
-                } label: {
-                    Label(
-                        server.displayName,
-                        systemImage: server.id == model.activeServerID ? "checkmark" : "server.rack"
-                    )
+            Section(model.t("Servidores de OpenCode", "OpenCode servers")) {
+                if model.servers.isEmpty {
+                    Text(model.t("No hay servidores de OpenCode guardados.", "No saved OpenCode servers."))
+                } else {
+                    ForEach(model.servers) { server in
+                        Button {
+                            guard server.id != model.activeServerID else { return }
+                            Haptics.selection()
+                            Task { await model.switchServer(to: server.id) }
+                        } label: {
+                            Label(
+                                server.displayName,
+                                systemImage: server.id == model.activeServerID ? "checkmark" : "server.rack"
+                            )
+                        }
+                    }
                 }
             }
 
-            if !model.servers.isEmpty {
-                Divider()
+            Section(model.t("Servidores SSH", "SSH servers")) {
+                if model.sshServers.isEmpty {
+                    Text(model.t("No hay servidores SSH guardados.", "No saved SSH servers."))
+                } else {
+                    ForEach(model.sshServers) { profile in
+                        Button {
+                            Haptics.selection()
+                            model.openSSHTerminal(profile)
+                        } label: {
+                            Label(profile.displayName, systemImage: "network")
+                        }
+                    }
+                }
+            }
+
+            Divider()
+
+            Button {
+                showSSHPrompt = true
+            } label: {
+                Label(model.t("Terminal SSH…", "SSH terminal…"), systemImage: "network")
             }
 
             Button {
                 showPair = true
             } label: {
                 Label(model.t("Añadir servidor con QR", "Add server with QR"), systemImage: "qrcode.viewfinder")
+            }
+
+            Button {
+                showServers = true
+            } label: {
+                Label(model.t("Gestionar servidores", "Manage servers"), systemImage: "list.bullet")
             }
 
             Button {

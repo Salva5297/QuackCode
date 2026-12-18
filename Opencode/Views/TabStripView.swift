@@ -6,6 +6,7 @@ struct TabStripView: View {
     var compact = false
     var onNewBrowser: (() -> Void)?
     var onNewSSH: (() -> Void)?
+    var onServers: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -21,7 +22,8 @@ struct TabStripView: View {
             NewTabMenu(
                 compact: compact,
                 onNewBrowser: onNewBrowser,
-                onNewSSH: onNewSSH
+                onNewSSH: onNewSSH,
+                onServers: onServers
             )
                 .padding(.horizontal, 8)
         }
@@ -170,6 +172,7 @@ struct NewTabMenu: View {
     var compact = false
     var onNewBrowser: (() -> Void)?
     var onNewSSH: (() -> Void)?
+    var onServers: (() -> Void)?
 
     var body: some View {
         Menu {
@@ -203,6 +206,13 @@ struct NewTabMenu: View {
             }
 
             Divider()
+
+            Button {
+                onServers?()
+            } label: {
+                Label(model.t("Servidores", "Servers"), systemImage: "server.rack")
+            }
+            .disabled(onServers == nil)
 
             Button {
                 Task { await model.reopenLiveTerminals() }
