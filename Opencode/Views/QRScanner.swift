@@ -71,12 +71,12 @@ final class QRScanner: NSObject, ObservableObject {
             ?? AVCaptureDevice.default(for: .video)
 
         guard let camera else {
-            failure = "Este dispositivo no tiene cámara. Escribe la dirección a mano."
+            failure = L("Este dispositivo no tiene cámara. Escribe la dirección a mano.", "This device has no camera. Type the address by hand.")
             return
         }
 
         guard let input = try? AVCaptureDeviceInput(device: camera) else {
-            failure = "No se pudo abrir la cámara. Escribe la dirección a mano."
+            failure = L("No se pudo abrir la cámara. Escribe la dirección a mano.", "Could not open the camera. Type the address by hand.")
             return
         }
 
@@ -94,7 +94,7 @@ final class QRScanner: NSObject, ObservableObject {
             if output.availableMetadataObjectTypes.contains(.qr) {
                 output.metadataObjectTypes = [.qr]
             } else {
-                failure = "La cámara no admite códigos QR."
+                failure = L("La cámara no admite códigos QR.", "The camera does not support QR codes.")
             }
         }
 

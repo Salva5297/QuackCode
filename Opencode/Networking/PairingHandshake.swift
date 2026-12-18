@@ -16,13 +16,19 @@ enum PairingHandshake {
         var errorDescription: String? {
             switch self {
             case .missingCode:
-                return "El enlace no lleva el código de conexión. Copia el enlace entero, con lo que viene después de /auth/connect/."
+                return L(
+                    "El enlace no lleva el código de conexión. Copia el enlace entero, con lo que viene después de /auth/connect/.",
+                    "The link has no connect code. Copy the whole link, with what comes after /auth/connect/."
+                )
             case .expired:
-                return "El código de conexión ha caducado o no es válido. Genera otro con «make v2-pair» y ábrelo al momento."
+                return L(
+                    "El código de conexión ha caducado o no es válido. Genera otro con «make v2-pair» y ábrelo al momento.",
+                    "The connect code has expired or is not valid. Generate another with “make v2-pair” and open it right away."
+                )
             case .rejected(let status):
-                return "El servidor rechazó la conexión (\(status))."
+                return L("El servidor rechazó la conexión (\(status)).", "The server refused the connection (\(status)).")
             case .unreachable(let message):
-                return "No se pudo canjear el enlace: \(message)"
+                return L("No se pudo canjear el enlace: \(message)", "The link could not be redeemed: \(message)")
             }
         }
     }
@@ -57,7 +63,7 @@ enum PairingHandshake {
         }
 
         guard let http = response as? HTTPURLResponse else {
-            throw Failure.unreachable("sin respuesta HTTP")
+            throw Failure.unreachable(L("sin respuesta HTTP", "no HTTP response"))
         }
 
         switch http.statusCode {
@@ -84,5 +90,29 @@ enum PairingHandshake {
             return false
         }
         return true
+    }
+
+    /// Removes the session cookies saved for a server when it is forgotten.
+    /// `HTTPCookieStorage.shared` is where `/auth/connect/<code>` leaves the
+    /// cookie the HTTP requests and WebSockets use later, so forgetting the
+    /// server has to remove it too instead of leaving it behind.
+    static func clearSessionCookies(for baseURL: URL) {
+        guard let host = baseURL.host?.lowercased(), !host.isEmpty else { return }
+
+        let storage = HTTPCookieStorage.shared
+        for cookie in storage.cookies ?? [] where matches(cookie: cookie, host: host) {
+            storage.deleteCookie(cookie)
+        }
+        for cookie in storage.cookies(for: baseURL) ?? [] {
+            storage.deleteCookie(cookie)
+        }
+    }
+
+    private static func matches(cookie: HTTPCookie, host: String) -> Bool {
+        let domain = cookie.domain
+            .lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard !domain.isEmpty else { return false }
+        return host == domain || host.hasSuffix("." + domain)
     }
 }

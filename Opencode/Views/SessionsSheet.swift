@@ -25,20 +25,20 @@ struct SessionsSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 4) {
-                            OCEyebrow(text: "Servidor")
-                            Text("Sesiones")
+                            OCEyebrow(text: model.t("Servidor", "Server"))
+                            Text(model.t("Sesiones", "Sessions"))
                                 .font(OCTheme.mono(20))
                                 .foregroundStyle(OCTheme.textBright)
                         }
 
                         Spacer()
 
-                        Button("Cerrar") { dismiss() }
+                        Button(model.t("Cerrar", "Close")) { dismiss() }
                             .buttonStyle(OCGhostButtonStyle())
                     }
 
                     HStack(spacing: 8) {
-                        Button("Nueva sesión") {
+                        Button(model.t("Nueva sesión", "New session")) {
                             Task {
                                 await model.newChat()
                                 dismiss()
@@ -46,7 +46,9 @@ struct SessionsSheet: View {
                         }
                         .buttonStyle(OCPrimaryButtonStyle())
 
-                        Button(loading ? "Cargando…" : "Actualizar") {
+                        Button(loading
+                            ? model.t("Cargando…", "Loading…")
+                            : model.t("Actualizar", "Reload")) {
                             Task { await load() }
                         }
                         .buttonStyle(OCSecondaryButtonStyle())
@@ -55,7 +57,9 @@ struct SessionsSheet: View {
                         Spacer(minLength: 0)
 
                         if !sessions.isEmpty {
-                            Button(isSelecting ? "Hecho" : "Seleccionar") {
+                            Button(isSelecting
+                                ? model.t("Hecho", "Done")
+                                : model.t("Seleccionar", "Select")) {
                                 withAnimation(.easeInOut(duration: 0.15)) {
                                     isSelecting.toggle()
                                     if !isSelecting { selection.removeAll() }
@@ -73,7 +77,10 @@ struct SessionsSheet: View {
                     }
 
                     if sessions.isEmpty && !loading && error == nil {
-                        Text("El servidor no tiene sesiones todavía.")
+                        Text(model.t(
+                            "El servidor no tiene sesiones todavía.",
+                            "The server has no sessions yet."
+                        ))
                             .font(OCTheme.mono(12))
                             .foregroundStyle(OCTheme.textSecondary)
                     }
@@ -90,7 +97,10 @@ struct SessionsSheet: View {
                     if isSelecting {
                         selectionBar
                     } else if !sessions.isEmpty {
-                        Text("Mantén pulsada una sesión para copiar su identificador, seleccionar varias o borrarla.")
+                        Text(model.t(
+                            "Mantén pulsada una sesión para copiar su identificador, seleccionar varias o borrarla.",
+                            "Long-press a session to copy its identifier, select several or delete it."
+                        ))
                             .font(OCTheme.mono(9))
                             .foregroundStyle(OCTheme.textFaint)
                             .fixedSize(horizontal: false, vertical: true)
@@ -104,21 +114,24 @@ struct SessionsSheet: View {
                 await load()
             }
             .alert(
-                "¿Borrar la sesión?",
+                model.t("¿Borrar la sesión?", "Delete the session?"),
                 isPresented: Binding(
                     get: { pendingDeletion != nil },
                     set: { if !$0 { pendingDeletion = nil } }
                 ),
                 presenting: pendingDeletion
             ) { session in
-                Button("Borrar", role: .destructive) {
+                Button(model.t("Borrar", "Delete"), role: .destructive) {
                     Task { await delete(session) }
                 }
-                Button("Cancelar", role: .cancel) {
+                Button(model.t("Cancelar", "Cancel"), role: .cancel) {
                     pendingDeletion = nil
                 }
             } message: { session in
-                Text("Se elimina «\(displayTitle(session))» del servidor junto con sus sesiones hijas. No se puede deshacer.")
+                Text(model.t(
+                    "Se elimina «\(displayTitle(session))» del servidor junto con sus sesiones hijas. No se puede deshacer.",
+                    "“\(displayTitle(session))” is removed from the server along with its child sessions. It cannot be undone."
+                ))
             }
         }
     }
@@ -132,7 +145,9 @@ struct SessionsSheet: View {
 
             Spacer(minLength: 0)
 
-            Button(selection.count == sessions.count ? "Ninguna" : "Todas") {
+            Button(selection.count == sessions.count
+                ? model.t("Ninguna", "None")
+                : model.t("Todas", "All")) {
                 selection = selection.count == sessions.count
                     ? []
                     : Set(sessions.map(\.id))
@@ -140,25 +155,35 @@ struct SessionsSheet: View {
             }
             .buttonStyle(OCGhostButtonStyle())
 
-            Button(selection.isEmpty ? "Borrar" : "Borrar (\(selection.count))") {
+            Button(selection.isEmpty
+                ? model.t("Borrar", "Delete")
+                : model.t("Borrar (\(selection.count))", "Delete (\(selection.count))")) {
                 confirmingSelectionDeletion = true
             }
             .buttonStyle(OCSecondaryButtonStyle())
             .disabled(selection.isEmpty)
         }
         .padding(.top, 4)
-        .alert("¿Borrar \(selectionCountLabel)?", isPresented: $confirmingSelectionDeletion) {
-            Button("Borrar", role: .destructive) {
+        .alert(
+            model.t("¿Borrar \(selectionCountLabel)?", "Delete \(selectionCountLabel)?"),
+            isPresented: $confirmingSelectionDeletion
+        ) {
+            Button(model.t("Borrar", "Delete"), role: .destructive) {
                 Task { await deleteSelection() }
             }
-            Button("Cancelar", role: .cancel) {}
+            Button(model.t("Cancelar", "Cancel"), role: .cancel) {}
         } message: {
-            Text("Se eliminan del servidor con sus sesiones hijas. No se puede deshacer.")
+            Text(model.t(
+                "Se eliminan del servidor con sus sesiones hijas. No se puede deshacer.",
+                "They are removed from the server along with their child sessions. It cannot be undone."
+            ))
         }
     }
 
     private var selectionCountLabel: String {
-        selection.count == 1 ? "1 sesión" : "\(selection.count) sesiones"
+        selection.count == 1
+            ? model.t("1 sesión", "1 session")
+            : model.t("\(selection.count) sesiones", "\(selection.count) sessions")
     }
 
     private func sessionRow(_ session: ServerSession) -> some View {
@@ -210,7 +235,7 @@ struct SessionsSheet: View {
                 UIPasteboard.general.string = session.id
                 Haptics.tap()
             } label: {
-                Label("Copiar identificador", systemImage: "doc.on.doc")
+                Label(model.t("Copiar identificador", "Copy identifier"), systemImage: "doc.on.doc")
             }
 
             Button {
@@ -218,14 +243,14 @@ struct SessionsSheet: View {
                 withAnimation(.easeInOut(duration: 0.15)) { isSelecting = true }
                 toggleSelection(session.id)
             } label: {
-                Label("Seleccionar varias", systemImage: "checklist")
+                Label(model.t("Seleccionar varias", "Select several"), systemImage: "checklist")
             }
 
             Button(role: .destructive) {
                 Haptics.selection()
                 pendingDeletion = session
             } label: {
-                Label("Borrar sesión", systemImage: "trash")
+                Label(model.t("Borrar sesión", "Delete session"), systemImage: "trash")
             }
         }
     }
@@ -259,7 +284,10 @@ struct SessionsSheet: View {
             isSelecting = false
             Haptics.success()
         } else {
-            error = "No se pudieron borrar: \(failed.joined(separator: ", "))."
+            error = model.t(
+                "No se pudieron borrar: \(failed.joined(separator: ", ")).",
+                "Could not delete: \(failed.joined(separator: ", "))."
+            )
             Haptics.error()
         }
     }
@@ -274,7 +302,10 @@ struct SessionsSheet: View {
             error = nil
             Haptics.success()
         } else {
-            error = model.lastError ?? "No se pudo borrar la sesión."
+            error = model.lastError ?? model.t(
+                "No se pudo borrar la sesión.",
+                "Could not delete the session."
+            )
             Haptics.error()
         }
 
@@ -283,12 +314,15 @@ struct SessionsSheet: View {
 
     private func displayTitle(_ session: ServerSession) -> String {
         let title = session.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return title.isEmpty ? "Sesión sin título" : title
+        return title.isEmpty ? model.t("Sesión sin título", "Untitled session") : title
     }
 
     private func load() async {
         guard let client = model.client else {
-            error = "Añade un servidor para ver sus sesiones."
+            error = model.t(
+                "Añade un servidor para ver sus sesiones.",
+                "Add a server to see its sessions."
+            )
             return
         }
 

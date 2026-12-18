@@ -96,7 +96,7 @@ final class VoiceDictation: ObservableObject {
 
             guard status == .authorized else {
                 throw VoiceDictationError.denied(
-                    "El dictado necesita el reconocimiento de voz. Actívalo en Ajustes › Privacidad › Reconocimiento de voz."
+                    L("El dictado necesita el reconocimiento de voz. Actívalo en Ajustes › Privacidad › Reconocimiento de voz.", "Dictation needs speech recognition. Turn it on in Settings › Privacy › Speech Recognition.")
                 )
             }
         }
@@ -105,7 +105,7 @@ final class VoiceDictation: ObservableObject {
             let granted = await AVAudioApplication.requestRecordPermission()
             guard granted else {
                 throw VoiceDictationError.denied(
-                    "El dictado necesita el micrófono. Actívalo en Ajustes › Privacidad › Micrófono."
+                    L("El dictado necesita el micrófono. Actívalo en Ajustes › Privacidad › Micrófono.", "Dictation needs the microphone. Turn it on in Settings › Privacy › Microphone.")
                 )
             }
         }
@@ -114,7 +114,7 @@ final class VoiceDictation: ObservableObject {
     private func begin() throws {
         guard let recognizer, recognizer.isAvailable else {
             throw VoiceDictationError.unavailable(
-                "El dictado no está disponible ahora mismo. Inténtalo en un momento."
+                L("El dictado no está disponible ahora mismo. Inténtalo en un momento.", "Dictation is not available right now. Try again in a moment.")
             )
         }
 

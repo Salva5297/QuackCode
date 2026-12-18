@@ -33,9 +33,9 @@ struct PairServerSheet: View {
         var label: String {
             switch self {
             case .scan:
-                return "Escanear"
+                return L("Escanear", "Scan")
             case .manual:
-                return "Manual"
+                return L("Manual", "Manual")
             }
         }
     }
@@ -47,13 +47,13 @@ struct PairServerSheet: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        OCEyebrow(text: "Añadir servidor")
+                        OCEyebrow(text: model.t("Añadir servidor", "Add server"))
 
-                        Text("Conecta con tu QuackCode")
+                        Text(model.t("Conecta con tu QuackCode", "Connect your QuackCode"))
                             .font(OCTheme.mono(20))
                             .foregroundStyle(OCTheme.textBright)
 
-                        Text("Escanea el código QR de tu ordenador, pega su enlace o escribe los datos del servidor.")
+                        Text(model.t("Escanea el código QR de tu ordenador, pega su enlace o escribe los datos del servidor.", "Scan your computer's QR code, paste its link or type the server details."))
                             .font(OCTheme.mono(12))
                             .foregroundStyle(OCTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -78,7 +78,7 @@ struct PairServerSheet: View {
                         }
 
                         HStack {
-                            Button("Cerrar") { dismiss() }
+                            Button(model.t("Cerrar", "Close")) { dismiss() }
                                 .buttonStyle(OCGhostButtonStyle())
                             Spacer()
                         }
@@ -116,7 +116,7 @@ struct PairServerSheet: View {
     // MARK: - Parts of the sheet
 
     private var modePicker: some View {
-        Picker("Modo", selection: $mode) {
+        Picker(model.t("Modo", "Mode"), selection: $mode) {
             ForEach(PairMode.allCases) { option in
                 Text(option.label).tag(option)
             }
@@ -138,7 +138,7 @@ struct PairServerSheet: View {
                     .frame(width: 220, height: 220)
 
                 if cameraDenied {
-                    notice("Permite el acceso a la cámara en Ajustes del iPhone para escanear el QR. También puedes pegar el enlace o usar una foto.")
+                    notice(model.t("Permite el acceso a la cámara en Ajustes del iPhone para escanear el QR. También puedes pegar el enlace o usar una foto.", "Allow camera access in the iPhone's Settings to scan the QR. You can also paste the link or use a photo."))
                 } else if let failure = scanner.failure {
                     notice(failure)
                 }
@@ -152,7 +152,7 @@ struct PairServerSheet: View {
 
             HStack(spacing: 8) {
                 PhotosPicker(selection: $photoItem, matching: .images) {
-                    Text("Desde foto")
+                    Text(model.t("Desde foto", "From photo"))
                         .font(OCTheme.mono(12, weight: .medium))
                         .foregroundStyle(OCTheme.textPrimary)
                         .padding(.horizontal, 12)
@@ -164,7 +164,7 @@ struct PairServerSheet: View {
                 }
                 .buttonStyle(.plain)
 
-                Button("Pegar enlace") {
+                Button(model.t("Pegar enlace", "Paste link")) {
                     pasteFromClipboard()
                 }
                 .buttonStyle(OCSecondaryButtonStyle())
@@ -179,7 +179,7 @@ struct PairServerSheet: View {
                 }
             }
 
-            Text("Vale el enlace de conexión https://…/auth/connect/… con su código: dura cinco minutos y es de un solo uso, así que pégalo aquí sin abrirlo antes en el navegador. También el enlace opencode://pair… del ordenador o el QR de una captura.")
+            Text(model.t("Vale el enlace de conexión https://…/auth/connect/… con su código: dura cinco minutos y es de un solo uso, así que pégalo aquí sin abrirlo antes en el navegador. También el enlace opencode://pair… del ordenador o el QR de una captura.", "The connect link https://…/auth/connect/… with its code works: it lasts five minutes and is single-use, so paste it here without opening it in the browser first. The computer's opencode://pair… link or the QR from a screenshot also works."))
                 .font(OCTheme.mono(10))
                 .foregroundStyle(OCTheme.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -188,30 +188,44 @@ struct PairServerSheet: View {
 
     private var manualForm: some View {
         VStack(alignment: .leading, spacing: 12) {
-            OCFormSection(title: "Servidor") {
+            OCFormSection(title: model.t("Servidor", "Server")) {
                 OCTextField(
-                    placeholder: "https://…/auth/connect/… o http://192.168.1.10:4096",
+                    placeholder: model.t(
+                        "https://…/auth/connect/… o http://192.168.1.10:4096",
+                        "https://…/auth/connect/… or http://192.168.1.10:4096"
+                    ),
                     text: $manualURL,
                     keyboard: .URL
                 )
 
-                OCTextField(placeholder: "Usuario", text: $manualUser)
+                OCTextField(placeholder: model.t("Usuario", "User"), text: $manualUser)
 
                 OCTextField(
-                    placeholder: "Contraseña (opcional)",
+                    placeholder: model.t("Contraseña (opcional)", "Password (optional)"),
                     text: $manualPassword,
                     secure: true
                 )
 
-                OCTextField(placeholder: "Carpeta por defecto (opcional)", text: $manualDirectory)
+                if ConnectionSettings(baseURL: manualURL, username: manualUser)
+                    .sendsPasswordUnencrypted(manualPassword) {
+                    Text(model.t(
+                        "La contraseña viaja sin cifrar en esta conexión (http://).",
+                        "The password travels unencrypted on this connection (http://)."
+                    ))
+                        .font(OCTheme.mono(10))
+                        .foregroundStyle(OCTheme.amber)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
-                Text("También puedes pegar aquí el enlace de conexión completo, con su código, sin abrirlo antes en el navegador.")
+                OCTextField(placeholder: model.t("Carpeta por defecto (opcional)", "Default folder (optional)"), text: $manualDirectory)
+
+                Text(model.t("También puedes pegar aquí el enlace de conexión completo, con su código, sin abrirlo antes en el navegador.", "You can also paste the full connect link here, with its code, without opening it in the browser first."))
                     .font(OCTheme.mono(10))
                     .foregroundStyle(OCTheme.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Button("Revisar servidor") {
+            Button(model.t("Revisar servidor", "Review server")) {
                 reviewManual()
             }
             .buttonStyle(OCPrimaryButtonStyle(fullWidth: true))
@@ -220,7 +234,7 @@ struct PairServerSheet: View {
 
     private func confirmation(_ server: ServerPairing) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            OCEyebrow(text: "Servidor encontrado")
+            OCEyebrow(text: model.t("Servidor encontrado", "Server found"))
 
             Text(server.displayName)
                 .font(OCTheme.mono(16, weight: .medium))
@@ -233,13 +247,23 @@ struct PairServerSheet: View {
 
             OCDivider()
 
-            detailRow("Usuario", server.username)
-            detailRow("Contraseña", server.hasPassword ? "Incluida" : "No necesaria")
-            detailRow("Código", server.hasConnectCode ? "Incluido (5 min)" : "No")
-            detailRow("Carpeta", server.directory.isEmpty ? "La del servidor" : server.directory)
+            detailRow(model.t("Usuario", "User"), server.username)
+            detailRow(model.t("Contraseña", "Password"), server.hasPassword ? model.t("Incluida", "Included") : model.t("No necesaria", "Not needed"))
+            detailRow(model.t("Código", "Code"), server.hasConnectCode ? model.t("Incluido (5 min)", "Included (5 min)") : model.t("No", "No"))
+            detailRow(model.t("Carpeta", "Folder"), server.directory.isEmpty ? model.t("La del servidor", "The server's") : server.directory)
+
+            if server.connectionSettings.sendsPasswordUnencrypted(server.password) {
+                Text(model.t(
+                    "La contraseña viaja sin cifrar en esta conexión (http://).",
+                    "The password travels unencrypted on this connection (http://)."
+                ))
+                    .font(OCTheme.mono(10))
+                    .foregroundStyle(OCTheme.amber)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             HStack(spacing: 8) {
-                Button("Cambiar") {
+                Button(model.t("Cambiar", "Change")) {
                     reset()
                 }
                 .buttonStyle(OCGhostButtonStyle())
@@ -247,7 +271,7 @@ struct PairServerSheet: View {
 
                 Spacer()
 
-                Button(connecting ? "Conectando…" : "Añadir y conectar") {
+                Button(connecting ? model.t("Conectando…", "Connecting…") : model.t("Añadir y conectar", "Add and connect")) {
                     Task { await connect(server) }
                 }
                 .buttonStyle(OCPrimaryButtonStyle())
@@ -308,7 +332,7 @@ struct PairServerSheet: View {
 
         guard let found = ServerPairing.parse(code) else {
             Haptics.warning()
-            message = "Ese enlace no sirve para conectar. Copia el enlace entero, con el código que va después de /auth/connect/, o genera otro con make v2-pair."
+            message = model.t("Ese enlace no sirve para conectar. Copia el enlace entero, con el código que va después de /auth/connect/, o genera otro con make v2-pair.", "That link cannot connect. Copy the whole link, with the code after /auth/connect/, or generate another with make v2-pair.")
             return
         }
 
@@ -322,13 +346,13 @@ struct PairServerSheet: View {
         defer { photoItem = nil }
 
         guard let data = try? await item.loadTransferable(type: Data.self) else {
-            message = "No se pudo leer la foto."
+            message = model.t("No se pudo leer la foto.", "Could not read the photo.")
             return
         }
 
         guard let code = QRPhotoDecoder.decode(data) else {
             Haptics.warning()
-            message = "No he encontrado ningún QR en esa foto."
+            message = model.t("No he encontrado ningún QR en esa foto.", "No QR code was found in that photo.")
             return
         }
 
@@ -340,7 +364,7 @@ struct PairServerSheet: View {
 
         guard let found = ServerPairing.parse(text) else {
             Haptics.warning()
-            message = "El portapapeles no tiene un enlace de OpenCode."
+            message = model.t("El portapapeles no tiene un enlace de OpenCode.", "The clipboard has no OpenCode link.")
             return
         }
 
@@ -357,7 +381,7 @@ struct PairServerSheet: View {
             password: manualPassword,
             directory: manualDirectory
         ) else {
-            message = "La dirección no es válida. Escribe algo como http://192.168.1.10:4096."
+            message = model.t("La dirección no es válida. Escribe algo como http://192.168.1.10:4096.", "The address is not valid. Type something like http://192.168.1.10:4096.")
             return
         }
 
@@ -387,7 +411,7 @@ struct PairServerSheet: View {
             dismiss()
         } else {
             Haptics.warning()
-            message = "El servidor quedó guardado, pero no responde: \(model.connection.summary)"
+            message = model.t("El servidor quedó guardado, pero no responde: \(model.connection.summary)", "The server was saved, but it does not answer: \(model.connection.summary)")
         }
     }
 }

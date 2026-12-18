@@ -87,6 +87,14 @@ struct ConnectionSettings: Codable, Equatable {
 
         return url
     }
+
+    /// `true` when the normalized address is plain HTTP and `password` would
+    /// travel in the Basic Auth header without encryption. HTTPS and an empty
+    /// password never warn.
+    func sendsPasswordUnencrypted(_ password: String) -> Bool {
+        guard !password.isEmpty else { return false }
+        return normalizedBaseURL?.scheme?.lowercased() == "http"
+    }
 }
 
 enum SettingsStorage {

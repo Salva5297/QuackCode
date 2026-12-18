@@ -133,6 +133,21 @@ final class PtyModelTests: XCTestCase {
         XCTAssertFalse(TerminalBackend.classic.isPersistent)
     }
 
+    func testLookupFailuresThatMeanTheProcessEnded() {
+        // The persistent server deletes its PTY when the process ends; the
+        // classic one answers 404 or 410 for a terminal that is gone. Other
+        // statuses are connectivity errors and are retried.
+        XCTAssertTrue(TerminalBackend.persistent.lookupFailureMeansExit(404))
+        XCTAssertTrue(TerminalBackend.persistent.lookupFailureMeansExit(400))
+        XCTAssertFalse(TerminalBackend.persistent.lookupFailureMeansExit(410))
+        XCTAssertFalse(TerminalBackend.persistent.lookupFailureMeansExit(500))
+
+        XCTAssertTrue(TerminalBackend.classic.lookupFailureMeansExit(404))
+        XCTAssertTrue(TerminalBackend.classic.lookupFailureMeansExit(410))
+        XCTAssertFalse(TerminalBackend.classic.lookupFailureMeansExit(400))
+        XCTAssertFalse(TerminalBackend.classic.lookupFailureMeansExit(500))
+    }
+
     func testControlFrameAttached() {
         let control = PtyControl.parse("""
         {"type":"attached","info":{"id":"pty_persistent_1","title":"x","cwd":"/tmp","status":"running"},

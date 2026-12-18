@@ -21,9 +21,9 @@ enum TabKind: String, Codable {
         case .terminal:
             return "Terminal"
         case .browser:
-            return "Navegador"
+            return L("Navegador", "Browser")
         case .file:
-            return "Archivo"
+            return L("Archivo", "File")
         }
     }
 }
@@ -166,5 +166,31 @@ extension TabItem {
         var copy = self
         copy.tab = .terminal(ptyID: ptyID, cwd: cwd)
         return copy
+    }
+}
+
+/// Finds the browser tab already opened for a server's web UI: an exact
+/// address wins, otherwise the first tab on the same origin (even after it
+/// navigated inside the server).
+enum BrowserTabMatcher {
+    static func existingTabID(for address: String, in tabs: [TabItem]) -> UUID? {
+        guard let target = BrowserURL.normalize(address) else { return nil }
+
+        var sameOrigin: UUID?
+        for item in tabs {
+            guard case .browser(let raw, _) = item.tab,
+                  let candidate = BrowserURL.normalize(raw)
+            else {
+                continue
+            }
+
+            if candidate.absoluteString == target.absoluteString {
+                return item.id
+            }
+            if sameOrigin == nil, BrowserURL.sameOrigin(candidate, target) {
+                sameOrigin = item.id
+            }
+        }
+        return sameOrigin
     }
 }

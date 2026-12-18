@@ -31,13 +31,13 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
         if let url = BrowserURL.normalize(url) {
             load(url)
         } else {
-            errorText = "La dirección no es válida. Usa http:// o https://."
+            errorText = L("La dirección no es válida. Usa http:// o https://.", "The address is not valid. Use http:// or https://.")
         }
     }
 
     func submitAddress() {
         guard let url = BrowserURL.normalize(address) else {
-            errorText = "La dirección no es válida. Usa http:// o https://."
+            errorText = L("La dirección no es válida. Usa http:// o https://.", "The address is not valid. Use http:// or https://.")
             return
         }
         load(url)
@@ -134,7 +134,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        errorText = "El navegador se cerró por falta de memoria. Recarga la página."
+        errorText = L("El navegador se cerró por falta de memoria. Recarga la página.", "The browser closed for lack of memory. Reload the page.")
     }
 }
 

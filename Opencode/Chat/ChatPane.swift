@@ -428,7 +428,7 @@ struct ChatPane: View {
                     .font(.system(size: 12, weight: .semibold))
             }
             .buttonStyle(OCGhostButtonStyle())
-            .accessibilityLabel("Comandos de barra")
+            .accessibilityLabel(app.t("Comandos de barra", "Slash commands"))
             .disabled(app.allCommands.isEmpty)
         }
         .padding(.horizontal, 10)

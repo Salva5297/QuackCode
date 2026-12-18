@@ -12,23 +12,49 @@ enum OpenCodeClientError: LocalizedError {
             return message
         case .http(let code, let body):
             if code == 401 {
-                return "El servidor pide contraseña o sesión (401): escríbela en Ajustes o genera un enlace de conexión nuevo con «make v2-pair» y pégalo en la app."
+                return L(
+                    "El servidor pide contraseña o sesión (401): escríbela en Ajustes o genera un enlace de conexión nuevo con «make v2-pair» y pégalo en la app.",
+                    "The server asks for a password or session (401): enter it in Settings or generate a new connect link with “make v2-pair” and paste it in the app."
+                )
             }
             if code == 404 {
-                return "El servidor no reconoce esa dirección (404). Revisa que la URL sea la raíz del servidor; con Tailscale, genera un enlace de conexión nuevo con «make v2-pair», con su código, y pégalo en la app."
+                return L(
+                    "El servidor no reconoce esa dirección (404). Revisa que la URL sea la raíz del servidor; con Tailscale, genera un enlace de conexión nuevo con «make v2-pair», con su código, y pégalo en la app.",
+                    "The server does not recognise that address (404). Check that the URL is the server's root; with Tailscale, generate a new connect link with “make v2-pair”, with its code, and paste it in the app."
+                )
             }
             if code == 500 {
-                return "El servidor falló al atender la petición (500). Si es al abrir una terminal, el servidor no pudo crear el proceso PTY."
+                return L(
+                    "El servidor falló al atender la petición (500). Si es al abrir una terminal, el servidor no pudo crear el proceso PTY.",
+                    "The server failed to handle the request (500). If it happens when opening a terminal, the server could not create the PTY process."
+                )
             }
             let detail = body.trimmingCharacters(in: .whitespacesAndNewlines)
             if detail.isEmpty {
-                return "El servidor respondió \(code)."
+                return L("El servidor respondió \(code).", "The server answered \(code).")
             }
-            return "El servidor respondió \(code). \(detail)"
+            return L(
+                "El servidor respondió \(code). \(detail)",
+                "The server answered \(code). \(detail)"
+            )
         case .transport(let message):
             return message
         case .malformed(let message):
-            return "Respuesta inesperada: \(message)"
+            return L("Respuesta inesperada: \(message)", "Unexpected response: \(message)")
+        }
+    }
+
+    /// `true` when the failure may pass by itself and a read is worth trying
+    /// again: a transport error, a timeout, a rate limit or a server error.
+    /// A wrong URL, a missing file or a malformed answer is not retried.
+    var isTransient: Bool {
+        switch self {
+        case .transport:
+            return true
+        case .http(let code, _):
+            return code == 408 || code == 429 || (500..<600).contains(code)
+        case .invalidConfiguration, .malformed:
+            return false
         }
     }
 }
@@ -100,7 +126,9 @@ struct OpenCodeClient {
             let (data, response) = try await URLSession.shared.data(for: request)
 
             guard let http = response as? HTTPURLResponse else {
-                throw OpenCodeClientError.transport("Sin respuesta HTTP del servidor.")
+                throw OpenCodeClientError.transport(
+                    L("Sin respuesta HTTP del servidor.", "No HTTP response from the server.")
+                )
             }
 
             guard (200..<300).contains(http.statusCode) else {
@@ -121,7 +149,7 @@ struct OpenCodeClient {
 
     private func decodeJSON(_ data: Data) throws -> JSONValue {
         guard let value = JSONValue.parse(data) else {
-            throw OpenCodeClientError.malformed("no es JSON válido")
+            throw OpenCodeClientError.malformed(L("no es JSON válido", "not valid JSON"))
         }
         return value
     }
@@ -136,7 +164,7 @@ struct OpenCodeClient {
 
     func serverInfo() async throws -> JSONValue {
         guard let request = makeRequest("GET", path: "/api/info") else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let data = try await send(request)
@@ -154,7 +182,7 @@ struct OpenCodeClient {
     /// publish /api/info.
     func health() async throws -> JSONValue {
         guard let request = makeRequest("GET", path: "/api/health") else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         return try decodeJSON(try await send(request))
     }
@@ -162,7 +190,7 @@ struct OpenCodeClient {
     /// The server's own working folder, the default location.
     func defaultDirectory() async throws -> String? {
         guard let request = makeRequest("GET", path: "/api/location") else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
@@ -210,12 +238,14 @@ struct OpenCodeClient {
 
         let data = try JSONValue.data(from: body)
         guard let request = makeRequest("POST", path: "/api/session", body: data) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
         guard let info = json["data"], let session = ServerSession.parse(info) else {
-            throw OpenCodeClientError.malformed("crear sesión no devolvió una sesión")
+            throw OpenCodeClientError.malformed(
+                L("crear sesión no devolvió una sesión", "creating the session returned no session")
+            )
         }
         return session
     }
@@ -223,12 +253,12 @@ struct OpenCodeClient {
     func session(id: String) async throws -> ServerSession {
         let path = "/api/session/\(escaped(id))"
         guard let request = makeRequest("GET", path: path) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
         guard let info = json["data"], let session = ServerSession.parse(info) else {
-            throw OpenCodeClientError.malformed("la sesión no existe")
+            throw OpenCodeClientError.malformed(L("la sesión no existe", "the session does not exist"))
         }
         return session
     }
@@ -241,7 +271,7 @@ struct OpenCodeClient {
             query.append(URLQueryItem(name: "parentID", value: parentID))
         }
         guard let request = makeRequest("GET", path: "/api/session", query: query) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
@@ -258,7 +288,7 @@ struct OpenCodeClient {
     /// missing from the answer are idle.
     func activeSessions() async throws -> Set<String> {
         guard let request = makeRequest("GET", path: "/api/session/active") else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
@@ -289,7 +319,7 @@ struct OpenCodeClient {
     func deleteSession(id: String) async throws {
         let path = "/api/session/\(escaped(id))"
         guard let request = makeRequest("DELETE", path: path) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }
@@ -300,7 +330,7 @@ struct OpenCodeClient {
         let path = "/api/session/\(escaped(id))"
         let data = try JSONValue.data(from: ["title": title])
         guard let request = makeRequest("PATCH", path: path, body: data) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }
@@ -316,7 +346,7 @@ struct OpenCodeClient {
             URLQueryItem(name: "order", value: "desc")
         ]
         guard let request = makeRequest("GET", path: path, query: query) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
@@ -327,7 +357,7 @@ struct OpenCodeClient {
         let path = "/api/session/\(escaped(sessionID))/prompt"
         let data = try JSONValue.data(from: ["text": text])
         guard let request = makeRequest("POST", path: path, body: data) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }
@@ -335,7 +365,7 @@ struct OpenCodeClient {
     func interrupt(sessionID: String) async throws {
         let path = "/api/session/\(escaped(sessionID))/interrupt"
         guard let request = makeRequest("POST", path: path) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }
@@ -343,7 +373,7 @@ struct OpenCodeClient {
     func pendingPermissions(sessionID: String) async throws -> [PermissionRequest] {
         let path = "/api/session/\(escaped(sessionID))/permission"
         guard let request = makeRequest("GET", path: path) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
@@ -357,7 +387,7 @@ struct OpenCodeClient {
         // `reply` it answered 400 and the permission card never closed.
         let data = try JSONValue.data(from: ["decision": reply])
         guard let request = makeRequest("POST", path: path, body: data) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }
@@ -367,7 +397,7 @@ struct OpenCodeClient {
     /// Chat models available at the location.
     func models(directory: String) async throws -> [ModelInfo] {
         guard let request = makeRequest("GET", path: "/api/model", query: locationItems(directory)) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
@@ -396,7 +426,7 @@ struct OpenCodeClient {
 
     private func agents(location: [URLQueryItem]) async throws -> [AgentInfo] {
         guard let request = makeRequest("GET", path: "/api/agent", query: location) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
@@ -418,7 +448,7 @@ struct OpenCodeClient {
     /// Slash commands registered at the location, with their description.
     func commands(directory: String) async throws -> [SlashCommand] {
         guard let request = makeRequest("GET", path: "/api/command", query: locationItems(directory)) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
@@ -431,7 +461,7 @@ struct OpenCodeClient {
         let path = "/api/session/\(escaped(sessionID))/model"
         let data = try JSONValue.data(from: ["model": model.payload])
         guard let request = makeRequest("POST", path: path, body: data) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }
@@ -441,7 +471,7 @@ struct OpenCodeClient {
         let path = "/api/session/\(escaped(sessionID))/agent"
         let data = try JSONValue.data(from: ["agent": agent])
         guard let request = makeRequest("POST", path: path, body: data) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }
@@ -452,7 +482,7 @@ struct OpenCodeClient {
         let path = "/api/session/\(escaped(sessionID))/compact"
         let data = try JSONValue.data(from: Self.compactPayload())
         guard let request = makeRequest("POST", path: path, body: data) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }
@@ -472,7 +502,7 @@ struct OpenCodeClient {
         let path = "/api/session/\(escaped(sessionID))/command"
         let data = try JSONValue.data(from: ["name": name, "text": text])
         guard let request = makeRequest("POST", path: path, body: data) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }
@@ -497,7 +527,7 @@ struct OpenCodeClient {
 
     private func listPTYsRequest(directory: String) async throws -> [PtyInfo] {
         guard let request = makeRequest("GET", path: "/api/pty", query: locationItems(directory)) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         return PtyInfo.parseList(try decodeJSON(try await send(request)))
     }
@@ -505,12 +535,12 @@ struct OpenCodeClient {
     func pty(id: String, directory: String) async throws -> PtyInfo {
         let path = "/api/pty/\(escaped(id))"
         guard let request = makeRequest("GET", path: path, query: locationItems(directory)) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
         guard let info = json["data"], let pty = PtyInfo.parse(info) else {
-            throw OpenCodeClientError.malformed("la terminal no existe")
+            throw OpenCodeClientError.malformed(L("la terminal no existe", "the terminal does not exist"))
         }
         return pty
     }
@@ -546,12 +576,17 @@ struct OpenCodeClient {
             query: locationItems(directory),
             body: data
         ) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
         guard let info = json["data"], let pty = PtyInfo.parse(info) else {
-            throw OpenCodeClientError.malformed("crear la terminal no devolvió una terminal")
+            throw OpenCodeClientError.malformed(
+                L(
+                    "crear la terminal no devolvió una terminal",
+                    "creating the terminal returned no terminal"
+                )
+            )
         }
         return pty
     }
@@ -559,7 +594,7 @@ struct OpenCodeClient {
     func deletePTY(id: String, directory: String) async throws {
         let path = "/api/pty/\(escaped(id))"
         guard let request = makeRequest("DELETE", path: path, query: locationItems(directory)) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }
@@ -573,7 +608,7 @@ struct OpenCodeClient {
             query: locationItems(directory),
             body: data
         ) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }
@@ -590,7 +625,7 @@ struct OpenCodeClient {
         }
 
         guard let request = makeRequest("GET", path: "/api/fs/list", query: query) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
@@ -606,12 +641,12 @@ struct OpenCodeClient {
             path: "/api/fs/read/" + encoded,
             query: locationItems(directory)
         ) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let data = try await send(request)
         guard let text = String(data: data, encoding: .utf8) else {
-            throw OpenCodeClientError.malformed("el fichero no es texto UTF-8")
+            throw OpenCodeClientError.malformed(L("el fichero no es texto UTF-8", "the file is not UTF-8 text"))
         }
         return text
     }
@@ -677,12 +712,17 @@ struct OpenCodeClient {
         ))
         let path = "/api/experimental/session/\(escaped(sessionID))/terminal"
         guard let request = makeRequest("POST", path: path, body: data) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
         guard let info = json["data"], let pty = PtyInfo.parse(info) else {
-            throw OpenCodeClientError.malformed("crear la terminal no devolvió una terminal")
+            throw OpenCodeClientError.malformed(
+                L(
+                    "crear la terminal no devolvió una terminal",
+                    "creating the terminal returned no terminal"
+                )
+            )
         }
         return pty
     }
@@ -698,7 +738,7 @@ struct OpenCodeClient {
     func persistentPTYs(sessionID: String) async throws -> [PtyInfo] {
         let path = "/api/experimental/session/\(escaped(sessionID))/terminal"
         guard let request = makeRequest("GET", path: path) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
@@ -709,12 +749,12 @@ struct OpenCodeClient {
     func persistentPTY(id: String) async throws -> PtyInfo {
         let path = "/api/experimental/persistent-pty/\(escaped(id))"
         guard let request = makeRequest("GET", path: path) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
 
         let json = try decodeJSON(try await send(request))
         guard let info = json["data"], let pty = PtyInfo.parse(info) else {
-            throw OpenCodeClientError.malformed("la terminal no existe")
+            throw OpenCodeClientError.malformed(L("la terminal no existe", "the terminal does not exist"))
         }
         return pty
     }
@@ -722,7 +762,7 @@ struct OpenCodeClient {
     func deletePersistentPTY(id: String) async throws {
         let path = "/api/experimental/persistent-pty/\(escaped(id))"
         guard let request = makeRequest("DELETE", path: path) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }
@@ -731,7 +771,7 @@ struct OpenCodeClient {
         let path = "/api/experimental/persistent-pty/\(escaped(id))"
         let data = try JSONValue.data(from: ["size": ["cols": cols, "rows": rows]])
         guard let request = makeRequest("PUT", path: path, body: data) else {
-            throw OpenCodeClientError.invalidConfiguration("La URL del servidor no es válida.")
+            throw OpenCodeClientError.invalidConfiguration(L("La URL del servidor no es válida.", "The server URL is not valid."))
         }
         _ = try await send(request)
     }

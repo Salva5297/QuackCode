@@ -7,12 +7,14 @@ import TurnActivityKit
 /// One activity at a time: the chat that is working. It is started when the
 /// agent begins and kept in step while it runs —at most one update every couple
 /// of seconds, because the agent writes many times a second and the island does
-/// not need each one— and, when the turn ends, it says how it went and **stays
-/// there** until the user taps it or opens the app.
+/// not need each one— and, when the turn ends, it says how it went and **stays**
+/// there until the user taps it, opens the app or opens that chat.
 ///
-/// It is started while the app is open on purpose: iOS does not let a suspended
-/// app start one, so this is what makes it there the moment the app is sent to
-/// the background.
+/// Every ActivityKit operation is queued and awaited one after another: ending
+/// the previous card finishes before a new one is requested, and all other cards
+/// are ended, so the Dynamic Island never shows two processes for one turn.
+/// A finished card whose session has already been opened is ended and forgotten
+/// instead of showing again.
 @MainActor
 final class TurnLiveActivity {
     static let shared = TurnLiveActivity()
@@ -25,6 +27,11 @@ final class TurnLiveActivity {
     /// When the turn that owns the island started: with two chats working, the
     /// one that started later takes it, and the other does not take it back.
     private var ownerStartedAt: Date?
+    private var isForeground = true
+    private var visibleSessionID: String?
+    /// Serial queue of ActivityKit operations: they all run on the main actor
+    /// and one after another, never overlapping.
+    private var queue: Task<Void, Never>?
 
     /// Two updates closer than this are dropped, unless the phase changed: a
     /// progress line that moves on every delta would update twenty times a
@@ -33,6 +40,24 @@ final class TurnLiveActivity {
 
     /// Whether the user allows Live Activities in iOS Settings.
     var isAvailable: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
+    // MARK: - Seeing the app and the chat
+
+    /// The app came to the front or went away. A finished card is only kept
+    /// while the user has not opened the app; opening it dismisses it.
+    func setForeground(_ foreground: Bool, visibleSessionID: String?) {
+        isForeground = foreground
+        self.visibleSessionID = foreground ? visibleSessionID : nil
+    }
+
+    /// The chat on screen: if its turn already ended, its card has been
+    /// reviewed and is dismissed.
+    func setVisibleChat(_ sessionID: String?) {
+        visibleSessionID = isForeground ? sessionID : nil
+        if isForeground, let sessionID {
+            dismissFinished(sessionID: sessionID)
+        }
+    }
 
     // MARK: - Following a turn
 
@@ -45,73 +70,23 @@ final class TurnLiveActivity {
         waiting: Bool
     ) {
         guard isAvailable else { return }
-        show(
-            sessionID: sessionID,
-            chatTitle: chatTitle,
-            state: Self.state(of: turn, waiting: waiting)
-        )
-    }
+        let state = Self.state(of: turn, waiting: waiting)
 
-    /// The turn stopped: the card says how it went and **stays** on the island
-    /// and on the Lock Screen until the user taps it or opens the app.
-    ///
-    /// It used to go away on its own after a few seconds —and at once when it
-    /// had no outcome—, so the end of the turn was rarely read. The app ends
-    /// the finished cards when it is opened (see `dismissFinished`).
-    func finish(sessionID: String, outcome: TurnOutcome) {
-        guard owner == sessionID else { return }
-        guard let activity else {
-            // The system took it away (the user swiped it, or the app was
-            // opened again): nothing is left to say.
-            owner = nil
-            ownerStartedAt = nil
-            lastState = nil
-            return
-        }
+        if owner == sessionID {
+            guard state != lastState else { return }
 
-        guard let state = Self.closing(outcome, from: lastState) else {
-            // No previous state to close: the card is withdrawn rather than
-            // left saying that the turn is still working.
-            self.activity = nil
-            owner = nil
-            ownerStartedAt = nil
-            lastState = nil
-            Task { await activity.end(nil, dismissalPolicy: .immediate) }
-            return
-        }
+            let now = Date()
+            let phaseMoved = state.phase != lastState?.phase
+                || state.waiting != lastState?.waiting
+            guard phaseMoved || now.timeIntervalSince(lastUpdate) >= interval else {
+                return
+            }
 
-        lastState = state
-        lastUpdate = Date()
-
-        let content = ActivityContent(state: state, staleDate: nil)
-        Task { await activity.update(content) }
-    }
-
-    /// Ends the cards that already say how their turn went. The app calls it
-    /// when the user opens it —or taps the island, which opens the app—: a
-    /// finished card goes away when it is tapped or opened, not before.
-    func dismissFinished() {
-        for card in Activity<TurnActivityAttributes>.activities
-        where card.content.state.finished {
-            Task { await card.end(nil, dismissalPolicy: .immediate) }
-        }
-
-        guard let activity, activity.content.state.finished else { return }
-        self.activity = nil
-        owner = nil
-        ownerStartedAt = nil
-        lastState = nil
-    }
-
-    // MARK: - Starting, updating and closing
-
-    private func show(
-        sessionID: String,
-        chatTitle: String,
-        state: TurnActivityAttributes.ContentState
-    ) {
-        guard owner != sessionID else {
-            update(state)
+            lastState = state
+            lastUpdate = now
+            enqueue { [weak self] in
+                await self?.upsert(sessionID: sessionID, chatTitle: chatTitle, state: state)
+            }
             return
         }
 
@@ -121,56 +96,169 @@ final class TurnLiveActivity {
             return
         }
 
-        closeCurrent()
+        owner = sessionID
+        ownerStartedAt = state.startedAt
+        lastState = state
+        lastUpdate = Date()
+        enqueue { [weak self] in
+            await self?.upsert(sessionID: sessionID, chatTitle: chatTitle, state: state)
+        }
+    }
 
-        if let existing = Activity<TurnActivityAttributes>.activities.first(where: {
-            $0.attributes.sessionID == sessionID && $0.activityState == .active
-        }) {
-            activity = existing
-        } else {
-            activity = try? Activity.request(
+    /// The turn stopped: the card says how it went and **stays** on the island
+    /// and on the Lock Screen until the user taps it or opens the app.
+    ///
+    /// If the chat is on screen, the turn has already been reviewed: its card
+    /// is ended at once instead of showing a finished process again.
+    func finish(sessionID: String, outcome: TurnOutcome) {
+        guard owner == sessionID else { return }
+
+        let reviewed = isForeground && visibleSessionID == sessionID
+        let state = Self.closing(outcome, from: lastState)
+        owner = nil
+        ownerStartedAt = nil
+        lastState = nil
+
+        guard let state, !reviewed, isAvailable else {
+            enqueue { [weak self] in
+                await self?.end(sessionID: sessionID)
+            }
+            return
+        }
+
+        enqueue { [weak self] in
+            await self?.finishActivity(sessionID: sessionID, state: state)
+        }
+    }
+
+    /// Ends the cards that already say how their turn went. The app calls it
+    /// when the user opens it —or taps the island, which opens the app—: a
+    /// finished card goes away when it is tapped or opened, not before. With a
+    /// session, only that chat's reviewed card is ended.
+    func dismissFinished(sessionID: String? = nil) {
+        if let last = lastState, last.finished {
+            if sessionID == nil || owner == sessionID {
+                owner = nil
+                ownerStartedAt = nil
+                lastState = nil
+            }
+        }
+
+        enqueue { [weak self] in
+            await self?.endFinished(sessionID: sessionID)
+        }
+    }
+
+    // MARK: - Starting, updating and closing
+
+    /// Serialises every ActivityKit mutation: the next operation waits for the
+    /// previous one to finish, so two cards are never requested at once.
+    private func enqueue(_ operation: @escaping @MainActor () async -> Void) {
+        let previous = queue
+        queue = Task { @MainActor in
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            await operation()
+        }
+    }
+
+    /// Makes sure the only active card is this turn's, reusing the one already
+    /// on the island when it belongs to the same session and ending every other
+    /// (including a leftover from an earlier launch or a finished chat).
+    private func upsert(
+        sessionID: String,
+        chatTitle: String,
+        state: TurnActivityAttributes.ContentState
+    ) async {
+        guard isAvailable else { return }
+
+        let cards = Activity<TurnActivityAttributes>.activities
+        let plan = TurnActivityPlan.upsert(cards: Self.infos(cards), sessionID: sessionID)
+        for index in plan.end {
+            await cards[index].end(nil, dismissalPolicy: .immediate)
+        }
+
+        var target = plan.keep.map { cards[$0] }
+        if target == nil {
+            target = try? Activity.request(
                 attributes: TurnActivityAttributes(sessionID: sessionID, chatTitle: chatTitle),
                 content: ActivityContent(state: state, staleDate: Date().addingTimeInterval(300)),
                 pushType: nil
             )
         }
 
-        owner = sessionID
-        ownerStartedAt = state.startedAt
-        lastState = state
-        lastUpdate = Date()
+        guard let target else { return }
+        activity = target
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(300))
+        await target.update(content)
     }
 
-    private func update(_ state: TurnActivityAttributes.ContentState) {
-        guard let activity else {
-            // The system took it away (the user swiped it, or the app was
-            // opened again): it is started over on the next report.
-            owner = nil
-            ownerStartedAt = nil
+    /// Shows how the turn ended on the existing card and ends any other card,
+    /// so only one process stays on the island. It does not create a finished
+    /// card if the user already swiped it away.
+    private func finishActivity(
+        sessionID: String,
+        state: TurnActivityAttributes.ContentState
+    ) async {
+        let cards = Activity<TurnActivityAttributes>.activities
+        let plan = TurnActivityPlan.finish(cards: Self.infos(cards), sessionID: sessionID)
+        for index in plan.end {
+            await cards[index].end(nil, dismissalPolicy: .immediate)
+        }
+
+        guard let index = plan.keep else {
+            if activity?.attributes.sessionID == sessionID { activity = nil }
             return
         }
 
-        guard state != lastState else { return }
-
-        let now = Date()
-        let phaseMoved = state.phase != lastState?.phase || state.waiting != lastState?.waiting
-        guard phaseMoved || now.timeIntervalSince(lastUpdate) >= interval else { return }
-
-        lastState = state
-        lastUpdate = now
-
-        let content = ActivityContent(state: state, staleDate: now.addingTimeInterval(300))
-        Task { await activity.update(content) }
+        let target = cards[index]
+        activity = target
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(300))
+        await target.update(content)
     }
 
-    private func closeCurrent() {
-        let closing = activity
-        activity = nil
-        owner = nil
-        ownerStartedAt = nil
-        lastState = nil
-        guard let closing else { return }
-        Task { await closing.end(nil, dismissalPolicy: .immediate) }
+    private func end(sessionID: String) async {
+        let cards = Activity<TurnActivityAttributes>.activities
+        let indexes = TurnActivityPlan.endSession(
+            cards: Self.infos(cards),
+            sessionID: sessionID
+        )
+        for index in indexes {
+            await cards[index].end(nil, dismissalPolicy: .immediate)
+        }
+
+        if activity?.attributes.sessionID == sessionID {
+            activity = nil
+        }
+    }
+
+    private func endFinished(sessionID: String?) async {
+        let cards = Activity<TurnActivityAttributes>.activities
+        let plan = TurnActivityPlan.dismissFinished(
+            cards: Self.infos(cards),
+            sessionID: sessionID
+        )
+        for index in plan.end {
+            await cards[index].end(nil, dismissalPolicy: .immediate)
+        }
+
+        if let current = activity, current.content.state.finished,
+           sessionID == nil || current.attributes.sessionID == sessionID {
+            activity = nil
+        }
+    }
+
+    private static func infos(
+        _ cards: [Activity<TurnActivityAttributes>]
+    ) -> [TurnActivityCard] {
+        cards.map { card in
+            TurnActivityCard(
+                sessionID: card.attributes.sessionID,
+                startedAt: card.content.state.startedAt,
+                finished: card.content.state.finished,
+                active: card.activityState == .active
+            )
+        }
     }
 
     // MARK: - Copy

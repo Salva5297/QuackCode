@@ -19,7 +19,7 @@ struct TailscaleStatusRow: View {
                 Spacer()
             }
 
-            Button("Comprobar Tailscale") {
+            Button(L("Comprobar Tailscale", "Check Tailscale")) {
                 report = TailscaleStatus.current()
                 if report.connected {
                     Haptics.success()
@@ -36,8 +36,8 @@ struct TailscaleStatusRow: View {
 
     private var statusText: String {
         if let address = report.address {
-            return "Tailscale: conectado (\(address))"
+            return L("Tailscale: conectado (\(address))", "Tailscale: connected (\(address))")
         }
-        return "Tailscale: no conectado. Activa la VPN de Tailscale en el iPhone."
+        return L("Tailscale: no conectado. Activa la VPN de Tailscale en el iPhone.", "Tailscale: not connected. Turn on the Tailscale VPN on the iPhone.")
     }
 }

@@ -13,7 +13,7 @@ struct SelfCheckResult: Identifiable {
 enum SelfCheck {
     static func run() -> [SelfCheckResult] {
         [
-            check("Permisos: aviso, decisión y respuesta") {
+            check(L("Permisos: aviso, decisión y respuesta", "Permissions: alert, decision and reply")) {
                 var store = PermissionAlertStore()
                 let alert = PendingPermissionAlert(
                     id: "perm_1",
@@ -46,24 +46,24 @@ enum SelfCheck {
                 store.remove(id: "perm_1")
                 return store.isEmpty
             },
-            check("Pestaña de chat: ida y vuelta") {
+            check(L("Pestaña de chat: ida y vuelta", "Chat tab: round trip")) {
                 try roundTrip(Tab.chat(sessionID: "ses_1"))
             },
-            check("Pestaña de terminal: ida y vuelta") {
+            check(L("Pestaña de terminal: ida y vuelta", "Terminal tab: round trip")) {
                 try roundTrip(Tab.terminal(ptyID: "pty_1", cwd: "/tmp"))
             },
-            check("Pestaña de navegador: ida y vuelta") {
+            check(L("Pestaña de navegador: ida y vuelta", "Browser tab: round trip")) {
                 try roundTrip(Tab.browser(url: "http://192.168.1.10:3000", title: "REST"))
             },
-            check("Pestaña de archivo: ida y vuelta") {
+            check(L("Pestaña de archivo: ida y vuelta", "File tab: round trip")) {
                 try roundTrip(Tab.file(path: "Sources/App.swift", directory: "/Users/ana/proyecto"))
             },
-            check("Archivo: hijo directo de la ruta") {
+            check(L("Archivo: hijo directo de la ruta", "File: direct child of the path")) {
                 FileEntry(path: "Sources/App.swift", isDirectory: false).isChild(of: "Sources")
                     && !FileEntry(path: "Sources/Deep/App.swift", isDirectory: false).isChild(of: "Sources")
                     && FileEntry(path: "README.md", isDirectory: false).isChild(of: "")
             },
-            check("Espacio de trabajo: orden conservado") {
+            check(L("Espacio de trabajo: orden conservado", "Workspace: order preserved")) {
                 let state = WorkspaceState(
                     tabs: [
                         TabItem(tab: .chat(sessionID: "a")),
@@ -76,7 +76,7 @@ enum SelfCheck {
                 let decoded = try JSONDecoder().decode(WorkspaceState.self, from: data)
                 return decoded.tabs.map(\.tab) == state.tabs.map(\.tab)
             },
-            check("Espacio de trabajo: sin pestaña repetida al dividir") {
+            check(L("Espacio de trabajo: sin pestaña repetida al dividir", "Workspace: no repeated tab when splitting")) {
                 let item = TabItem(tab: .chat(sessionID: "a"))
                 let state = WorkspaceState(
                     tabs: [item],
@@ -85,30 +85,30 @@ enum SelfCheck {
                 ).normalized()
                 return state.activeTabID == item.id && state.splitTabID == nil
             },
-            check("Pestañas: al girar a vertical solo una") {
+            check(L("Pestañas: al girar a vertical solo una", "Tabs: only one when rotating to portrait")) {
                 LayoutMode.resolve(width: 678, height: 466, compactWidth: true) == .folded
                     && LayoutMode.resolve(width: 669, height: 951, compactWidth: false) != .open
                     && LayoutMode.resolve(width: 951, height: 669, compactWidth: false) == .open
             },
-            check("Evento: sessionID directo en data") {
+            check(L("Evento: sessionID directo en data", "Event: sessionID directly in data")) {
                 route("""
                 {"type":"session.idle","data":{"sessionID":"ses_9"}}
                 """) == "ses_9"
             },
-            check("Evento: sessionID en info.id") {
+            check(L("Evento: sessionID en info.id", "Event: sessionID in info.id")) {
                 route("""
                 {"type":"session.created","data":{"info":{"id":"ses_8"}}}
                 """) == "ses_8"
             },
-            check("Evento: sessionID anidado en session.id") {
+            check(L("Evento: sessionID anidado en session.id", "Event: sessionID nested in session.id")) {
                 route("""
                 {"type":"session.status","data":{"session":{"id":"ses_7"}}}
                 """) == "ses_7"
             },
-            check("Evento desconocido: se descarta") {
+            check(L("Evento desconocido: se descarta", "Unknown event: discarded")) {
                 ServerEvent(json: #"{"data":{}}"#) == nil
             },
-            check("Flujo SSE: cada evento acaba en su línea en blanco") {
+            check(L("Flujo SSE: cada evento acaba en su línea en blanco", "SSE stream: each event ends on its blank line")) {
                 let text = """
                 : keepalive
                 event: session.text.delta
@@ -131,7 +131,7 @@ enum SelfCheck {
                 return events.map(\.type) == ["session.text.delta", "session.idle"]
                     && events.last?.sessionID == "s"
             },
-            check("Subagente: termina con su padre, no antes") {
+            check(L("Subagente: termina con su padre, no antes", "Subagent: ends with its parent, not before")) {
                 var tracker = SubagentTracker()
                 guard let child = ServerEvent(json: """
                 {"type":"session.created","data":{"sessionID":"ses_hijo","parentID":"ses_padre"}}
@@ -146,10 +146,10 @@ enum SelfCheck {
                 return tracker.ancestors(of: "ses_hijo") == ["ses_padre"]
                     && tracker.runningDescendants(of: "ses_padre").isEmpty
             },
-            check("Tecla Ctrl+C") {
+            check(L("Tecla Ctrl+C", "Ctrl+C key")) {
                 TerminalKeyTable.sequence(for: TerminalKeyChord(key: "c", control: true)) == "\u{03}"
             },
-            check("Terminal: shell de la cuenta, HOME y perfiles") {
+            check(L("Terminal: shell de la cuenta, HOME y perfiles", "Terminal: account shell, HOME and profiles")) {
                 // The server's `$SHELL`, `USER` and `HOME` are not always the
                 // account's; bash's login shell never reads `~/.bashrc`, and
                 // the server appends a `-l` that takes `$0`.
@@ -168,58 +168,58 @@ enum SelfCheck {
                     && !script.contains("$0")
                     && !script.contains("/bin/zsh")
             },
-            check("Terminal: diagnóstico copiable") {
+            check(L("Terminal: diagnóstico copiable", "Terminal: copyable diagnostic")) {
                 let command = PtyLaunch.diagnosticCommand
                 return command.contains("hostname")
                     && command.contains("whoami")
                     && command.contains("command -v strata")
                     && command.contains("TERM=$TERM")
             },
-            check("Tecla Ctrl+D") {
+            check(L("Tecla Ctrl+D", "Ctrl+D key")) {
                 TerminalKeyTable.sequence(for: TerminalKeyChord(key: "d", control: true)) == "\u{04}"
             },
-            check("Atajo Cmd+K") {
+            check(L("Atajo Cmd+K", "Cmd+K shortcut")) {
                 TerminalKeyTable.sequence(for: TerminalKeyChord(key: "k", command: true)) == "\u{0C}"
             },
-            check("Tecla sin tabla: no se envía") {
+            check(L("Tecla sin tabla: no se envía", "Key without table: not sent")) {
                 TerminalKeyTable.sequence(for: TerminalKeyChord(key: "q", option: true)) == nil
             },
-            check("Teclado propio: letra y Shift") {
+            check(L("Teclado propio: letra y Shift", "Own keyboard: letter and Shift")) {
                 TerminalKeyTable.keyboardSequence(for: TerminalKeyChord(key: "a")) == "a"
                     && TerminalKeyTable.keyboardSequence(for: TerminalKeyChord(key: "1", shift: true)) == "!"
             },
-            check("Teclado propio: ⌥ y ⌘ son meta") {
+            check(L("Teclado propio: ⌥ y ⌘ son meta", "Own keyboard: ⌥ and ⌘ are meta")) {
                 TerminalKeyTable.keyboardSequence(for: TerminalKeyChord(key: "b", option: true)) == "\u{1B}b"
                     && TerminalKeyTable.keyboardSequence(for: TerminalKeyChord(key: "b", command: true)) == "\u{1B}b"
             },
-            check("Teclado propio: ⌘K limpia la pantalla") {
+            check(L("Teclado propio: ⌘K limpia la pantalla", "Own keyboard: ⌘K clears the screen")) {
                 TerminalKeyTable.keyboardSequence(for: TerminalKeyChord(key: "k", command: true)) == "\u{0C}"
             },
-            check("Teclado propio: F1 y flechas") {
+            check(L("Teclado propio: F1 y flechas", "Own keyboard: F1 and arrows")) {
                 TerminalKeyTable.keyboardSequence(for: TerminalKeyChord(key: "f1")) == "\u{1B}OP"
                     && TerminalKeyTable.keyboardSequence(for: TerminalKeyChord(key: "up")) == "\u{1B}[A"
             },
-            check("Navegador añade http://") {
+            check(L("Navegador añade http://", "Browser adds http://")) {
                 BrowserURL.normalize("192.168.1.10:3000")?.scheme == "http"
             },
-            check("Navegador rechaza ftp") {
+            check(L("Navegador rechaza ftp", "Browser rejects ftp")) {
                 BrowserURL.normalize("ftp://192.168.1.10") == nil
             },
-            check("Mensaje de usuario") {
+            check(L("Mensaje de usuario", "User message")) {
                 let data = Data("""
                 {"data":[{"id":"m1","type":"user","text":"hola"}]}
                 """.utf8)
                 let messages = ChatMessageParser.messages(from: data)
                 return messages.count == 1 && messages[0].text == "hola"
             },
-            check("Mensaje del agente por partes") {
+            check(L("Mensaje del agente por partes", "Agent message in parts")) {
                 let data = Data("""
                 {"data":[{"id":"m2","type":"assistant","content":[{"type":"text","text":"uno"},{"type":"text","text":"dos"}]}]}
                 """.utf8)
                 let messages = ChatMessageParser.messages(from: data)
                 return messages.count == 1 && messages[0].text == "uno\n\ndos"
             },
-            check("El prompt va antes que la respuesta") {
+            check(L("El prompt va antes que la respuesta", "The prompt comes before the answer")) {
                 let data = Data("""
                 {"data":[
                   {"id":"a","type":"assistant","content":[{"type":"text","text":"listo"}],"time":{"created":2000}},
@@ -228,7 +228,7 @@ enum SelfCheck {
                 """.utf8)
                 return ChatMessageParser.messages(from: data).map(\.role) == [.user, .assistant]
             },
-            check("El proceso del agente va en bloques") {
+            check(L("El proceso del agente va en bloques", "The agent process goes in blocks")) {
                 let data = Data("""
                 {"data":[{"id":"m","type":"assistant","time":{"completed":2},"content":[
                   {"type":"tool","tool":"bash","state":{"status":"completed","input":{"command":"ls"}}},
@@ -240,7 +240,7 @@ enum SelfCheck {
                     && message.blocks.first?.title == "bash"
                     && message.answer == "hecho"
             },
-            check("El hilo dice cuándo terminó el turno") {
+            check(L("El hilo dice cuándo terminó el turno", "The thread says when the turn ended")) {
                 let finished = Data("""
                 {"data":[
                   {"id":"u","type":"user","text":"hazlo","time":{"created":1}},
@@ -256,7 +256,7 @@ enum SelfCheck {
                 return ChatRunState.isFinished(ChatMessageParser.messages(from: finished))
                     && !ChatRunState.isFinished(ChatMessageParser.messages(from: running))
             },
-            check("El hilo no da el turno por terminado sin respuesta") {
+            check(L("El hilo no da el turno por terminado sin respuesta", "The thread does not end the turn without an answer")) {
                 let prompt = Data("""
                 {"data":[{"id":"u","type":"user","text":"hazlo","time":{"created":1}}]}
                 """.utf8)
@@ -269,7 +269,7 @@ enum SelfCheck {
                 return !ChatRunState.isFinished(ChatMessageParser.messages(from: prompt))
                     && !ChatRunState.isFinished(ChatMessageParser.messages(from: empty))
             },
-            check("La respuesta del flujo llega al hilo al terminar el turno") {
+            check(L("La respuesta del flujo llega al hilo al terminar el turno", "The stream answer reaches the thread when the turn ends")) {
                 let server = ChatMessageParser.messages(from: Data("""
                 {"data":[{"id":"u","type":"user","text":"hazlo","time":{"created":1}}]}
                 """.utf8))
@@ -285,7 +285,7 @@ enum SelfCheck {
                     && merged.last?.role == .assistant
                     && merged.last?.answer == "listo"
             },
-            check("La respuesta del hilo manda sobre el flujo") {
+            check(L("La respuesta del hilo manda sobre el flujo", "The thread's answer rules over the stream")) {
                 let server = ChatMessageParser.messages(from: Data("""
                 {"data":[
                   {"id":"u","type":"user","text":"hazlo","time":{"created":1}},
@@ -302,7 +302,7 @@ enum SelfCheck {
                 )
                 return merged == server
             },
-            check("Modelo: variantes y proveedor") {
+            check(L("Modelo: variantes y proveedor", "Model: variants and provider")) {
                 let value = JSONValue.parse(Data("""
                 {"id":"claude-sonnet-4","modelID":"sonnet","providerID":"anthropic","name":"Claude Sonnet 4","variants":[{"id":"low"},{"id":"high"}],"status":"active","enabled":true}
                 """.utf8))
@@ -313,7 +313,7 @@ enum SelfCheck {
                     && model.variants == ["low", "high"]
                     && model.isAvailable
             },
-            check("Agente: los subagentes se listan aparte") {
+            check(L("Agente: los subagentes se listan aparte", "Agent: subagents are listed separately")) {
                 let primary = JSONValue.parse(Data("""
                 {"id":"build","name":"build","mode":"primary","hidden":false}
                 """.utf8)).flatMap(AgentInfo.parse)
@@ -330,7 +330,7 @@ enum SelfCheck {
                     && hidden?.isSelectable == false
                     && hidden?.isVisible == false
             },
-            check("Agente: la lista se lee en cualquier respuesta") {
+            check(L("Agente: la lista se lee en cualquier respuesta", "Agent: the list is read in any response")) {
                 let wrapped = JSONValue.parse(Data("""
                 {"location":{"directory":"/tmp"},"data":[{"id":"build","mode":"primary"}]}
                 """.utf8)).map(OpenCodeClient.agentList)
@@ -339,7 +339,7 @@ enum SelfCheck {
                 """.utf8)).map(OpenCodeClient.agentList)
                 return wrapped?.map(\.id) == ["build"] && plain?.map(\.id) == ["reviewer"]
             },
-            check("Comando de barra: nombre y descripción") {
+            check(L("Comando de barra: nombre y descripción", "Slash command: name and description")) {
                 let value = JSONValue.parse(Data("""
                 {"name":"/init","description":"Crea AGENTS.md"}
                 """.utf8))
@@ -348,14 +348,14 @@ enum SelfCheck {
                     && command.description == "Crea AGENTS.md"
                     && command.displayName == "/init"
             },
-            check("Comando de barra: se reconoce en el compositor") {
+            check(L("Comando de barra: se reconoce en el compositor", "Slash command: recognised in the composer")) {
                 let commands = [SlashCommand(name: "init", description: nil)]
                 return SlashCommand.match(draft: "/init ahora", commands: commands)?.name == "init"
                     && SlashCommand.match(draft: "  /INIT", commands: commands)?.name == "init"
                     && SlashCommand.match(draft: "/iniciar", commands: commands) == nil
                     && SlashCommand.match(draft: "hola /init", commands: commands) == nil
             },
-            check("Sesión: agente y modelo elegidos") {
+            check(L("Sesión: agente y modelo elegidos", "Session: chosen agent and model")) {
                 let value = JSONValue.parse(Data("""
                 {"id":"ses_1","agent":"plan","model":{"id":"gpt-5","providerID":"openai","variant":"high"}}
                 """.utf8))
@@ -364,12 +364,12 @@ enum SelfCheck {
                     && session.selection.model?.id == "gpt-5"
                     && session.selection.model?.variant == "high"
             },
-            check("Permiso: la respuesta viaja como decision") {
+            check(L("Permiso: la respuesta viaja como decision", "Permission: reply travels as decision")) {
                 let data = try JSONValue.data(from: ["decision": "once"])
                 let json = JSONValue.parse(data)
                 return json?["decision"]?.stringValue == "once" && json?["reply"] == nil
             },
-            check("Fichero grande: troceado por debajo de 300 ms") {
+            check(L("Fichero grande: troceado por debajo de 300 ms", "Large file: split under 300 ms")) {
                 let text = String(repeating: "línea de código con palabras\n", count: 12_000)
                 let started = Date()
                 let table = TextLayout.table(text, limit: 4000)
@@ -380,7 +380,7 @@ enum SelfCheck {
                     && table.numbers.hasPrefix("   1")
                     && elapsed < 0.3
             },
-            check("Números de línea: alineados y sin recorte") {
+            check(L("Números de línea: alineados y sin recorte", "Line numbers: aligned and not clipped")) {
                 let column = TextLayout.numberColumn(upTo: 9)
                 let wide = TextLayout.numberColumn(upTo: 120)
                 return column.components(separatedBy: "\n").count == 9
@@ -388,34 +388,34 @@ enum SelfCheck {
                     && wide.hasPrefix("  1\n  2")
                     && TextLayout.gutterWidth(for: 120) > TextLayout.gutterWidth(for: 9)
             },
-            check("QR: enlace opencode://pair") {
+            check(L("QR: enlace opencode://pair", "QR: opencode://pair link")) {
                 let pairing = ServerPairing.parse("opencode://pair?url=http%3A%2F%2F192.168.1.10%3A4096&password=secreto")
                 return pairing?.baseURL == "http://192.168.1.10:4096" && pairing?.password == "secreto"
             },
-            check("QR: enlace /auth/connect con su código") {
+            check(L("QR: enlace /auth/connect con su código", "QR: /auth/connect link with its code")) {
                 let link = "https://spark-d645.tail1c8043.ts.net/auth/connect/KuWXvK3pq2G1qGxiaEoq3g"
                 let pairing = ServerPairing.parse(link)
                 return pairing?.baseURL == "https://spark-d645.tail1c8043.ts.net"
                     && pairing?.connectURL == link
                     && pairing?.hasConnectCode == true
             },
-            check("QR: /auth/connect sin código se descarta") {
+            check(L("QR: /auth/connect sin código se descarta", "QR: /auth/connect without code is rejected")) {
                 ServerPairing.parse("https://spark-d645.tail1c8043.ts.net/auth/connect/") == nil
             },
-            check("QR: JSON con usuario y contraseña") {
+            check(L("QR: JSON con usuario y contraseña", "QR: JSON with user and password")) {
                 let pairing = ServerPairing.parse(#"{"url":"https://mac.local:4096","user":"ana","password":"x"}"#)
                 return pairing?.baseURL == "https://mac.local:4096" && pairing?.username == "ana"
             },
-            check("QR: solo la dirección") {
+            check(L("QR: solo la dirección", "QR: address only")) {
                 ServerPairing.parse("192.168.1.10:4096")?.baseURL == "http://192.168.1.10:4096"
             },
-            check("QR: texto de opencode serve") {
+            check(L("QR: texto de opencode serve", "QR: opencode serve text")) {
                 ServerPairing.parse("Listening on http://127.0.0.1:4096")?.baseURL == "http://127.0.0.1:4096"
             },
-            check("QR: texto ajeno se descarta") {
+            check(L("QR: texto ajeno se descarta", "QR: unrelated text is rejected")) {
                 ServerPairing.parse("hola, esto no es un servidor") == nil
             },
-            check("QR: el enlace para compartir vuelve idéntico") {
+            check(L("QR: el enlace para compartir vuelve idéntico", "QR: shared link round-trips")) {
                 let original = ServerPairing(
                     baseURL: "http://10.0.0.2:4096",
                     username: "ana",
@@ -425,54 +425,54 @@ enum SelfCheck {
                 )
                 return ServerPairing.parse(original.encoded) == original
             },
-            check("Dirección de servidor: sin barra final") {
+            check(L("Dirección de servidor: sin barra final", "Server address: no trailing slash")) {
                 ServerPairing.normalizedBaseURL("http://10.0.0.2:4096/") == "http://10.0.0.2:4096"
             },
-            check("Dirección de servidor: rechaza ftp") {
+            check(L("Dirección de servidor: rechaza ftp", "Server address: rejects ftp")) {
                 ServerPairing.normalizedBaseURL("ftp://10.0.0.2") == nil
             },
-            check("Navegador: host con puerto sin esquema") {
+            check(L("Navegador: host con puerto sin esquema", "Browser: host with port without scheme")) {
                 BrowserURL.normalize("localhost:3000")?.absoluteString == "http://localhost:3000"
             },
-            check("Servidores guardados: ida y vuelta") {
+            check(L("Servidores guardados: ida y vuelta", "Saved servers: round trip")) {
                 let bookmark = ServerBookmark(name: "Mac", baseURL: "http://10.0.0.2:4096")
                 let data = try JSONEncoder().encode([bookmark])
                 let decoded = try JSONDecoder().decode([ServerBookmark].self, from: data)
                 return decoded == [bookmark]
             },
-            check("Tailscale: dirección 100.x reconocida") {
+            check(L("Tailscale: dirección 100.x reconocida", "Tailscale: 100.x address recognised")) {
                 TailscaleStatus.isTailscaleAddress("100.101.102.103")
                     && !TailscaleStatus.isTailscaleAddress("100.128.0.1")
                     && !TailscaleStatus.isTailscaleAddress("192.168.1.10")
             },
-            check("Tailscale: dirección IPv6 reconocida") {
+            check(L("Tailscale: dirección IPv6 reconocida", "Tailscale: IPv6 address recognised")) {
                 TailscaleStatus.isTailscaleAddress("fd7a:115c:a1e0::1")
                     && !TailscaleStatus.isTailscaleAddress("fd00::1")
             },
-            check("Tailscale: nombre MagicDNS reconocido") {
+            check(L("Tailscale: nombre MagicDNS reconocido", "Tailscale: MagicDNS name recognised")) {
                 TailscaleStatus.isTailscaleHost("mac.tailnet.ts.net")
                     && !TailscaleStatus.isTailscaleHost("mac.local")
             },
-            check("Terminal: PTY persistente por su id") {
+            check(L("Terminal: PTY persistente por su id", "Terminal: persistent PTY by its id")) {
                 PtyInfo.parse(JSONValue.parse(Data("""
                 {"id":"pty_persistent_123","title":"t","cwd":"/tmp","status":"running","exitCode":0}
                 """.utf8))!)?.backend == .persistent
                     && TerminalBackend.detect(ptyID: "pty_2094") == .classic
             },
-            check("Terminal: frame «attached» con cursor") {
+            check(L("Terminal: frame «attached» con cursor", "Terminal: “attached” frame with cursor")) {
                 let control = PtyControl.parse("""
                 {"type":"attached","info":{"id":"pty_persistent_1","title":"x","cwd":"/tmp","status":"running"},"replay":{"requestedOffset":0,"availableOffset":0,"endOffset":80,"truncated":false}}
                 """)
                 guard case .attached(let info, let endOffset) = control else { return false }
                 return info?.id == "pty_persistent_1" && endOffset == 80
             },
-            check("Terminal: frame «exited» con código") {
+            check(L("Terminal: frame «exited» con código", "Terminal: “exited” frame with code")) {
                 PtyControl.parse(#"{"type":"exited","exitCode":2,"finalOffset":118}"#) == .exited(2)
             },
-            check("Terminal: frame de control desconocido") {
+            check(L("Terminal: frame de control desconocido", "Terminal: unknown control frame")) {
                 PtyControl.parse(#"{"type":"controller_changed","generation":3}"#) == .unknown("controller_changed")
             },
-            check("Sesión: la de terminal se marca aparte") {
+            check(L("Sesión: la de terminal se marca aparte", "Session: terminal host is marked apart")) {
                 let value = JSONValue.parse(Data("""
                 {"id":"ses_1","title":"Terminal","metadata":{"app":"opencode-ios","kind":"terminal"}}
                 """.utf8))
@@ -482,23 +482,23 @@ enum SelfCheck {
                 return value.flatMap(ServerSession.parse)?.isTerminalHost == true
                     && chat.flatMap(ServerSession.parse)?.isTerminalHost == false
             },
-            check("Árbol: raíz absoluta y sin barra final") {
+            check(L("Árbol: raíz absoluta y sin barra final", "Tree: absolute root without trailing slash")) {
                 FilesTreeModel.absolute("") == "/"
                     && FilesTreeModel.absolute("/home/ana/proyecto/") == "/home/ana/proyecto"
                     && FilesTreeModel.absolute("home/ana") == "/home/ana"
             },
-            check("Árbol: clave relativa a la raíz") {
+            check(L("Árbol: clave relativa a la raíz", "Tree: key relative to the root")) {
                 FilesTreeModel.key("/config/agents/") == "config/agents"
                     && FilesTreeModel.key("config") == "config"
                     && FilesTreeModel.key("/") == ""
             },
-            check("Árbol: una entrada anidada cuelga de su carpeta") {
+            check(L("Árbol: una entrada anidada cuelga de su carpeta", "Tree: a nested entry hangs from its folder")) {
                 let entry = FileEntry(path: "config/agents/builder.md", isDirectory: false)
                 return entry.isChild(of: "config/agents")
                     && !entry.isChild(of: "config")
                     && entry.name == "builder.md"
             },
-            check("Compactación: se ve en marcha y dice por qué falla") {
+            check(L("Compactación: se ve en marcha y dice por qué falla", "Compaction: shown running and says why it fails")) {
                 let running = Data("""
                 {"data":[
                   {"id":"u","type":"user","text":"compacta","time":{"created":1}},
@@ -514,12 +514,12 @@ enum SelfCheck {
                     && !ChatRunState.isFinished(messages)
                     && broken.first?.compaction == .failed("sin cuota")
             },
-            check("/compact: el cuerpo solo lleva delivery") {
+            check(L("/compact: el cuerpo solo lleva delivery", "/compact: body carries only delivery")) {
                 let data = try JSONValue.data(from: OpenCodeClient.compactPayload())
                 return JSONValue.parse(data)?["delivery"]?.stringValue == "steer"
                     && JSONValue.parse(data)?["steer"] == nil
             },
-            check("Contexto: tokens del último turno") {
+            check(L("Contexto: tokens del último turno", "Context: tokens of the last turn")) {
                 let data = Data("""
                 {"data":[
                   {"id":"u","type":"user","text":"hola","time":{"created":1}},
@@ -534,11 +534,11 @@ enum SelfCheck {
                     && ChatContextUsage(used: 24_300, limit: 200_000).percent == 12
                     && ChatContextUsage.short(24_300).hasSuffix("k")
             },
-            check("Modelo: el tope del contexto se lee de limit") {
+            check(L("Modelo: el tope del contexto se lee de limit", "Model: context limit read from limit")) {
                 let value = JSONValue.parse(Data(#"{"id":"m","limit":{"context":200000,"output":8192}}"#.utf8))
                 return value.flatMap(ModelInfo.parse)?.contextLimit == 200_000
             },
-            check("Visor: una línea de Markdown por línea de texto") {
+            check(L("Visor: una línea de Markdown por línea de texto", "Viewer: one Markdown line per text line")) {
                 let text = "# Título\n\n```\ncode\n```\ntexto"
                 let all = text.components(separatedBy: "\n")
                 let table = TextLayout.table(text, limit: 4000)
@@ -546,7 +546,7 @@ enum SelfCheck {
                     && table.lines.first == "# Título"
                     && table.lines.last == "texto"
             },
-            check("Herramienta en streaming: se pinta en curso") {
+            check(L("Herramienta en streaming: se pinta en curso", "Streaming tool: drawn in progress")) {
                 let data = Data("""
                 {"data":[{"id":"m","type":"assistant","time":{"created":1},"content":[
                   {"id":"t1","type":"tool","tool":"bash","state":{"status":"streaming","input":"{\\"command\\":\\"bun te"}}
@@ -557,7 +557,7 @@ enum SelfCheck {
                 }
                 return block.isRunning && block.isStreaming && block.body.contains("bun te")
             },
-            check("Actividad: la herramienta se prepara y luego corre") {
+            check(L("Actividad: la herramienta se prepara y luego corre", "Activity: tool prepares and then runs")) {
                 var activity = AgentActivity()
                 var parts: [LivePart] = []
 
@@ -581,7 +581,7 @@ enum SelfCheck {
                     && parts.count == 1
                     && parts.first?.status == .running
             },
-            check("Mezcla: el mensaje cerrado del servidor gana al flujo") {
+            check(L("Mezcla: el mensaje cerrado del servidor gana al flujo", "Merge: server closed message wins over the stream")) {
                 let data = Data("""
                 {"data":[{"id":"a","type":"assistant","time":{"created":1,"completed":2},
                   "content":[{"type":"text","text":"listo"}]}]}
@@ -591,7 +591,7 @@ enum SelfCheck {
                 return ChatOverlay.isSettled(messages)
                     && ChatOverlay.merge(messages, live: live, active: true) == messages
             },
-            check("Markdown: títulos, listas y código") {
+            check(L("Markdown: títulos, listas y código", "Markdown: headings, lists and code")) {
                 let blocks = MarkdownBlock.parse("""
                 # Título
                 - uno

@@ -15,9 +15,9 @@ struct ServerQRSheet: View {
                 OCTheme.canvas.ignoresSafeArea()
 
                 VStack(alignment: .leading, spacing: 16) {
-                    OCEyebrow(text: "Compartir servidor")
+                    OCEyebrow(text: model.t("Compartir servidor", "Share server"))
 
-                    Text(model.activeBookmark?.displayName ?? "Servidor")
+                    Text(model.activeBookmark?.displayName ?? model.t("Servidor", "Server"))
                         .font(OCTheme.mono(20))
                         .foregroundStyle(OCTheme.textBright)
                         .lineLimit(1)
@@ -34,29 +34,29 @@ struct ServerQRSheet: View {
                             )
                             .frame(maxWidth: 300)
                             .frame(maxWidth: .infinity)
-                            .accessibilityLabel("Código QR del servidor")
+                            .accessibilityLabel(model.t("Código QR del servidor", "Server QR code"))
                     } else {
-                        Text("Este servidor no tiene una dirección válida.")
+                        Text(model.t("Este servidor no tiene una dirección válida.", "This server does not have a valid address."))
                             .font(OCTheme.mono(12))
                             .foregroundStyle(OCTheme.amber)
                     }
 
                     Toggle(isOn: $includePassword) {
-                        Text("Incluir contraseña")
+                        Text(model.t("Incluir contraseña", "Include password"))
                             .font(OCTheme.mono(12))
                             .foregroundStyle(OCTheme.textPrimary)
                     }
                     .tint(OCTheme.accent)
 
                     Text(includePassword
-                         ? "El código contiene la contraseña del servidor. Muéstralo solo a tus dispositivos."
-                         : "Quien escanee el código tendrá que escribir la contraseña a mano.")
+                         ? model.t("El código contiene la contraseña del servidor. Muéstralo solo a tus dispositivos.", "The code contains the server password. Show it only to your devices.")
+                         : model.t("Quien escanee el código tendrá que escribir la contraseña a mano.", "Whoever scans the code will have to type the password by hand."))
                         .font(OCTheme.mono(10))
                         .foregroundStyle(OCTheme.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
 
                     HStack(spacing: 8) {
-                        Button(copied ? "Copiado" : "Copiar enlace") {
+                        Button(copied ? model.t("Copiado", "Copied") : model.t("Copiar enlace", "Copy link")) {
                             copyLink()
                         }
                         .buttonStyle(OCSecondaryButtonStyle())
@@ -64,7 +64,7 @@ struct ServerQRSheet: View {
 
                         Spacer()
 
-                        Button("Cerrar") { dismiss() }
+                        Button(model.t("Cerrar", "Close")) { dismiss() }
                             .buttonStyle(OCGhostButtonStyle())
                     }
 

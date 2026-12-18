@@ -28,11 +28,6 @@ struct FilePane: View {
                 content
             }
         }
-        .task {
-            if document.text == nil {
-                await document.load(client: model.client)
-            }
-        }
     }
 
     // MARK: - Header

@@ -10,11 +10,11 @@ enum ConnectionState: Equatable {
     var summary: String {
         switch self {
         case .unknown:
-            return "Sin conectar"
+            return L("Sin conectar", "Not connected")
         case .connecting:
-            return "Conectando…"
+            return L("Conectando…", "Connecting…")
         case .connected:
-            return "Conectado"
+            return L("Conectado", "Connected")
         case .failed(let message):
             return message
         }
@@ -145,6 +145,9 @@ final class AppModel: ObservableObject {
     private var refreshTasks: [String: Task<Void, Never>] = [:]
     /// Child sessions (subagents) by their parent session.
     private var subagents = SubagentTracker()
+    /// Chats whose subagent tree was already synced in this runtime: opening
+    /// another tab does not repeat the BFS; reconnecting does sync them again.
+    private var subagentSyncs: Set<String> = []
     private var hasLoadedWorkspace = false
     private var pendingReconnect = false
     private var isConnecting = false
@@ -319,6 +322,8 @@ final class AppModel: ObservableObject {
 
         PermissionNotifier.shared.configure(serverName: activeBookmark?.displayName)
         PermissionNotifier.shared.setForeground(true, visibleSessionID: activeTab?.tab.chatSessionID)
+        TurnLiveActivity.shared.setForeground(true, visibleSessionID: activeTab?.tab.chatSessionID)
+        TurnLiveActivity.shared.dismissFinished()
     }
 
     func handleScenePhase(_ phase: ScenePhase) {
@@ -328,6 +333,7 @@ final class AppModel: ObservableObject {
             PermissionNotifier.shared.setForeground(true, visibleSessionID: visible)
             TurnNotifier.shared.setForeground(true, visibleSessionID: visible)
             TurnNotifier.shared.prepare()
+            TurnLiveActivity.shared.setForeground(true, visibleSessionID: visible)
 
             // El usuario abre la app: las tarjetas de los turnos que ya han
             // terminado se retiran. No se van solas, pero al abrir la app sí.
@@ -364,6 +370,7 @@ final class AppModel: ObservableObject {
             // the background refresh is queued so Permissions are not missed.
             PermissionNotifier.shared.setForeground(false, visibleSessionID: nil)
             TurnNotifier.shared.setForeground(false, visibleSessionID: nil)
+            TurnLiveActivity.shared.setForeground(false, visibleSessionID: nil)
             BackgroundPermissionCheck.schedule()
             Task { await PermissionNotifier.shared.pollServer() }
         @unknown default:
@@ -380,7 +387,10 @@ final class AppModel: ObservableObject {
         guard activeServerID != nil, let client else {
             connection = activeServerID == nil
                 ? .unknown
-                : .failed("La dirección del servidor no es válida. Revísala en Ajustes.")
+                : .failed(t(
+                    "La dirección del servidor no es válida. Revísala en Ajustes.",
+                    "The server address is not valid. Check it in Settings."
+                ))
             return
         }
 
@@ -538,7 +548,10 @@ final class AppModel: ObservableObject {
                 password: newPassword,
                 directory: newSettings.defaultDirectory
             ) else {
-                connection = .failed("La dirección del servidor no es válida.")
+                connection = .failed(t(
+                    "La dirección del servidor no es válida.",
+                    "The server address is not valid."
+                ))
                 return
             }
             await addServer(pairing)
@@ -1138,10 +1151,6 @@ final class AppModel: ObservableObject {
         }
 
         await refreshTerminalStatuses(client: client)
-
-        if let sessionID = activeTab?.tab.chatSessionID {
-            await refreshChat(sessionID, countUnread: false)
-        }
     }
 
     private func refreshChat(_ sessionID: String, countUnread: Bool) async {
@@ -1304,7 +1313,7 @@ final class AppModel: ObservableObject {
 
         switch item.tab {
         case .chat(let sessionID):
-            return chats[sessionID]?.title ?? "Sesión"
+            return chats[sessionID]?.title ?? t("Sesión", "Session")
         case .terminal(let ptyID, let cwd):
             if let title = terminals[ptyID]?.title, !title.isEmpty {
                 return title
@@ -1312,10 +1321,10 @@ final class AppModel: ObservableObject {
             let name = (cwd as NSString).lastPathComponent
             return name.isEmpty ? "Terminal" : name
         case .browser(_, let title):
-            return title.isEmpty ? "Navegador" : title
+            return title.isEmpty ? t("Navegador", "Browser") : title
         case .file(let path, _):
             let name = (path as NSString).lastPathComponent
-            return name.isEmpty ? "Archivo" : name
+            return name.isEmpty ? t("Archivo", "File") : name
         }
     }
 
@@ -1373,6 +1382,10 @@ final class AppModel: ObservableObject {
     }
 
     func addsTab(_ item: TabItem) {
+        // A new tab lives in the Session section, also when it is opened from
+        // the Server section or from Settings (the server's web UI button):
+        // the tab has to be brought to the front, not left hidden.
+        activeSection = .work
         tabs.append(item)
         selectTab(item.id)
     }
@@ -1386,6 +1399,7 @@ final class AppModel: ObservableObject {
         // banner is posted on top of it.
         PermissionNotifier.shared.setVisibleChat(item.tab.chatSessionID)
         TurnNotifier.shared.setVisibleChat(item.tab.chatSessionID)
+        TurnLiveActivity.shared.setVisibleChat(item.tab.chatSessionID)
 
         // El chat se abre: el aviso de su último turno ya no hace falta.
         if let sessionID = item.tab.chatSessionID {
@@ -1442,6 +1456,7 @@ final class AppModel: ObservableObject {
             // La pestaña se mantiene aunque no haya conexión: si se abrió con
             // el servidor inaccesible, volver a entrar la carga de nuevo.
             guard let client else { return }
+            let wasLoaded = chat.loaded
             Task {
                 await chat.load(client: client)
                 await applyLastSelection(to: chat)
@@ -1449,7 +1464,12 @@ final class AppModel: ObservableObject {
                 // chat: el catálogo se vuelve a leer si hace un rato que no
                 // se hace (no se pide para cada pestaña).
                 await loadCatalog()
-                await syncSubagents(for: [chat], client: client)
+                // El árbol de subagentes se lee al cargar el chat por primera
+                // vez, no cada vez que se cambia de pestaña: los eventos del
+                // flujo y la reconexión cubren lo que cambie después.
+                if !wasLoaded, subagentSyncs.insert(sessionID).inserted {
+                    await syncSubagents(for: [chat], client: client)
+                }
 
                 // Un turno que ya estaba en marcha al abrir la pestaña se
                 // sigue leyendo hasta tener su respuesta.
@@ -1642,7 +1662,7 @@ final class AppModel: ObservableObject {
 
     func newChat() async {
         guard let client else {
-            lastError = "Configura el servidor en Ajustes."
+            lastError = t("Configura el servidor en Ajustes.", "Set up the server in Settings.")
             return
         }
 
@@ -1732,7 +1752,7 @@ final class AppModel: ObservableObject {
 
     func newTerminal(cwd: String? = nil, title: String? = nil) async {
         guard let client else {
-            lastError = "Configura el servidor en Ajustes."
+            lastError = t("Configura el servidor en Ajustes.", "Set up the server in Settings.")
             return
         }
 
@@ -1766,7 +1786,7 @@ final class AppModel: ObservableObject {
     /// while the new PTY is being made terminates the new one too.
     func restartTerminal(_ ptyID: String) async {
         guard let client else {
-            lastError = "Configura el servidor en Ajustes."
+            lastError = t("Configura el servidor en Ajustes.", "Set up the server in Settings.")
             return
         }
         guard !restartingPTYs.contains(ptyID) else { return }
@@ -1840,7 +1860,10 @@ final class AppModel: ObservableObject {
         let value = candidate.isEmpty ? fallback : candidate
 
         guard let url = BrowserURL.normalize(value) else {
-            lastError = "La dirección del navegador no es válida."
+            lastError = t(
+                "La dirección del navegador no es válida.",
+                "The browser address is not valid."
+            )
             return
         }
 
@@ -1867,12 +1890,24 @@ final class AppModel: ObservableObject {
         return base.absoluteString
     }
 
-    /// Opens OpenCode's configuration in a browser tab.
+    /// Opens OpenCode's configuration in a browser tab. If the tab for that
+    /// server is already open —even after navigating to another path inside
+    /// it— it goes back to that tab instead of opening a second one.
     func openServerWebUI() {
         guard let address = serverWebUIAddress else {
-            lastError = "La dirección del servidor no es válida. Revísala en Ajustes."
+            lastError = t(
+                "La dirección del servidor no es válida. Revísala en Ajustes.",
+                "The server address is not valid. Check it in Settings."
+            )
             return
         }
+
+        if let id = BrowserTabMatcher.existingTabID(for: address, in: tabs) {
+            activeSection = .work
+            selectTab(id)
+            return
+        }
+
         newBrowser(rawURL: address)
     }
 
@@ -2098,7 +2133,9 @@ final class AppModel: ObservableObject {
     func reply(permission: PermissionRequest, reply: String) async {
         guard let client, let chat = chats[permission.sessionID] else { return }
         await chat.reply(permission: permission, reply: reply, client: client)
-        PermissionNotifier.shared.clear(id: permission.id)
+        if !chat.permissions.contains(where: { $0.id == permission.id }) {
+            PermissionNotifier.shared.clear(id: permission.id)
+        }
         // Contestado el permiso, el turno sigue: se vuelve a leer aunque el
         // flujo de eventos no lo anuncie.
         if chat.status.isRunning || chat.isAwaitingResult || chat.hasPendingSubagents {
@@ -2166,7 +2203,7 @@ final class AppModel: ObservableObject {
     @discardableResult
     func deleteSession(_ session: ServerSession) async -> Bool {
         guard let client else {
-            lastError = "Configura el servidor en Ajustes."
+            lastError = t("Configura el servidor en Ajustes.", "Set up the server in Settings.")
             return false
         }
 
@@ -2178,11 +2215,17 @@ final class AppModel: ObservableObject {
             if case .http(let code, _) = error, code == 404 {
                 // Carry on: it is removed from the tabs and the list.
             } else {
-                lastError = "No se pudo borrar la sesión: \(error.localizedDescription)"
+                lastError = t(
+                    "No se pudo borrar la sesión: \(error.localizedDescription)",
+                    "Could not delete the session: \(error.localizedDescription)"
+                )
                 return false
             }
         } catch {
-            lastError = "No se pudo borrar la sesión: \(error.localizedDescription)"
+            lastError = t(
+                "No se pudo borrar la sesión: \(error.localizedDescription)",
+                "Could not delete the session: \(error.localizedDescription)"
+            )
             return false
         }
 
@@ -2190,6 +2233,7 @@ final class AppModel: ObservableObject {
             closeTab(item.id)
         }
         chats[session.id] = nil
+        subagentSyncs.remove(session.id)
         PermissionNotifier.shared.clear(sessionID: session.id)
         return true
     }
@@ -2222,6 +2266,7 @@ final class AppModel: ObservableObject {
         password = Keychain.load(account: bookmark.keychainAccount)
         SettingsStorage.save(settings)
         updateBookmark(id) { $0.lastUsed = Date() }
+        PermissionNotifier.shared.configure(serverName: bookmark.displayName)
 
         loadWorkspace()
         await connect()
@@ -2280,10 +2325,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Forgets a server: deletes its password and its workspace.
+    /// Forgets a server: deletes its password, its session cookies and its workspace.
     func removeServer(_ id: UUID) async {
         guard let bookmark = servers.first(where: { $0.id == id }) else { return }
 
+        if let base = bookmark.connectionSettings.normalizedBaseURL {
+            PairingHandshake.clearSessionCookies(for: base)
+        }
         Keychain.delete(account: bookmark.keychainAccount)
         WorkspaceStorage.remove(for: id)
         servers.removeAll { $0.id == id }
@@ -2322,7 +2370,7 @@ final class AppModel: ObservableObject {
         }
 
         guard let pairing = ServerPairing.parse(url.absoluteString) else {
-            lastError = "El enlace no es de OpenCode."
+            lastError = t("El enlace no es de OpenCode.", "The link is not an OpenCode one.")
             return
         }
 
@@ -2370,6 +2418,7 @@ final class AppModel: ObservableObject {
         }
         terminals = [:]
         chats = [:]
+        subagentSyncs = []
         subagents = SubagentTracker()
         browsers = [:]
         files = [:]

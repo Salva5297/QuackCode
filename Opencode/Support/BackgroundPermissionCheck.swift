@@ -27,11 +27,22 @@ enum BackgroundPermissionCheck {
             // The next check is always queued, also when this one fails.
             schedule()
 
+            // The expiration handler and the refresh task run on different
+            // threads: whichever arrives first completes the task once, so it
+            // is never completed twice (nor with `true` after expiring).
+            let completion = CompletionOnce()
             let work = Task { @MainActor in
                 await PermissionNotifier.shared.pollServer()
-                refresh.setTaskCompleted(success: true)
+                if Task.isCancelled {
+                    completion.run { refresh.setTaskCompleted(success: false) }
+                } else {
+                    completion.run { refresh.setTaskCompleted(success: true) }
+                }
             }
-            refresh.expirationHandler = { work.cancel() }
+            refresh.expirationHandler = {
+                work.cancel()
+                completion.run { refresh.setTaskCompleted(success: false) }
+            }
         }
     }
 
@@ -40,5 +51,23 @@ enum BackgroundPermissionCheck {
         let request = BGAppRefreshTaskRequest(identifier: identifier)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 5 * 60)
         try? BGTaskScheduler.shared.submit(request)
+    }
+}
+
+/// Runs its closure at most once, whichever thread —the expiration handler or
+/// the refresh task— gets there first.
+private final class CompletionOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var completed = false
+
+    func run(_ body: () -> Void) {
+        lock.lock()
+        if completed {
+            lock.unlock()
+            return
+        }
+        completed = true
+        lock.unlock()
+        body()
     }
 }

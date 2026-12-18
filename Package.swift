@@ -30,9 +30,11 @@ let coreSources = [
     "Store/WorkspacePersistence.swift",
     "Support/AddressText.swift",
     "Support/ColorStyleChoice.swift",
+    "Support/EventStreamBackoff.swift",
     "Support/JSONValue.swift",
     "Support/Localization.swift",
     "Support/SelfCheck.swift",
+    "Support/TurnActivityPlan.swift",
     "Support/VoiceText.swift",
     "Terminal/TerminalKeyTable.swift",
     "Views/LayoutMode.swift"

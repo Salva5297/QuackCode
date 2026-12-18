@@ -89,7 +89,10 @@ struct SettingsView: View {
 
                         OCFormSection(title: model.t("Servidores", "Servers")) {
                             if model.servers.isEmpty {
-                                Text("Todavía no hay ningún servidor. Escanea el QR de tu OpenCode para añadirlo.")
+                                Text(model.t(
+                                    "Todavía no hay ningún servidor. Escanea el QR de tu OpenCode para añadirlo.",
+                                    "There is no server yet. Scan your OpenCode QR to add one."
+                                ))
                                     .font(OCTheme.mono(10))
                                     .foregroundStyle(OCTheme.textMuted)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -109,7 +112,10 @@ struct SettingsView: View {
                                 }
                             }
 
-                            Text("Mantén pulsado un servidor para olvidarlo. Cada uno guarda su contraseña y sus pestañas.")
+                            Text(model.t(
+                                "Mantén pulsado un servidor para olvidarlo. Cada uno guarda su contraseña y sus pestañas.",
+                                "Long-press a server to forget it. Each one keeps its password and its tabs."
+                            ))
                                 .font(OCTheme.mono(10))
                                 .foregroundStyle(OCTheme.textMuted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -124,20 +130,36 @@ struct SettingsView: View {
                                 keyboard: .URL
                             )
 
-                            Text("También vale pegar el enlace de conexión https://…/auth/connect/<código>: se canjea y se guarda solo el servidor.")
+                            Text(model.t(
+                                "También vale pegar el enlace de conexión https://…/auth/connect/<código>: se canjea y se guarda solo el servidor.",
+                                "Pasting the connect link https://…/auth/connect/<code> also works: it is redeemed and only the server is saved."
+                            ))
                                 .font(OCTheme.mono(10))
                                 .foregroundStyle(OCTheme.textMuted)
                                 .fixedSize(horizontal: false, vertical: true)
 
-                            OCTextField(placeholder: "Usuario", text: $draft.username)
+                            OCTextField(placeholder: model.t("Usuario", "User"), text: $draft.username)
 
                             OCTextField(
-                                placeholder: "Contraseña (opcional)",
+                                placeholder: model.t("Contraseña (opcional)", "Password (optional)"),
                                 text: $password,
                                 secure: true
                             )
 
-                            Text("La contraseña se guarda en el Llavero, nunca en claro, y solo para este servidor.")
+                            if draft.sendsPasswordUnencrypted(password) {
+                                Text(model.t(
+                                    "La contraseña viaja sin cifrar en esta conexión (http://).",
+                                    "The password travels unencrypted on this connection (http://)."
+                                ))
+                                    .font(OCTheme.mono(10))
+                                    .foregroundStyle(OCTheme.amber)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+
+                            Text(model.t(
+                                "La contraseña se guarda en el Llavero, nunca en claro, y solo para este servidor.",
+                                "The password is kept in the Keychain, never in clear text, and only for this server."
+                            ))
                                 .font(OCTheme.mono(10))
                                 .foregroundStyle(OCTheme.textMuted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -145,11 +167,14 @@ struct SettingsView: View {
 
                         OCFormSection(title: model.t("Carpeta por defecto", "Default folder")) {
                             OCTextField(
-                                placeholder: "/Users/tu/Proyecto",
+                                placeholder: model.t("/Users/tu/Proyecto", "/Users/your/Project"),
                                 text: $draft.defaultDirectory
                             )
 
-                            Text("Se usa para sesiones nuevas y terminales. Vacía significa la carpeta del servidor.")
+                            Text(model.t(
+                                "Se usa para sesiones nuevas y terminales. Vacía significa la carpeta del servidor.",
+                                "Used for new sessions and terminals. Empty means the server's folder."
+                            ))
                                 .font(OCTheme.mono(10))
                                 .foregroundStyle(OCTheme.textMuted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -157,7 +182,7 @@ struct SettingsView: View {
 
                         OCFormSection(title: model.t("Raíz del árbol de archivos", "File tree root")) {
                             OCTextField(
-                                placeholder: "/Users/tu/Proyecto",
+                                placeholder: model.t("/Users/tu/Proyecto", "/Users/your/Project"),
                                 text: $draft.filesDirectory
                             )
 
@@ -168,13 +193,16 @@ struct SettingsView: View {
                                 .buttonStyle(OCSecondaryButtonStyle())
 
                                 if draft.filesDirectory != model.settings.filesDirectory {
-                                    Text("sin aplicar")
+                                    Text(model.t("sin aplicar", "not applied"))
                                         .font(OCTheme.mono(9))
                                         .foregroundStyle(OCTheme.amber)
                                 }
                             }
 
-                            Text("Carpeta donde se abre la sección Archivos; el árbol no sube por encima de ella. Vacía o / enseña todo el sistema del servidor.")
+                            Text(model.t(
+                                "Carpeta donde se abre la sección Archivos; el árbol no sube por encima de ella. Vacía o / enseña todo el sistema del servidor.",
+                                "Folder where the Files section opens; the tree does not go above it. Empty or / shows the server's whole system."
+                            ))
                                 .font(OCTheme.mono(10))
                                 .foregroundStyle(OCTheme.textMuted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -362,38 +390,47 @@ struct SettingsView: View {
                                     .lineLimit(2)
                                     .textSelection(.enabled)
                             } else {
-                                Text("Añade un servidor para abrir su configuración.")
+                                Text(model.t(
+                                    "Añade un servidor para abrir su configuración.",
+                                    "Add a server to open its configuration."
+                                ))
                                     .font(OCTheme.mono(10))
                                     .foregroundStyle(OCTheme.textMuted)
                             }
 
-                            Button("Abrir la web del servidor") {
+                            Button(model.t("Abrir la web del servidor", "Open the server's web UI")) {
                                 model.openServerWebUI()
                                 dismiss()
                             }
                             .buttonStyle(OCSecondaryButtonStyle())
                             .disabled(model.activeServerID == nil)
 
-                            Text("Abre en una pestaña de navegador la web de OpenCode, donde están sus ajustes y modelos. Si usas tailscale serve, se abre por su dirección HTTPS.")
+                            Text(model.t(
+                                "Abre en una pestaña de navegador la web de OpenCode, donde están sus ajustes y modelos. Si usas tailscale serve, se abre por su dirección HTTPS.",
+                                "Opens OpenCode's web UI in a browser tab, where its settings and models are. If you use tailscale serve, it opens over its HTTPS address."
+                            ))
                                 .font(OCTheme.mono(10))
                                 .foregroundStyle(OCTheme.textMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
                         OCFormSection(title: model.t("Atajos", "Shortcuts")) {
-                            shortcutRow("Nueva sesión", "⌘T")
-                            shortcutRow("Nueva terminal", "⌘⇧T")
-                            shortcutRow("Nuevo navegador", "⌘⇧B")
-                            shortcutRow("Cerrar pestaña", "⌘W")
-                            shortcutRow("Cambiar de pestaña", "⌃⇥ / ⌃⇧⇥")
-                            shortcutRow("Cambiar de pestaña", "⌘⇧] / ⌘⇧[")
-                            shortcutRow("Ir a la pestaña n", "⌘1…⌘9")
-                            shortcutRow("Terminal: interrumpir", "⌃C")
+                            shortcutRow(model.t("Nueva sesión", "New session"), "⌘T")
+                            shortcutRow(model.t("Nueva terminal", "New terminal"), "⌘⇧T")
+                            shortcutRow(model.t("Nuevo navegador", "New browser"), "⌘⇧B")
+                            shortcutRow(model.t("Cerrar pestaña", "Close tab"), "⌘W")
+                            shortcutRow(model.t("Cambiar de pestaña", "Switch tab"), "⌃⇥ / ⌃⇧⇥")
+                            shortcutRow(model.t("Cambiar de pestaña", "Switch tab"), "⌘⇧] / ⌘⇧[")
+                            shortcutRow(model.t("Ir a la pestaña n", "Go to tab n"), "⌘1…⌘9")
+                            shortcutRow(model.t("Terminal: interrumpir", "Terminal: interrupt"), "⌃C")
                         }
 
                         OCFormSection(title: model.t("Comprobaciones internas", "Internal checks")) {
                             let passed = checks.filter(\.passed).count
-                            Text("\(passed)/\(checks.count) correctas")
+                            Text(model.t(
+                                "\(passed)/\(checks.count) correctas",
+                                "\(passed)/\(checks.count) passed"
+                            ))
                                 .font(OCTheme.mono(11, weight: .medium))
                                 .foregroundStyle(OCTheme.textPrimary)
 
@@ -475,7 +512,7 @@ struct SettingsView: View {
             .sheet(isPresented: $showHelp) {
                 HelpSheet()
             }
-            .alert("Ajustes", isPresented: $showSaveAlert) {
+            .alert(model.t("Ajustes", "Settings"), isPresented: $showSaveAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(saveMessage ?? "")
@@ -556,8 +593,14 @@ struct SettingsView: View {
             }
 
             saveMessage = ok
-                ? "Configuración guardada y aplicada."
-                : "Configuración guardada, pero no se pudo conectar: \(model.connection.summary)"
+                ? model.t(
+                    "Configuración guardada y aplicada.",
+                    "Settings saved and applied."
+                )
+                : model.t(
+                    "Configuración guardada, pero no se pudo conectar: \(model.connection.summary)",
+                    "Settings saved, but could not connect: \(model.connection.summary)"
+                )
             showSaveAlert = true
         }
         if !embedded {
@@ -568,7 +611,10 @@ struct SettingsView: View {
     /// Applies only the tree's root, without reconnecting the session.
     private func applyFilesRoot() {
         model.setFilesRoot(draft.filesDirectory)
-        saveMessage = "Raíz del árbol de archivos actualizada."
+        saveMessage = model.t(
+            "Raíz del árbol de archivos actualizada.",
+            "File tree root updated."
+        )
         showSaveAlert = true
     }
 
@@ -601,7 +647,7 @@ struct SettingsView: View {
                 Spacer()
 
                 if active {
-                    Text("activo")
+                    Text(model.t("activo", "active"))
                         .font(OCTheme.mono(9, weight: .semibold))
                         .textCase(.uppercase)
                         .tracking(1)
@@ -613,7 +659,7 @@ struct SettingsView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("Olvidar servidor", role: .destructive) {
+            Button(model.t("Olvidar servidor", "Forget server"), role: .destructive) {
                 Task { await model.removeServer(server.id) }
             }
         }
@@ -642,7 +688,7 @@ struct SettingsView: View {
         testResult = nil
 
         guard let client = OpenCodeClient(settings: draft, password: password) else {
-            testResult = "La URL no es válida."
+            testResult = model.t("La URL no es válida.", "The URL is not valid.")
             testing = false
             return
         }
@@ -650,7 +696,10 @@ struct SettingsView: View {
         do {
             let info = try await client.serverInfo()
             let version = info["version"]?.stringValue ?? "?"
-            testResult = "Correcto. Servidor v\(version)."
+            testResult = model.t(
+                "Correcto. Servidor v\(version).",
+                "OK. Server v\(version)."
+            )
             Haptics.success()
         } catch {
             testResult = error.localizedDescription

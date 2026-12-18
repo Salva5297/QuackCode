@@ -11,16 +11,16 @@ enum TerminalStatus: Equatable {
     var label: String {
         switch self {
         case .connecting:
-            return "Conectando"
+            return L("Conectando", "Connecting")
         case .running:
-            return "En marcha"
+            return L("En marcha", "Running")
         case .exited(let code):
             if let code {
-                return "Salió (\(code))"
+                return L("Salió (\(code))", "Exited (\(code))")
             }
-            return "Salió"
+            return L("Salió", "Exited")
         case .disconnected(let message):
-            return message.isEmpty ? "Desconectada" : "Desconectada"
+            return message.isEmpty ? L("Desconectada", "Disconnected") : message
         }
     }
 
@@ -219,7 +219,7 @@ final class TerminalSession: ObservableObject {
         }
 
         guard let request else {
-            status = .disconnected("La URL de la terminal no es válida.")
+            status = .disconnected(L("La URL de la terminal no es válida.", "The terminal URL is not valid."))
             return
         }
 
@@ -406,15 +406,17 @@ final class TerminalSession: ObservableObject {
                     }
                 } catch let error as OpenCodeClientError {
                     // The server deletes the persistent PTY when it ends: a 404
-                    // means the process exited, not that the network is down.
-                    if case .http(let code, _) = error, code == 404 || code == 400 {
+                    // (or 400) means the process exited, not that the network
+                    // is down.
+                    if case .http(let code, _) = error,
+                       self.backend.lookupFailureMeansExit(code) {
                         self.status = .exited(nil)
                     } else {
-                        self.status = .disconnected(message ?? "La conexión se cerró.")
+                        self.status = .disconnected(message ?? L("La conexión se cerró.", "The connection closed."))
                         self.scheduleReconnect()
                     }
                 } catch {
-                    self.status = .disconnected(message ?? "La conexión se cerró.")
+                    self.status = .disconnected(message ?? L("La conexión se cerró.", "The connection closed."))
                     self.scheduleReconnect()
                 }
                 return
@@ -427,8 +429,19 @@ final class TerminalSession: ObservableObject {
                 } else {
                     self.status = .exited(info.exitCode)
                 }
+            } catch let error as OpenCodeClientError {
+                // The classic PTY answers 404 or 410 when its process is no
+                // longer on the server: the tab shows that it ended instead
+                // of retrying the lookup six times as a network error.
+                if case .http(let code, _) = error,
+                   self.backend.lookupFailureMeansExit(code) {
+                    self.status = .exited(nil)
+                } else {
+                    self.status = .disconnected(message ?? L("La conexión se cerró.", "The connection closed."))
+                    self.scheduleReconnect()
+                }
             } catch {
-                self.status = .disconnected(message ?? "La conexión se cerró.")
+                self.status = .disconnected(message ?? L("La conexión se cerró.", "The connection closed."))
                 self.scheduleReconnect()
             }
         }
@@ -451,7 +464,7 @@ final class TerminalSession: ObservableObject {
         // After several attempts it stops retrying and shows the reason: an
         // endless loop of connections fixes nothing and hides the error.
         guard reconnectAttempt <= 6 else {
-            status = .disconnected(lastError ?? "No se pudo conectar con la terminal.")
+            status = .disconnected(lastError ?? L("No se pudo conectar con la terminal.", "Could not connect to the terminal."))
             return
         }
 

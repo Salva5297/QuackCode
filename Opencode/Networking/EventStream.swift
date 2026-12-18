@@ -257,6 +257,7 @@ final class EventStream {
 
         while !Task.isCancelled {
             var cleanEnd = true
+            var connectedAt: Date?
 
             do {
                 let (bytes, response) = try await URLSession.shared.bytes(for: current)
@@ -273,10 +274,15 @@ final class EventStream {
                         continue
                     }
 
-                    throw OpenCodeClientError.http(code, "No se pudo abrir el flujo de eventos.")
+                    throw OpenCodeClientError.http(
+                        code,
+                        L("No se pudo abrir el flujo de eventos.", "Could not open the event stream.")
+                    )
                 }
                 await onState(true, nil)
-                attempt = 0
+                // A 200 that closes at once is not a healthy connection: the
+                // retry counter is only reset once the stream has lasted.
+                connectedAt = Date()
 
                 // `bytes.lines` descarta las líneas vacías y con ellas el
                 // final de cada evento: se leen los bytes y el parser
@@ -303,7 +309,10 @@ final class EventStream {
                 if case let OpenCodeClientError.http(code, _) = error,
                    code == 401 || code == 403
                 {
-                    await onState(false, "No autorizado. Revisa la contraseña en Ajustes.")
+                    await onState(false, L(
+                        "No autorizado. Revisa la contraseña en Ajustes.",
+                        "Not authorised. Check the password in Settings."
+                    ))
                     break
                 }
 
@@ -315,8 +324,11 @@ final class EventStream {
                 await onState(false, nil)
             }
 
-            attempt += 1
-            let delay = min(10.0, pow(2.0, Double(attempt)))
+            attempt = EventStreamBackoff.nextAttempt(
+                attempt: attempt,
+                connectedFor: connectedAt.map { Date().timeIntervalSince($0) }
+            )
+            let delay = EventStreamBackoff.delay(forAttempt: attempt)
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
         }
     }

@@ -99,6 +99,34 @@ final class BrowserURLTests: XCTestCase {
         XCTAssertNil(BrowserURL.normalize("   "))
         XCTAssertNil(BrowserURL.normalize("dos palabras"))
     }
+
+    func testSameOriginFindsTheServersSettingsTab() throws {
+        let base = try XCTUnwrap(URL(string: "https://mac.ts.net"))
+        XCTAssertTrue(
+            BrowserURL.sameOrigin(base, try XCTUnwrap(URL(string: "https://MAC.ts.net/settings/models?tab=1")))
+        )
+        XCTAssertTrue(
+            BrowserURL.sameOrigin(
+                try XCTUnwrap(URL(string: "http://192.168.1.10:4096/")),
+                try XCTUnwrap(URL(string: "http://192.168.1.10:4096/settings"))
+            )
+        )
+        XCTAssertTrue(
+            BrowserURL.sameOrigin(
+                try XCTUnwrap(URL(string: "https://mac.ts.net:443/settings")),
+                try XCTUnwrap(URL(string: "https://mac.ts.net"))
+            )
+        )
+        XCTAssertFalse(
+            BrowserURL.sameOrigin(base, try XCTUnwrap(URL(string: "http://mac.ts.net")))
+        )
+        XCTAssertFalse(
+            BrowserURL.sameOrigin(base, try XCTUnwrap(URL(string: "https://mac.ts.net:8443")))
+        )
+        XCTAssertFalse(
+            BrowserURL.sameOrigin(base, try XCTUnwrap(URL(string: "https://other.ts.net")))
+        )
+    }
 }
 
 final class AddressTextTests: XCTestCase {
@@ -384,32 +412,61 @@ final class OpenCodeClientTests: XCTestCase {
         XCTAssertNil(json["steer"])
     }
 
+    func testTransientErrorClassificationForFileLoads() {
+        XCTAssertTrue(OpenCodeClientError.transport("sin red").isTransient)
+        XCTAssertTrue(OpenCodeClientError.http(500, "").isTransient)
+        XCTAssertTrue(OpenCodeClientError.http(503, "").isTransient)
+        XCTAssertTrue(OpenCodeClientError.http(429, "").isTransient)
+        XCTAssertTrue(OpenCodeClientError.http(408, "").isTransient)
+        XCTAssertFalse(OpenCodeClientError.http(404, "").isTransient)
+        XCTAssertFalse(OpenCodeClientError.http(401, "").isTransient)
+        XCTAssertFalse(OpenCodeClientError.http(403, "").isTransient)
+        XCTAssertFalse(OpenCodeClientError.http(418, "").isTransient)
+        XCTAssertFalse(OpenCodeClientError.malformed("no es JSON").isTransient)
+        XCTAssertFalse(OpenCodeClientError.invalidConfiguration("URL mala").isTransient)
+    }
+
     func testErrorMessages() {
-        XCTAssertTrue(
-            OpenCodeClientError.http(401, "").localizedDescription.contains("contraseña")
-        )
-        XCTAssertTrue(
-            OpenCodeClientError.http(404, "").localizedDescription.contains("404")
-        )
-        XCTAssertTrue(
-            OpenCodeClientError.http(500, "").localizedDescription.contains("500")
-        )
-        XCTAssertEqual(
-            OpenCodeClientError.http(418, "teapot").localizedDescription,
-            "El servidor respondió 418. teapot"
-        )
-        XCTAssertEqual(
-            OpenCodeClientError.http(418, "  ").localizedDescription,
-            "El servidor respondió 418."
-        )
-        XCTAssertEqual(OpenCodeClientError.transport("sin red").localizedDescription, "sin red")
-        XCTAssertEqual(
-            OpenCodeClientError.malformed("no es JSON").localizedDescription,
-            "Respuesta inesperada: no es JSON"
-        )
-        XCTAssertEqual(
-            OpenCodeClientError.invalidConfiguration("URL mala").localizedDescription,
-            "URL mala"
-        )
+        withLanguage(.spanish) {
+            XCTAssertTrue(
+                OpenCodeClientError.http(401, "").localizedDescription.contains("contraseña")
+            )
+            XCTAssertTrue(
+                OpenCodeClientError.http(404, "").localizedDescription.contains("404")
+            )
+            XCTAssertTrue(
+                OpenCodeClientError.http(500, "").localizedDescription.contains("500")
+            )
+            XCTAssertEqual(
+                OpenCodeClientError.http(418, "teapot").localizedDescription,
+                "El servidor respondió 418. teapot"
+            )
+            XCTAssertEqual(
+                OpenCodeClientError.http(418, "  ").localizedDescription,
+                "El servidor respondió 418."
+            )
+            XCTAssertEqual(OpenCodeClientError.transport("sin red").localizedDescription, "sin red")
+            XCTAssertEqual(
+                OpenCodeClientError.malformed("no es JSON").localizedDescription,
+                "Respuesta inesperada: no es JSON"
+            )
+            XCTAssertEqual(
+                OpenCodeClientError.invalidConfiguration("URL mala").localizedDescription,
+                "URL mala"
+            )
+        }
+        withLanguage(.english) {
+            XCTAssertTrue(
+                OpenCodeClientError.http(401, "").localizedDescription.contains("password")
+            )
+            XCTAssertEqual(
+                OpenCodeClientError.http(418, "teapot").localizedDescription,
+                "The server answered 418. teapot"
+            )
+            XCTAssertEqual(
+                OpenCodeClientError.malformed("no es JSON").localizedDescription,
+                "Unexpected response: no es JSON"
+            )
+        }
     }
 }

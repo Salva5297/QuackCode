@@ -16,7 +16,10 @@ struct ServerPane: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        Text("Conexión, servidores guardados y accesos rápidos.")
+                        Text(model.t(
+                            "Conexión, servidores guardados y accesos rápidos.",
+                            "Connection, saved servers and quick actions."
+                        ))
                             .font(OCTheme.mono(12))
                             .foregroundStyle(OCTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -29,14 +32,14 @@ struct ServerPane: View {
                     .padding(18)
                 }
             }
-            .navigationTitle("Servidor")
+            .navigationTitle(model.t("Servidor", "Server"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         onPair()
                     } label: {
-                        Label("Añadir servidor", systemImage: "qrcode.viewfinder")
+                        Label(model.t("Añadir servidor", "Add server"), systemImage: "qrcode.viewfinder")
                     }
                 }
             }
@@ -47,7 +50,7 @@ struct ServerPane: View {
     }
 
     private var connectionSection: some View {
-        OCFormSection(title: "Conexión") {
+        OCFormSection(title: model.t("Conexión", "Connection")) {
             HStack(spacing: 6) {
                 OCStatusDot(color: model.connection.tint, size: 4)
 
@@ -73,13 +76,23 @@ struct ServerPane: View {
                     .textSelection(.enabled)
             }
 
-            Button("Reconectar") {
+            if model.settings.sendsPasswordUnencrypted(model.password) {
+                Text(model.t(
+                    "La contraseña viaja sin cifrar en esta conexión (http://).",
+                    "The password travels unencrypted on this connection (http://)."
+                ))
+                    .font(OCTheme.mono(10))
+                    .foregroundStyle(OCTheme.amber)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button(model.t("Reconectar", "Reconnect")) {
                 Task { await model.connect() }
             }
             .buttonStyle(OCSecondaryButtonStyle())
             .disabled(model.activeServerID == nil)
 
-            Button("Abrir la configuración de OpenCode") {
+            Button(model.t("Abrir la configuración de OpenCode", "Open OpenCode settings")) {
                 model.openServerWebUI()
             }
             .buttonStyle(OCSecondaryButtonStyle())
@@ -88,9 +101,12 @@ struct ServerPane: View {
     }
 
     private var serversSection: some View {
-        OCFormSection(title: "Servidores") {
+        OCFormSection(title: model.t("Servidores", "Servers")) {
             if model.servers.isEmpty {
-                Text("Todavía no hay ningún servidor. Usa el enlace de conexión o el QR.")
+                Text(model.t(
+                    "Todavía no hay ningún servidor. Usa el enlace de conexión o el QR.",
+                    "There is no server yet. Use the connect link or the QR."
+                ))
                     .font(OCTheme.mono(10))
                     .foregroundStyle(OCTheme.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -100,12 +116,15 @@ struct ServerPane: View {
                 }
             }
 
-            Button("Añadir servidor con QR") {
+            Button(model.t("Añadir servidor con QR", "Add server with QR")) {
                 onPair()
             }
             .buttonStyle(OCSecondaryButtonStyle())
 
-            Text("Mantén pulsado un servidor para olvidarlo. Cada uno guarda su sesión y sus pestañas.")
+            Text(model.t(
+                "Mantén pulsado un servidor para olvidarlo. Cada uno guarda su sesión y sus pestañas.",
+                "Long-press a server to forget it. Each one keeps its session and its tabs."
+            ))
                 .font(OCTheme.mono(10))
                 .foregroundStyle(OCTheme.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -113,8 +132,8 @@ struct ServerPane: View {
     }
 
     private var actionsSection: some View {
-        OCFormSection(title: "Acciones") {
-            Button("Ajustes de la app") {
+        OCFormSection(title: model.t("Acciones", "Actions")) {
+            Button(model.t("Ajustes de la app", "App settings")) {
                 onSettings()
             }
             .buttonStyle(OCSecondaryButtonStyle())
@@ -157,7 +176,7 @@ struct ServerPane: View {
                 Spacer()
 
                 if active {
-                    Text("activo")
+                    Text(model.t("activo", "active"))
                         .font(OCTheme.mono(9, weight: .semibold))
                         .textCase(.uppercase)
                         .tracking(1)
@@ -169,7 +188,7 @@ struct ServerPane: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("Olvidar servidor", role: .destructive) {
+            Button(model.t("Olvidar servidor", "Forget server"), role: .destructive) {
                 Task { await model.removeServer(server.id) }
             }
         }

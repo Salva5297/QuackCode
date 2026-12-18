@@ -68,6 +68,24 @@ final class ConnectionSettingsTests: XCTestCase {
 
         XCTAssertEqual(SettingsStorage.load(defaults: defaults), settings)
     }
+
+    func testHTTPWithPasswordWarnsBeforeSendingBasicAuth() {
+        XCTAssertTrue(
+            ConnectionSettings(baseURL: "http://192.168.1.10:4096").sendsPasswordUnencrypted("secreto")
+        )
+        XCTAssertTrue(
+            ConnectionSettings(baseURL: "192.168.1.10:4096").sendsPasswordUnencrypted("secreto")
+        )
+        XCTAssertFalse(
+            ConnectionSettings(baseURL: "https://mac.ts.net").sendsPasswordUnencrypted("secreto")
+        )
+        XCTAssertFalse(
+            ConnectionSettings(baseURL: "http://192.168.1.10:4096").sendsPasswordUnencrypted("")
+        )
+        XCTAssertFalse(
+            ConnectionSettings(baseURL: "").sendsPasswordUnencrypted("secreto")
+        )
+    }
 }
 
 final class PairingTests: XCTestCase {
@@ -227,6 +245,30 @@ final class PairingTests: XCTestCase {
         XCTAssertEqual(settings.baseURL, "http://10.0.0.2:4096")
         XCTAssertEqual(settings.username, "ana")
         XCTAssertEqual(settings.defaultDirectory, "/repo")
+    }
+}
+
+final class SessionCookieTests: XCTestCase {
+    func testForgettingAServerRemovesItsSessionCookie() throws {
+        let unique = "quackcode-cookies-\(UUID().uuidString.lowercased()).local"
+        let base = try XCTUnwrap(URL(string: "http://\(unique):4096"))
+        let properties: [HTTPCookiePropertyKey: Any] = [
+            .domain: unique,
+            .path: "/",
+            .name: "session",
+            .value: "secret",
+            .expires: Date().addingTimeInterval(3600)
+        ]
+        let cookie = try XCTUnwrap(HTTPCookie(properties: properties))
+        HTTPCookieStorage.shared.setCookie(cookie)
+
+        let stored = HTTPCookieStorage.shared.cookies(for: base) ?? []
+        XCTAssertTrue(stored.contains { $0.name == "session" && $0.domain == unique })
+
+        PairingHandshake.clearSessionCookies(for: base)
+
+        let left = HTTPCookieStorage.shared.cookies(for: base) ?? []
+        XCTAssertFalse(left.contains { $0.name == "session" && $0.domain == unique })
     }
 }
 

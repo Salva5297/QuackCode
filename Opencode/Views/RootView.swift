@@ -303,17 +303,17 @@ struct RootView: View {
             Button {
                 showPair = true
             } label: {
-                Label("Añadir servidor con QR", systemImage: "qrcode.viewfinder")
+                Label(model.t("Añadir servidor con QR", "Add server with QR"), systemImage: "qrcode.viewfinder")
             }
 
             Button {
                 model.activeSection = .settings
             } label: {
-                Label("Ajustes del servidor", systemImage: "slider.horizontal.3")
+                Label(model.t("Ajustes del servidor", "Server settings"), systemImage: "slider.horizontal.3")
             }
         } label: {
             Label(
-                model.activeBookmark?.displayName ?? "Sin servidor",
+                model.activeBookmark?.displayName ?? model.t("Sin servidor", "No server"),
                 systemImage: connectionSymbol
             )
         }
@@ -334,7 +334,7 @@ struct RootView: View {
 
     private var splitMenu: some View {
         Menu {
-            Button("Sin panel dividido") {
+            Button(model.t("Sin panel dividido", "No split pane")) {
                 model.setSplit(nil)
             }
 
@@ -345,7 +345,7 @@ struct RootView: View {
             }
         } label: {
             Label(
-                "Panel",
+                model.t("Panel", "Pane"),
                 systemImage: model.splitCompanion == nil ? "rectangle" : "rectangle.split.2x1"
             )
         }
@@ -375,24 +375,24 @@ struct RootView: View {
         VStack(alignment: .leading, spacing: 16) {
             OCEyebrow(text: "opencode for iOS")
 
-            Text("Conecta tu QuackCode")
+            Text(model.t("Conecta tu QuackCode", "Connect your QuackCode"))
                 .font(OCTheme.mono(24, weight: .medium))
                 .foregroundStyle(OCTheme.textBright)
 
-            Text("Escanea el código QR que muestra tu ordenador o pega su enlace. La app guarda la dirección y la contraseña en el Llavero.")
+            Text(model.t("Escanea el código QR que muestra tu ordenador o pega su enlace. La app guarda la dirección y la contraseña en el Llavero.", "Scan the QR code your computer shows or paste its link. The app keeps the address and password in the Keychain."))
                 .font(OCTheme.mono(13))
                 .foregroundStyle(OCTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             TailscaleStatusRow()
 
-            Button("Escanear QR del servidor") {
+            Button(model.t("Escanear QR del servidor", "Scan server QR")) {
                 showPair = true
             }
             .buttonStyle(OCPrimaryButtonStyle(fullWidth: true))
 
             VStack(alignment: .leading, spacing: 8) {
-                OCEyebrow(text: "En tu ordenador")
+                OCEyebrow(text: model.t("En tu ordenador", "On your computer"))
 
                 // The command is the first thing anyone needs: it can be copied
                 // instead of typed, which is what the reference does with a
@@ -415,7 +415,7 @@ struct RootView: View {
                             .font(.system(size: 11, weight: .semibold))
                     }
                     .buttonStyle(OCGhostButtonStyle())
-                    .accessibilityLabel("Copy the command")
+                    .accessibilityLabel(model.t("Copiar el comando", "Copy the command"))
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -428,14 +428,14 @@ struct RootView: View {
                         .stroke(OCTheme.borderSoft, lineWidth: 1)
                 )
 
-                Text("En el ordenador, el script pair-qr.sh del repositorio muestra el QR de emparejamiento. También puedes compartir el QR desde otro iPhone que ya use la app.")
+                Text(model.t("En el ordenador, el script pair-qr.sh del repositorio muestra el QR de emparejamiento. También puedes compartir el QR desde otro iPhone que ya use la app.", "On the computer, the repository's pair-qr.sh script shows the pairing QR. You can also share the QR from another iPhone already using the app."))
                     .font(OCTheme.mono(11))
                     .foregroundStyle(OCTheme.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 6)
 
-            Button("Escribir los datos a mano") {
+            Button(model.t("Escribir los datos a mano", "Type the details by hand")) {
                 showPair = true
             }
             .buttonStyle(OCGhostButtonStyle())
@@ -463,7 +463,7 @@ struct RootView: View {
                         .foregroundStyle(OCTheme.amber)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    Button("Reintentar") {
+                    Button(model.t("Reintentar", "Retry")) {
                         Task { await model.connect() }
                     }
                     .buttonStyle(OCSecondaryButtonStyle())
@@ -515,7 +515,7 @@ private struct NewBrowserSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            OCEyebrow(text: "Nuevo navegador")
+            OCEyebrow(text: model.t("Nuevo navegador", "New browser"))
 
             HStack(spacing: 8) {
                 OCTextField(
@@ -533,7 +533,7 @@ private struct NewBrowserSheet: View {
                         .font(.system(size: 12, weight: .semibold))
                 }
                 .buttonStyle(OCGhostButtonStyle())
-                .accessibilityLabel("Pegar enlace")
+                .accessibilityLabel(model.t("Pegar enlace", "Paste link"))
             }
 
             if let address = tailscaleAddress {
@@ -551,21 +551,21 @@ private struct NewBrowserSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     HStack(spacing: 8) {
-                        Button(copied ? "Copiada" : "Copiar") {
+                        Button(copied ? model.t("Copiada", "Copied") : model.t("Copiar", "Copy")) {
                             UIPasteboard.general.string = address
                             copied = true
                             Haptics.success()
                         }
                         .buttonStyle(OCSecondaryButtonStyle())
 
-                        Button("Pegar") {
+                        Button(model.t("Pegar", "Paste")) {
                             if let text = UIPasteboard.general.string, !text.isEmpty {
                                 url = text
                             }
                         }
                         .buttonStyle(OCGhostButtonStyle())
 
-                        Button("Usar") {
+                        Button(model.t("Usar", "Use")) {
                             url = address
                         }
                         .buttonStyle(OCGhostButtonStyle())
@@ -583,18 +583,18 @@ private struct NewBrowserSheet: View {
                 )
             }
 
-            Text("Una dirección de la LAN o la VPN. localhost es el propio iPhone.")
+            Text(model.t("Una dirección de la LAN o la VPN. localhost es el propio iPhone.", "A LAN or VPN address. localhost is the iPhone itself."))
                 .font(OCTheme.mono(10))
                 .foregroundStyle(OCTheme.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
-                Button("Cancelar", action: onCancel)
+                Button(model.t("Cancelar", "Cancel"), action: onCancel)
                     .buttonStyle(OCGhostButtonStyle())
 
                 Spacer()
 
-                Button("Abrir", action: onOpen)
+                Button(model.t("Abrir", "Open"), action: onOpen)
                     .buttonStyle(OCPrimaryButtonStyle())
             }
         }
@@ -626,50 +626,50 @@ private struct ShortcutLayer: View {
 
     var body: some View {
         ZStack {
-            Button("Nueva sesión") {
+            Button(model.t("Nueva sesión", "New session")) {
                 Task { await model.newChat() }
             }
             .keyboardShortcut("t", modifiers: .command)
 
-            Button("Nueva terminal") {
+            Button(model.t("Nueva terminal", "New terminal")) {
                 Task { await model.newTerminal() }
             }
             .keyboardShortcut("t", modifiers: [.command, .shift])
 
-            Button("Nuevo navegador") {
+            Button(model.t("Nuevo navegador", "New browser")) {
                 model.newBrowser(rawURL: "")
             }
             .keyboardShortcut("b", modifiers: [.command, .shift])
 
-            Button("Cerrar pestaña") {
+            Button(model.t("Cerrar pestaña", "Close tab")) {
                 if let id = model.activeTabID {
                     model.closeTab(id)
                 }
             }
             .keyboardShortcut("w", modifiers: .command)
 
-            Button("Siguiente pestaña") {
+            Button(model.t("Siguiente pestaña", "Next tab")) {
                 model.selectRelative(1)
             }
             .keyboardShortcut(.tab, modifiers: .control)
 
-            Button("Pestaña anterior") {
+            Button(model.t("Pestaña anterior", "Previous tab")) {
                 model.selectRelative(-1)
             }
             .keyboardShortcut(.tab, modifiers: [.control, .shift])
 
-            Button("Siguiente pestaña") {
+            Button(model.t("Siguiente pestaña", "Next tab")) {
                 model.selectRelative(1)
             }
             .keyboardShortcut("]", modifiers: [.command, .shift])
 
-            Button("Pestaña anterior") {
+            Button(model.t("Pestaña anterior", "Previous tab")) {
                 model.selectRelative(-1)
             }
             .keyboardShortcut("[", modifiers: [.command, .shift])
 
             ForEach(1...9, id: \.self) { number in
-                Button("Pestaña \(number)") {
+                Button(model.t("Pestaña \(number)", "Tab \(number)")) {
                     model.selectIndex(number)
                 }
                 .keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command)

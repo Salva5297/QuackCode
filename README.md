@@ -139,7 +139,9 @@ opencode serve --hostname "$(tailscale ip -4)" --port 4096
 
 In the **Server** section (or in *Settings*), **Open OpenCode's settings** opens
 the server's web UI in a browser tab, which is where its settings live. If the
-address is a MagicDNS name (`…ts.net`), it is opened over HTTPS.
+address is a MagicDNS name (`…ts.net`), it is opened over HTTPS. When that tab
+is already open, even after navigating inside the same server, the button goes
+back to it instead of opening a second one.
 
 If the app answers **401 Authentication required**, the server requires its own
 password: Tailscale encrypts and limits who gets there, but it does not replace
@@ -148,7 +150,20 @@ OpenCode's authentication. Start the server without
 `OPENCODE_SERVER_PASSWORD=… sh Docs/scripts/pair-qr.sh`. When the server stops
 asking for it, the app retries without it and forgets the one it had saved.
 
-The password is stored in the iPhone's Keychain, never in plain text.
+The password is stored in the iPhone's Keychain, never in plain text, with
+`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`: it does not travel in a
+device backup or to another iPhone. Entries saved by earlier versions keep the
+old accessibility attribute until they are written again.
+
+App Transport Security keeps the local network exception (`IP` addresses,
+unqualified names and `.local`) and the web content exception for the browser;
+there is no global `NSAllowsArbitraryLoads`. Plain HTTP to a public host name
+therefore needs HTTPS (or a scoped domain exception). Because Basic Auth over
+`http://` sends the password without encryption, Settings, Server and the
+pairing sheet show a warning when a password is set on an `http://` address. If
+plain HTTP on a tailnet IP or MagicDNS name stops working on a device after
+this change, record the exact URL and add a scoped exception instead of
+restoring the global key.
 
 ## Usage guide
 
@@ -166,7 +181,11 @@ The system tab bar has four sections:
   rest. Tapping a file opens it in a code tab of the **Session** section, with
   line numbers and syntax highlighting. Markdown files open in the **preview**
   (with their code blocks highlighted) and from there you switch to the source.
-  Long-press a folder to open a terminal in it.
+  Long-press a folder to open a terminal in it. Opening a file loads it by
+  itself: a transient failure (network, timeout or 5xx) is retried once, an
+  in-flight load is shared by the view and the tab, and a cancellation is not
+  shown as an error. **Retry** only appears when the server really cannot read
+  the file (for example a 404 or 403).
 - **Server**: connection, saved servers, Tailscale status and the button to open
   OpenCode's settings.
 - **Settings**: servers, URL, password, default folder and internal self-checks.
@@ -194,11 +213,13 @@ a status dot and, where it applies, the number of unread messages.
 
 - You can save several computers. The active server's name appears in the top
   bar: tap it to switch server or add another one.
-- Each server keeps its own tabs and its password (in the Keychain). Switching
-  server saves the previous one's tabs and restores the new one's.
+- Each server keeps its own tabs and its password (in the Keychain, this device
+  only). Switching server saves the previous one's tabs and restores the new
+  one's.
 - **Share QR** (in *Settings → Servers*) shows the active server's QR so you can
   add it on another iPhone. You can leave the password out of the code.
-- Long-press a server in *Settings* to forget it.
+- Long-press a server in *Settings* to forget it: its Keychain entry, its
+  workspace and its session cookies in `HTTPCookieStorage.shared` are removed.
 
 Accepted QR formats: the connect link `https://…/auth/connect/<code>`, an
 `opencode://pair?url=…&password=…` link, the address alone
@@ -408,6 +429,10 @@ the permission stays in the chat card, next to the ones answered from the app.
   default). Turning them on asks iOS for permission to show them; if the user
   has denied it, the section says so and offers the way to the iOS settings,
   instead of a switch that is on with nothing ever arriving.
+- The background refresh completes its task exactly once (success or expiry),
+  cancels the permission poll between sessions and stops syncing a partial list
+  when iOS expires it; switching server also updates the server name shown in
+  the notification.
 
 ### The turn in the Dynamic Island
 
@@ -420,10 +445,15 @@ belongs to.
   while the app is open, because iOS does not let a suspended app start one.
   It is kept in step from then on: a new state at most every 1.5 s, and at once
   when the phase changes. The island counts the time on its own.
-- When the turn ends the card says how it went (finished, stopped, error) and
-  **stays** in the island and on the Lock Screen until the user taps it or opens
-  the app; the app ends the finished cards when it is opened. It used to go away
-  on its own after a few seconds, before it could be read.
+- There is **one activity at a time**: ActivityKit mutations run one after
+  another, every other card is ended before a new one is requested and leftovers
+  from an earlier launch are consolidated, so the island never shows two
+  processes for one turn.
+- When the turn ends away from its chat, the card says how it went (finished,
+  stopped, error) and **stays** in the island and on the Lock Screen until the
+  user taps it or opens the app. If the chat is on screen when the turn ends —or
+  when the user opens that chat or the app— the finished card is ended at once,
+  so an already reviewed process does not appear again.
 - With two chats working at once the island follows the turn that started last,
   and it does not jump from one to the other on every step.
 - The widget extension (`OpencodeWidgets`) draws it and the type the app and the
@@ -512,7 +542,9 @@ The terminal is a real PTY on the server, in the folder you choose.
   anywhere else) dismisses the system keyboard, and a **double tap inside the
   terminal** dismisses both the system keyboard and the app's own.
 - If the connection drops, the tab says so and offers **Reconnect**; it stops
-  retrying on its own after several attempts so as not to hide the reason.
+  retrying on its own after several attempts so as not to hide the reason. A
+  classic PTY that answers 404 or 410 when its process is gone shows **Exited**
+  instead of retrying; the persistent PTY keeps treating 404/400 as exited.
 - If the default folder does not exist on the server (for example, saved on
   another computer), the terminal opens in the server's own folder instead of
   failing with a 500 error.
@@ -527,8 +559,8 @@ A native WKWebView to open any service on the LAN or the VPN.
 - Back, forward, reload and the page title live in the tab.
 - Only http/https are allowed. HTTP is not limited to the server: web pages can
   load and call HTTP services on any reachable port (App Transport Security
-  allows arbitrary loads in web content). There is no proxy and no server
-  credentials are injected: the address must be reachable from the iPhone.
+  keeps its web content exception). There is no proxy and no server credentials
+  are injected: the address must be reachable from the iPhone.
 - When opening **New browser**, the clipboard button pastes the link, and if the
   server is reachable over Tailscale its address appears with **Copy**,
   **Paste** and **Use**.
@@ -596,7 +628,8 @@ In terminal tabs the control shortcuts go to the PTY; in chat and browser
 - Saved servers: add with QR, share QR and forget.
 - URL, user and password of the active server.
 - **OpenCode settings**: opens the server's web UI in a browser tab, over HTTPS
-  if it is a Tailscale address.
+  if it is a Tailscale address; if that tab is already open for the same
+  origin, it focuses it instead of opening another one.
 - **Copy terminal diagnostics**: copies the command that compares the
   terminal's account, shell and `PATH` with the machine's own terminal (see
   [Terminal](#terminal)).
@@ -607,6 +640,8 @@ In terminal tabs the control shortcuts go to the PTY; in chat and browser
   right now (agents, models and commands) and **Reload**: with an agent that the
   chat does not list, it says whether the server leaves it out or the app does
   not read it.
+- Language switches every visible text and error between Spanish and English;
+  the server's own content (session names, agent text) is left as it is.
 - Shortcut list.
 - A tap outside a text field (or dragging the list) dismisses the keyboard; a tap
   in another field moves the focus.
@@ -618,7 +653,11 @@ In terminal tabs the control shortcuts go to the PTY; in chat and browser
   the password shell wins over `$SHELL`, the account's `HOME` is exported, a
   single zsh launch reads its profiles once in order, bash reads
   `.bash_profile` and `.bashrc`, paths with spaces survive, and `id -P`, `dscl`
-  and `$USER` cover a missing `getent`/`id`.
+  and `$USER` cover a missing `getent`/`id`. It also covers permission status
+  when the last request disappears, cookie removal when forgetting a server,
+  the HTTP-password warning, the SSE reconnect backoff and the PTY 404/410
+  classification, the file's transient-error retry classification, the one-card
+Live Activity planner and same-origin matching for the server settings tab.
 
 ## Architecture
 
@@ -782,6 +821,16 @@ conversations.
   reconnect too). A browser tab sends its title when it appears, even if a page
   finished loading from the cache before the view was drawn, so the tab is not
   left generic.
+- The event stream resets its retry counter only after a connection has stayed
+  open for 30 seconds: a server that closes a `200` stream at once keeps
+  growing the wait (2, 4, 8, 10 s) instead of reopening every two seconds.
+- Refreshing no longer reads the active chat twice, subagents are synced when a
+  chat first loads, on reconnect and from the event stream rather than on every
+  tab switch, and the title/selection read is reused for 30 seconds.
+- When the last pending permission disappears from the server (answered from
+  another client), the chat leaves **Waiting for permission** and the thread
+  decides whether the turn is idle or still running; a failed reply keeps the
+  notification instead of clearing it.
 
 `Tests/OpencodeCoreTests/StreamTextTests.swift` covers what the turn adds up
 (deltas are appended in place with the same rule as the merger) and that what
@@ -814,8 +863,12 @@ self-checks.
 
 The app is built with Xcode (the **Opencode** scheme). The tests do not replace
 checking the interface: the foldable, the Mac keyboard and the screens are only
-checked in a simulator or on a physical foldable iPhone. The repository has no CI
-configuration.
+checked in a simulator or on a physical foldable iPhone.
+
+`.github/workflows/ci.yml` runs both `swift test` and the generic iOS Simulator
+build on the `xcode-27` runner (Xcode 27.1) with `CODE_SIGNING_ALLOWED=NO`.
+`AGENTS.md` records the commands and the rule that pure logic stays in
+`OpencodeCore`.
 
 ## Known limitations
 

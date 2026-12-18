@@ -47,6 +47,21 @@ extension PtyInfo {
     }
 }
 
+extension TerminalBackend {
+    /// HTTP status of a PTY lookup that means the process no longer exists.
+    /// The persistent server deletes its PTY when it ends (404, or 400 on some
+    /// versions); the classic one answers 404 or 410. Other errors are
+    /// connectivity problems and are retried.
+    func lookupFailureMeansExit(_ status: Int) -> Bool {
+        switch self {
+        case .persistent:
+            return status == 404 || status == 400
+        case .classic:
+            return status == 404 || status == 410
+        }
+    }
+}
+
 /// How the terminal's shell is started on the server.
 ///
 /// Left to itself the server starts *its own* `$SHELL` and inherits its own

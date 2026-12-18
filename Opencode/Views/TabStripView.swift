@@ -102,44 +102,44 @@ private struct TabItemView: View {
                 draftTitle = model.title(for: item)
                 isRenaming = true
             } label: {
-                Label("Renombrar…", systemImage: "pencil")
+                Label(model.t("Renombrar…", "Rename…"), systemImage: "pencil")
             }
 
             if let ptyID = item.tab.terminalPtyID {
                 Button {
                     Task { await model.restartTerminal(ptyID) }
                 } label: {
-                    Label("Reiniciar shell", systemImage: "arrow.clockwise")
+                    Label(model.t("Reiniciar shell", "Restart shell"), systemImage: "arrow.clockwise")
                 }
             }
 
             Divider()
 
-            Button("Cerrar") { model.closeTab(item.id) }
+            Button(model.t("Cerrar", "Close")) { model.closeTab(item.id) }
             if case .terminal = item.tab {
-                Button("Cerrar y terminar", role: .destructive) {
+                Button(model.t("Cerrar y terminar", "Close and terminate"), role: .destructive) {
                     model.closeTab(item.id, terminate: true)
                 }
             }
             Divider()
-            Button("Mover a la izquierda") { model.moveTab(item.id, by: -1) }
-            Button("Mover a la derecha") { model.moveTab(item.id, by: 1) }
+            Button(model.t("Mover a la izquierda", "Move left")) { model.moveTab(item.id, by: -1) }
+            Button(model.t("Mover a la derecha", "Move right")) { model.moveTab(item.id, by: 1) }
             if item.id != model.activeTabID {
                 Divider()
-                Button("Abrir al lado") { model.setSplit(item.id) }
+                Button(model.t("Abrir al lado", "Open beside")) { model.setSplit(item.id) }
             }
         }
-        .alert("Renombrar pestaña", isPresented: $isRenaming) {
-            TextField("Nombre", text: $draftTitle)
+        .alert(model.t("Renombrar pestaña", "Rename tab"), isPresented: $isRenaming) {
+            TextField(model.t("Nombre", "Name"), text: $draftTitle)
 
-            Button("Guardar") {
+            Button(model.t("Guardar", "Save")) {
                 model.renameTab(item.id, to: draftTitle)
                 Haptics.tap()
             }
 
-            Button("Cancelar", role: .cancel) {}
+            Button(model.t("Cancelar", "Cancel"), role: .cancel) {}
         } message: {
-            Text("El nombre vacío devuelve el título que da el servidor. En un chat se cambia también en el servidor.")
+            Text(model.t("El nombre vacío devuelve el título que da el servidor. En un chat se cambia también en el servidor.", "An empty name returns the title the server gives. In a chat it is also changed on the server."))
         }
     }
 
@@ -162,13 +162,13 @@ struct NewTabMenu: View {
             Button {
                 Task { await model.newChat() }
             } label: {
-                Label("Nueva sesión", systemImage: "bubble.left.and.text.bubble.right")
+                Label(model.t("Nueva sesión", "New session"), systemImage: "bubble.left.and.text.bubble.right")
             }
 
             Button {
                 Task { await model.newTerminal() }
             } label: {
-                Label("Nueva terminal", systemImage: "terminal")
+                Label(model.t("Nueva terminal", "New terminal"), systemImage: "terminal")
             }
 
             Button {
@@ -178,7 +178,7 @@ struct NewTabMenu: View {
                     model.newBrowser(rawURL: "")
                 }
             } label: {
-                Label("Nuevo navegador", systemImage: "globe")
+                Label(model.t("Nuevo navegador", "New browser"), systemImage: "globe")
             }
 
             Divider()
@@ -186,7 +186,7 @@ struct NewTabMenu: View {
             Button {
                 Task { await model.reopenLiveTerminals() }
             } label: {
-                Label("Reabrir terminales vivas", systemImage: "arrow.clockwise")
+                Label(model.t("Reabrir terminales vivas", "Reopen live terminals"), systemImage: "arrow.clockwise")
             }
         } label: {
             Image(systemName: "plus")

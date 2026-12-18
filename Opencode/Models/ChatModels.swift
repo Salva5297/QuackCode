@@ -174,15 +174,15 @@ enum ChatStatus: Equatable {
     var label: String {
         switch self {
         case .unknown:
-            return "Sin estado"
+            return L("Sin estado", "No state")
         case .idle:
-            return "En espera"
+            return L("En espera", "Idle")
         case .running:
-            return "Ejecutando"
+            return L("Ejecutando", "Running")
         case .awaitingPermission:
-            return "Pide permiso"
+            return L("Pide permiso", "Waiting for permission")
         case .failed(let message):
-            return "Error: \(message)"
+            return L("Error: \(message)", "Error: \(message)")
         }
     }
 
@@ -194,6 +194,18 @@ enum ChatStatus: Equatable {
     var isAwaitingPermission: Bool {
         if case .awaitingPermission = self { return true }
         return false
+    }
+}
+
+/// What the permission poll says the chat's status should be. The thread still
+/// rules when the last pending permission disappears: `ChatSessionModel`
+/// reconciles the status with it instead of leaving the chat stuck in
+/// «awaiting permission» with no card to answer.
+enum PermissionSync {
+    static func nextStatus(current: ChatStatus, hasPermissions: Bool) -> ChatStatus {
+        if hasPermissions { return .awaitingPermission }
+        if current.isAwaitingPermission { return .idle }
+        return current
     }
 }
 
@@ -619,20 +631,20 @@ enum ChatMessageParser {
                 state = .running
                 blockStatus = .running
                 text = summary.isEmpty
-                    ? "Compactando la conversación…"
-                    : "Compactación: \(summary)"
+                    ? L("Compactando la conversación…", "Compacting the conversation…")
+                    : L("Compactación: \(summary)", "Compaction: \(summary)")
             case "failed":
                 state = .failed(failure ?? "")
                 blockStatus = .failed(failure ?? "")
                 text = failure?.isEmpty == false
-                    ? "La compactación falló: \(failure ?? "")"
-                    : "La compactación falló"
+                    ? L("La compactación falló: \(failure ?? "")", "Compaction failed: \(failure ?? "")")
+                    : L("La compactación falló", "Compaction failed")
             default:
                 state = .completed
                 blockStatus = .done
                 text = summary.isEmpty
-                    ? "Conversación compactada"
-                    : "Compactación: \(summary)"
+                    ? L("Conversación compactada", "Conversation compacted")
+                    : L("Compactación: \(summary)", "Compaction: \(summary)")
             }
 
             // The block carries the summary; in a failed or summary-less
@@ -721,7 +733,7 @@ enum ChatMessageParser {
     ) -> ChatBlock {
         let name = part["tool"]?.stringValue
             ?? part["name"]?.stringValue
-            ?? "herramienta"
+            ?? L("herramienta", "tool")
         let state = part["state"]
 
         var lines = inputLines(state?["input"])
@@ -838,7 +850,7 @@ enum ChatMessageParser {
 
         case "reasoning":
             let text = part["text"]?.stringValue ?? ""
-            return text.isEmpty ? "" : "Razonamiento: \(text)"
+            return text.isEmpty ? "" : L("Razonamiento: \(text)", "Reasoning: \(text)")
 
         case "tool":
             let name = part["tool"]?.stringValue
@@ -848,15 +860,15 @@ enum ChatMessageParser {
 
             if state?["status"]?.stringValue == "error" {
                 let message = state?["error"]?["message"]?.stringValue ?? ""
-                return "Herramienta \(name) falló\(message.isEmpty ? "" : ": \(message)")"
+                return L("Herramienta \(name) falló\(message.isEmpty ? "" : ": \(message)")", "Tool \(name) failed\(message.isEmpty ? "" : ": \(message)")")
             }
 
             if let input = state?["input"]?.objectValue,
                let command = input["command"]?.stringValue {
-                return "Herramienta \(name): \(command)"
+                return L("Herramienta \(name): \(command)", "Tool \(name): \(command)")
             }
 
-            return "Herramienta \(name)"
+            return L("Herramienta \(name)", "Tool \(name)")
 
         default:
             return part["text"]?.stringValue ?? ""

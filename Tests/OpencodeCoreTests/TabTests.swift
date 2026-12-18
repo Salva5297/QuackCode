@@ -56,7 +56,12 @@ final class TabTests: XCTestCase {
         ]
         XCTAssertEqual(Set(icons).count, 4)
         XCTAssertEqual(TabKind.chat.label, "Chat")
-        XCTAssertEqual(TabKind.file.label, "Archivo")
+        withLanguage(.spanish) {
+            XCTAssertEqual(TabKind.file.label, "Archivo")
+        }
+        withLanguage(.english) {
+            XCTAssertEqual(TabKind.file.label, "File")
+        }
     }
 
     func testAccessorsOnlyMatchTheirCase() {
@@ -103,6 +108,35 @@ final class TabTests: XCTestCase {
 
         XCTAssertEqual(decoded.customTitle, "Mi login")
         XCTAssertEqual(decoded.titleOverride, "Login")
+    }
+
+    func testBrowserTabMatcherFindsTheOpenSettingsTab() {
+        let chat = TabItem(tab: .chat(sessionID: "a"))
+        let settings = TabItem(tab: .browser(url: "https://mac.ts.net/settings", title: "OpenCode"))
+        let other = TabItem(tab: .browser(url: "https://example.com", title: "Example"))
+        let tabs = [chat, other, settings]
+
+        XCTAssertEqual(
+            BrowserTabMatcher.existingTabID(for: "https://mac.ts.net", in: tabs),
+            settings.id
+        )
+        XCTAssertNil(
+            BrowserTabMatcher.existingTabID(for: "https://other.ts.net", in: tabs)
+        )
+        XCTAssertNil(
+            BrowserTabMatcher.existingTabID(for: "", in: tabs)
+        )
+    }
+
+    func testBrowserTabMatcherPrefersTheExactTabOverAnEarlierSameOriginOne() {
+        let otherPage = TabItem(tab: .browser(url: "https://mac.ts.net/other", title: "Other"))
+        let settings = TabItem(tab: .browser(url: "https://mac.ts.net", title: "OpenCode"))
+        let tabs = [otherPage, settings]
+
+        XCTAssertEqual(
+            BrowserTabMatcher.existingTabID(for: "https://mac.ts.net", in: tabs),
+            settings.id
+        )
     }
 
     func testTabItemDecodesWorkspaceWithoutCustomTitle() throws {

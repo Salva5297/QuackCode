@@ -65,35 +65,49 @@ final class ChatMessageParserTests: XCTestCase {
     }
 
     func testAssistantReasoningAndToolParts() {
-        let messages = ChatMessageParser.messages(from: [
-            Fixture.json("""
-            {"id":"m","type":"assistant","content":[
-              {"type":"reasoning","text":"pienso"},
-              {"type":"tool","name":"bash","state":{"input":{"command":"ls"}}},
-              {"type":"tool","name":"bash","state":{"status":"error","error":{"message":"boom"}}},
-              {"type":"tool","name":"bash"}
-            ]}
-            """)
-        ])
+        func text() -> String {
+            let messages = ChatMessageParser.messages(from: [
+                Fixture.json("""
+                {"id":"m","type":"assistant","content":[
+                  {"type":"reasoning","text":"pienso"},
+                  {"type":"tool","name":"bash","state":{"input":{"command":"ls"}}},
+                  {"type":"tool","name":"bash","state":{"status":"error","error":{"message":"boom"}}},
+                  {"type":"tool","name":"bash"}
+                ]}
+                """)
+            ])
+            return messages.first?.text ?? ""
+        }
 
-        let text = messages.first?.text ?? ""
-        XCTAssertTrue(text.contains("Razonamiento: pienso"))
-        XCTAssertTrue(text.contains("Herramienta bash: ls"))
-        XCTAssertTrue(text.contains("Herramienta bash falló: boom"))
-        XCTAssertTrue(text.contains("Herramienta bash"))
+        withLanguage(.spanish) {
+            let value = text()
+            XCTAssertTrue(value.contains("Razonamiento: pienso"))
+            XCTAssertTrue(value.contains("Herramienta bash: ls"))
+            XCTAssertTrue(value.contains("Herramienta bash falló: boom"))
+            XCTAssertTrue(value.contains("Herramienta bash"))
+        }
+        withLanguage(.english) {
+            let value = text()
+            XCTAssertTrue(value.contains("Reasoning: pienso"))
+            XCTAssertTrue(value.contains("Tool bash: ls"))
+            XCTAssertTrue(value.contains("Tool bash failed: boom"))
+            XCTAssertTrue(value.contains("Tool bash"))
+        }
     }
 
     func testSystemShellAndCompaction() {
-        let messages = ChatMessageParser.messages(from: [
-            Fixture.json(#"{"id":"s","type":"system","text":"aviso"}"#),
-            Fixture.json(#"{"id":"sh","type":"shell","command":"ls","output":{"content":"a\nb"}}"#),
-            Fixture.json(#"{"id":"c","type":"compaction","summary":"resumen"}"#)
-        ])
+        withLanguage(.spanish) {
+            let messages = ChatMessageParser.messages(from: [
+                Fixture.json(#"{"id":"s","type":"system","text":"aviso"}"#),
+                Fixture.json(#"{"id":"sh","type":"shell","command":"ls","output":{"content":"a\nb"}}"#),
+                Fixture.json(#"{"id":"c","type":"compaction","summary":"resumen"}"#)
+            ])
 
-        XCTAssertEqual(messages.map(\.role), [.system, .tool, .system])
-        XCTAssertEqual(messages[0].text, "aviso")
-        XCTAssertEqual(messages[1].text, "ls\na\nb")
-        XCTAssertEqual(messages[2].text, "Compactación: resumen")
+            XCTAssertEqual(messages.map(\.role), [.system, .tool, .system])
+            XCTAssertEqual(messages[0].text, "aviso")
+            XCTAssertEqual(messages[1].text, "ls\na\nb")
+            XCTAssertEqual(messages[2].text, "Compactación: resumen")
+        }
     }
 
     func testShellOutputAsPlainString() {
@@ -386,11 +400,20 @@ final class ServerSessionTests: XCTestCase {
     }
 
     func testChatStatusLabels() {
-        XCTAssertEqual(ChatStatus.unknown.label, "Sin estado")
-        XCTAssertEqual(ChatStatus.idle.label, "En espera")
-        XCTAssertEqual(ChatStatus.running.label, "Ejecutando")
-        XCTAssertEqual(ChatStatus.awaitingPermission.label, "Pide permiso")
-        XCTAssertEqual(ChatStatus.failed("roto").label, "Error: roto")
+        withLanguage(.spanish) {
+            XCTAssertEqual(ChatStatus.unknown.label, "Sin estado")
+            XCTAssertEqual(ChatStatus.idle.label, "En espera")
+            XCTAssertEqual(ChatStatus.running.label, "Ejecutando")
+            XCTAssertEqual(ChatStatus.awaitingPermission.label, "Pide permiso")
+            XCTAssertEqual(ChatStatus.failed("roto").label, "Error: roto")
+        }
+        withLanguage(.english) {
+            XCTAssertEqual(ChatStatus.unknown.label, "No state")
+            XCTAssertEqual(ChatStatus.idle.label, "Idle")
+            XCTAssertEqual(ChatStatus.running.label, "Running")
+            XCTAssertEqual(ChatStatus.awaitingPermission.label, "Waiting for permission")
+            XCTAssertEqual(ChatStatus.failed("roto").label, "Error: roto")
+        }
 
         XCTAssertTrue(ChatStatus.running.isRunning)
         XCTAssertFalse(ChatStatus.idle.isRunning)
@@ -531,46 +554,52 @@ final class ServerCatalogTests: XCTestCase {
 
 final class ChatCompactionTests: XCTestCase {
     func testRunningCompactionIsShownWhileItSummarises() throws {
-        let messages = ChatMessageParser.messages(from: [
-            Fixture.json(#"{"id":"u","type":"user","text":"compacta","time":{"created":1}}"#),
-            Fixture.json("""
-            {"id":"c","type":"compaction","status":"running","reason":"manual",
-             "summary":"","time":{"created":2}}
-            """)
-        ])
+        try withLanguage(.spanish) {
+            let messages = ChatMessageParser.messages(from: [
+                Fixture.json(#"{"id":"u","type":"user","text":"compacta","time":{"created":1}}"#),
+                Fixture.json("""
+                {"id":"c","type":"compaction","status":"running","reason":"manual",
+                 "summary":"","time":{"created":2}}
+                """)
+            ])
 
-        let message = try XCTUnwrap(messages.last)
-        XCTAssertEqual(message.role, .system)
-        XCTAssertEqual(message.compaction, .running)
-        XCTAssertEqual(message.blocks.first?.status, .running)
-        XCTAssertFalse(message.isFinished)
-        XCTAssertFalse(ChatRunState.isFinished(messages))
-        XCTAssertEqual(message.text, "Compactando la conversación…")
+            let message = try XCTUnwrap(messages.last)
+            XCTAssertEqual(message.role, .system)
+            XCTAssertEqual(message.compaction, .running)
+            XCTAssertEqual(message.blocks.first?.status, .running)
+            XCTAssertFalse(message.isFinished)
+            XCTAssertFalse(ChatRunState.isFinished(messages))
+            XCTAssertEqual(message.text, "Compactando la conversación…")
+        }
     }
 
     func testFailedCompactionSaysWhy() throws {
-        let messages = ChatMessageParser.messages(from: [
-            Fixture.json("""
-            {"id":"c","type":"compaction","status":"failed","reason":"manual",
-             "error":{"type":"provider","message":"sin cuota"},"time":{"created":2}}
-            """)
-        ])
+        try withLanguage(.spanish) {
+            let messages = ChatMessageParser.messages(from: [
+                Fixture.json("""
+                {"id":"c","type":"compaction","status":"failed","reason":"manual",
+                 "error":{"type":"provider","message":"sin cuota"},"time":{"created":2}}
+                """)
+            ])
 
-        let message = try XCTUnwrap(messages.first)
-        XCTAssertEqual(message.compaction, .failed("sin cuota"))
-        XCTAssertEqual(message.blocks.first?.status, .failed("sin cuota"))
-        XCTAssertEqual(message.blocks.first?.body, "La compactación falló: sin cuota")
-        XCTAssertEqual(message.text, "La compactación falló: sin cuota")
+            let message = try XCTUnwrap(messages.first)
+            XCTAssertEqual(message.compaction, .failed("sin cuota"))
+            XCTAssertEqual(message.blocks.first?.status, .failed("sin cuota"))
+            XCTAssertEqual(message.blocks.first?.body, "La compactación falló: sin cuota")
+            XCTAssertEqual(message.text, "La compactación falló: sin cuota")
+        }
     }
 
     func testCompletedCompactionWithoutSummaryStillShows() throws {
-        let messages = ChatMessageParser.messages(from: [
-            Fixture.json(#"{"id":"c","type":"compaction","status":"completed","reason":"manual","summary":"","time":{"created":2}}"#)
-        ])
+        try withLanguage(.spanish) {
+            let messages = ChatMessageParser.messages(from: [
+                Fixture.json(#"{"id":"c","type":"compaction","status":"completed","reason":"manual","summary":"","time":{"created":2}}"#)
+            ])
 
-        let message = try XCTUnwrap(messages.first)
-        XCTAssertEqual(message.compaction, .completed)
-        XCTAssertEqual(message.text, "Conversación compactada")
+            let message = try XCTUnwrap(messages.first)
+            XCTAssertEqual(message.compaction, .completed)
+            XCTAssertEqual(message.text, "Conversación compactada")
+        }
     }
 
     func testFinishedCompactionEndsTheTurn() {

@@ -189,12 +189,16 @@ final class PermissionNotifier: NSObject, UNUserNotificationCenterDelegate {
         var failed = false
 
         for (sessionID, title) in chats {
+            if Task.isCancelled { return }
             do {
                 let values = try await context.client.pendingPermissions(sessionID: sessionID)
                 found += values.map {
                     PendingPermissionAlert(permission: $0, chatTitle: title, serverName: context.name)
                 }
             } catch {
+                // The background task expired: there is no point in asking
+                // the remaining sessions nor in syncing a partial list.
+                if Task.isCancelled { return }
                 // A server that does not answer is not a server without
                 // permissions. Bringing the list in line with an empty one
                 // withdrew every notification that was still waiting, which is
@@ -202,6 +206,8 @@ final class PermissionNotifier: NSObject, UNUserNotificationCenterDelegate {
                 failed = true
             }
         }
+
+        if Task.isCancelled { return }
 
         if failed {
             for alert in found {

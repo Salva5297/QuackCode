@@ -51,6 +51,9 @@ final class ChatSessionModel: ObservableObject {
     /// turn, the reconnection and the pull-to-refresh may find each other, and
     /// two readings at once left the thread jumping back and forth.
     private var isRefreshing = false
+    /// When the title and selection were last read from the server, so that
+    /// opening a tab again does not ask for them every time.
+    private var lastInfoRefresh: Date?
     /// Number of the turn: it goes up in `markTurnStarted` and every end
     /// notice refers to its own, so the notice of a finished turn never
     /// closes the next one.
@@ -118,7 +121,7 @@ final class ChatSessionModel: ObservableObject {
 
     init(sessionID: String, title: String? = nil) {
         self.sessionID = sessionID
-        self.title = title ?? "Sesión"
+        self.title = title ?? L("Sesión", "Session")
     }
 
     /// The thread with the stream's steps on top. `messages` is still the
@@ -310,6 +313,7 @@ final class ChatSessionModel: ObservableObject {
 
     func refreshInfo(client: OpenCodeClient) async {
         guard let info = try? await client.session(id: sessionID) else { return }
+        lastInfoRefresh = Date()
 
         // The title is announced only when it really changed: it is written in
         // the tab, and writing it again on every reading (every 1.5 s while the
@@ -328,7 +332,12 @@ final class ChatSessionModel: ObservableObject {
     }
 
     func load(client: OpenCodeClient) async {
-        await refreshInfo(client: client)
+        // Switching tabs or returning to a tab called `refreshInfo` every time:
+        // the title and selection barely change, so a recent reading is reused.
+        if lastInfoRefresh == nil
+            || Date().timeIntervalSince(lastInfoRefresh ?? .distantPast) >= 30 {
+            await refreshInfo(client: client)
+        }
         guard !loaded else { return }
         await refresh(client: client)
         await refreshPermissions(client: client)
@@ -460,9 +469,15 @@ final class ChatSessionModel: ObservableObject {
 
         // The same list is not published again: with the poll every 1.5 s the
         // chat was invalidated for nothing.
+        let wasWaiting = status.isAwaitingPermission
         if values != permissions { permissions = values }
-        if !values.isEmpty, status != .awaitingPermission {
-            status = .awaitingPermission
+        let next = PermissionSync.nextStatus(current: status, hasPermissions: !values.isEmpty)
+        if next != status { status = next }
+        if values.isEmpty, wasWaiting {
+            // The permission was answered from another client: the thread
+            // decides whether the turn carries on or has finished.
+            reconcileStatus()
+            if isCompacting, status == .idle { status = .running }
         }
     }
 
