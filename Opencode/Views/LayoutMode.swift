@@ -25,11 +25,11 @@ enum LayoutMode: Equatable {
     var label: String {
         switch self {
         case .folded:
-            return "Pantalla externa"
+            return L("Pantalla externa", "Outer display")
         case .semiOpen:
-            return "Pantalla vertical"
+            return L("Pantalla vertical", "Portrait display")
         case .open:
-            return "Abierto"
+            return L("Abierto", "Open")
         }
     }
 }

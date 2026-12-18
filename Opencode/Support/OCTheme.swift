@@ -1,4 +1,14 @@
 import SwiftUI
+import Observation
+
+/// The chosen palette, observable so every view that reads `OCTheme`'s colours
+/// is drawn again as soon as the style changes in Settings.
+@Observable
+final class OCThemeStore {
+    static let shared = OCThemeStore()
+    var style: ColorStyleChoice = ColorStyleChoice.stored()
+    private init() {}
+}
 
 /// Visual identity taken from OpenCode v2's site: near-black canvas, a single
 /// monospaced typeface, 1 px rules instead of shadows, almost square corners
@@ -6,7 +16,14 @@ import SwiftUI
 enum OCTheme {
     /// The colour style chosen in Settings. The palette below is read from it,
     /// so every view that uses `OCTheme` changes with the style.
-    static var style: ColorStyleChoice = ColorStyleChoice.stored()
+    static var style: ColorStyleChoice {
+        get { OCThemeStore.shared.style }
+        set { OCThemeStore.shared.style = newValue }
+    }
+
+    /// The palette is dark: the system controls and status bar stay light.
+    /// Paper is the light one and switches them to their light appearance.
+    static var isDark: Bool { style.palette.isDark }
 
     // Surfaces (the site's neutral scale, or the icon's night sky)
     static var canvas: Color { style.palette.canvas }

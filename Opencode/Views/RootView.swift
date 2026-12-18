@@ -100,7 +100,7 @@ struct RootView: View {
                 .frame(width: 1, height: 1)
                 .opacity(0.01)
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(OCTheme.isDark ? .dark : .light)
     }
 
     /// Main column: the system navigation bar carries the title and the
@@ -166,7 +166,7 @@ struct RootView: View {
             }
             .toolbarBackground(OCTheme.canvas, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarColorScheme(OCTheme.isDark ? .dark : .light, for: .navigationBar)
         }
     }
 
@@ -256,7 +256,7 @@ struct RootView: View {
         VStack(spacing: 10) {
             ProgressView()
                 .tint(OCTheme.textSecondary)
-            OCEyebrow(text: "Preparando pestaña")
+            OCEyebrow(text: model.t("Preparando pestaña", "Preparing tab"))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(OCTheme.canvas)

@@ -49,7 +49,7 @@ struct ServersSheet: View {
             }
             .toolbarBackground(OCTheme.canvas, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarColorScheme(OCTheme.isDark ? .dark : .light, for: .navigationBar)
         }
         .presentationBackground(OCTheme.canvas)
         .sheet(isPresented: $showPair) {

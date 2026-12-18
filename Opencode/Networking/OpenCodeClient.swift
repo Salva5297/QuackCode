@@ -4,6 +4,9 @@ enum OpenCodeClientError: LocalizedError {
     case invalidConfiguration(String)
     case http(Int, String)
     case transport(String)
+    /// A `URLSession` failure kept as it came, so its text follows a change
+    /// of language instead of staying in the one it was thrown in.
+    case network(URLError)
     case malformed(String)
 
     var errorDescription: String? {
@@ -39,6 +42,8 @@ enum OpenCodeClientError: LocalizedError {
             )
         case .transport(let message):
             return message
+        case .network(let error):
+            return ErrorText.localized(error)
         case .malformed(let message):
             return L("Respuesta inesperada: \(message)", "Unexpected response: \(message)")
         }
@@ -49,7 +54,7 @@ enum OpenCodeClientError: LocalizedError {
     /// A wrong URL, a missing file or a malformed answer is not retried.
     var isTransient: Bool {
         switch self {
-        case .transport:
+        case .transport, .network:
             return true
         case .http(let code, _):
             return code == 408 || code == 429 || (500..<600).contains(code)
@@ -126,9 +131,7 @@ struct OpenCodeClient {
             let (data, response) = try await URLSession.shared.data(for: request)
 
             guard let http = response as? HTTPURLResponse else {
-                throw OpenCodeClientError.transport(
-                    L("Sin respuesta HTTP del servidor.", "No HTTP response from the server.")
-                )
+                throw OpenCodeClientError.network(URLError(.badServerResponse))
             }
 
             guard (200..<300).contains(http.statusCode) else {
@@ -140,10 +143,13 @@ struct OpenCodeClient {
         } catch let error as OpenCodeClientError {
             throw error
         } catch {
-            if (error as? URLError)?.code == .cancelled {
-                throw error
+            if let urlError = error as? URLError {
+                if urlError.code == .cancelled {
+                    throw urlError
+                }
+                throw OpenCodeClientError.network(urlError)
             }
-            throw OpenCodeClientError.transport(error.localizedDescription)
+            throw OpenCodeClientError.transport(ErrorText.localized(error))
         }
     }
 

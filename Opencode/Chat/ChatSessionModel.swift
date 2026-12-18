@@ -14,6 +14,9 @@ final class ChatSessionModel: ObservableObject {
     @Published var draft: String = ""
     @Published var isSending = false
     @Published var lastError: String?
+    /// The failure behind `lastError`, kept so its text can follow a change
+    /// of language.
+    private var lastFailure: Error?
     @Published var loaded = false
 
     /// Tokens the conversation's context occupies. The limit comes from the
@@ -114,6 +117,35 @@ final class ChatSessionModel: ObservableObject {
 
     var hasPendingSubagents: Bool { heldBySubagents }
 
+    private func setError(_ error: Error) {
+        lastFailure = error
+        lastError = ErrorText.localized(error)
+    }
+
+    /// Clears the visible error and the failure kept behind it.
+    private func clearError() {
+        lastFailure = nil
+        if lastError != nil { lastError = nil }
+    }
+
+    /// Rewrites the visible error in the app's new language.
+    func relocalizeError() {
+        guard lastError != nil, let lastFailure else { return }
+        let message = ErrorText.localized(lastFailure)
+        if message != lastError { lastError = message }
+    }
+
+    /// The chat's title in the app's language: a chat with no title from the
+    /// server uses "Sesión" or "Session" and it has to follow a change of
+    /// language in notifications and the Dynamic Island too.
+    private var displayTitle: String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == "Sesión" || trimmed == "Session" {
+            return L("Sesión", "Session")
+        }
+        return title
+    }
+
     var onTitleChange: ((String) -> Void)?
     /// El turno acaba de terminar, con lo que pasó: la app lo avisa con una
     /// notificación cuando no lo está mirando.
@@ -180,7 +212,7 @@ final class ChatSessionModel: ObservableObject {
         if turn.isActive {
             TurnLiveActivity.shared.report(
                 sessionID: sessionID,
-                chatTitle: title,
+                chatTitle: displayTitle,
                 turn: turn,
                 waiting: !permissions.isEmpty
             )
@@ -246,7 +278,7 @@ final class ChatSessionModel: ObservableObject {
             }
 
             if !loaded { loaded = true }
-            if lastError != nil { lastError = nil }
+            if lastError != nil { clearError() }
 
             // El subagente terminó y su informe ya está en el hilo (o el
             // agente principal ya respondió): la espera del despertar terminó.
@@ -268,7 +300,8 @@ final class ChatSessionModel: ObservableObject {
                 turnStartedAt = nil
             }
         } catch {
-            let message = error.localizedDescription
+            lastFailure = error
+            let message = ErrorText.localized(error)
             if message != lastError { lastError = message }
         }
     }
@@ -374,12 +407,12 @@ final class ChatSessionModel: ObservableObject {
     /// Changes the model and its power level (variant) on the server.
     func switchModel(_ ref: ModelRef, client: OpenCodeClient) async {
         isSwitching = true
-        lastError = nil
+        clearError()
         do {
             try await client.switchModel(sessionID: sessionID, model: ref)
             model = ref
         } catch {
-            lastError = error.localizedDescription
+            setError(error)
         }
         isSwitching = false
     }
@@ -387,12 +420,12 @@ final class ChatSessionModel: ObservableObject {
     /// Changes the agent on the server.
     func switchAgent(_ id: String, client: OpenCodeClient) async {
         isSwitching = true
-        lastError = nil
+        clearError()
         do {
             try await client.switchAgent(sessionID: sessionID, agent: id)
             agentID = id
         } catch {
-            lastError = error.localizedDescription
+            setError(error)
         }
         isSwitching = false
     }
@@ -404,14 +437,14 @@ final class ChatSessionModel: ObservableObject {
         guard !text.isEmpty, !isSending else { return }
 
         isSending = true
-        lastError = nil
+        clearError()
 
         do {
             try await client.runCommand(sessionID: sessionID, name: command.name, text: text)
             draft = ""
             await refresh(client: client)
         } catch {
-            lastError = error.localizedDescription
+            setError(error)
         }
 
         isSending = false
@@ -422,7 +455,7 @@ final class ChatSessionModel: ObservableObject {
         guard !text.isEmpty, !isSending else { return }
 
         isSending = true
-        lastError = nil
+        clearError()
 
         // El turno empieza ya en la app, antes de `POST /prompt`: los eventos
         // del servidor pueden llegar mientras la petición y la primera lectura
@@ -438,7 +471,7 @@ final class ChatSessionModel: ObservableObject {
             draft = ""
             await refresh(client: client)
         } catch {
-            lastError = error.localizedDescription
+            setError(error)
             cancelTurnStart()
             status = previousStatus
         }
@@ -453,7 +486,7 @@ final class ChatSessionModel: ObservableObject {
         guard !isSending else { return }
 
         isSending = true
-        lastError = nil
+        clearError()
 
         let previousStatus = status
         compactionBaseline = messages.last(where: { $0.compaction != nil })?.id
@@ -466,7 +499,7 @@ final class ChatSessionModel: ObservableObject {
             draft = ""
             await refresh(client: client)
         } catch {
-            lastError = error.localizedDescription
+            setError(error)
             cancelTurnStart()
             status = previousStatus
         }
@@ -486,7 +519,7 @@ final class ChatSessionModel: ObservableObject {
                 status = .running
             }
         } catch {
-            lastError = error.localizedDescription
+            setError(error)
         }
     }
 
@@ -524,7 +557,7 @@ final class ChatSessionModel: ObservableObject {
 
     func markRunning() {
         status = .running
-        lastError = nil
+        clearError()
     }
 
     /// The main session started, or was woken by a subagent report.
@@ -551,7 +584,7 @@ final class ChatSessionModel: ObservableObject {
         if !status.isRunning && !status.isAwaitingPermission {
             markRunning()
         }
-        if inserted { lastError = nil }
+        if inserted { clearError() }
     }
 
     /// A child session ended its execution. Its report wakes the main agent:
@@ -780,10 +813,10 @@ final class ChatSessionModel: ObservableObject {
         // Si el servidor no la mandó, al menos se dice, en vez de dejar el
         // chat en «en espera» como si no hubiera nada que esperar.
         if !threadHasResult, lastError == nil {
-            lastError = L(
-                "El servidor no ha enviado la respuesta de este turno.",
-                "The server has not sent this turn's answer."
-            )
+            setError(MessageError(
+                spanish: "El servidor no ha enviado la respuesta de este turno.",
+                english: "The server has not sent this turn's answer."
+            ))
         }
 
         markIdle()

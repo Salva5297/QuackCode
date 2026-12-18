@@ -91,7 +91,7 @@ struct ChatPane: View {
                 Spacer()
 
                 if chat.status.isRunning {
-                    Button("stop") {
+                    Button(app.t("parar", "stop")) {
                         Task { await app.interrupt(sessionID: chat.sessionID) }
                     }
                     .buttonStyle(OCGhostButtonStyle())
@@ -297,7 +297,7 @@ struct ChatPane: View {
                 helpLine(
                     "play.circle",
                     app.t(
-                        "Al enviar, la cabecera dice qué está haciendo y su «stop» lo detiene.",
+                        "Al enviar, la cabecera dice qué está haciendo y su «parar» lo detiene.",
                         "When you send, the header says what it is doing, and its “stop” stops it."
                     )
                 )
@@ -535,9 +535,9 @@ struct ChatPane: View {
                     select(model, variant: nil)
                 } label: {
                     if chat.model?.variant == nil {
-                        Label("default", systemImage: "checkmark")
+                        Label(app.t("por defecto", "default"), systemImage: "checkmark")
                     } else {
-                        Text("default")
+                        Text(app.t("por defecto", "default"))
                     }
                 }
 
@@ -555,7 +555,7 @@ struct ChatPane: View {
             } label: {
                 configChip(
                     symbol: "gauge.with.dots.needle.50percent",
-                    text: chat.model?.variant ?? "default"
+                    text: chat.model?.variant ?? app.t("por defecto", "default")
                 )
             }
         }
@@ -931,9 +931,9 @@ struct ChatPane: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(app.t("Dictado", "Dictation"))
 
-        case .unavailable(let message):
+        case .unavailable(let error):
             HStack(spacing: 8) {
-                Text(message)
+                Text(ErrorText.localized(error))
                     .font(OCTheme.mono(10))
                     .foregroundStyle(OCTheme.amber)
                     .lineLimit(3)
@@ -1071,7 +1071,7 @@ struct ChatMessageRow: View, Equatable {
 
     private var userRow: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("user")
+            Text(app.t("usuario", "user"))
                 .font(OCTheme.mono(10, weight: .semibold))
                 .textCase(.uppercase)
                 .tracking(1.2)

@@ -50,6 +50,10 @@ final class TerminalSession: ObservableObject {
     @Published var title: String
     @Published var status: TerminalStatus
     @Published var lastError: String?
+    /// The failures behind the visible error and a disconnected status, kept
+    /// so their text follows a change of language.
+    private var lastFailure: Error?
+    private var disconnectFailure: Error?
 
     /// The app's own keyboard in view.
     @Published var showsKeyboard = false
@@ -241,7 +245,10 @@ final class TerminalSession: ObservableObject {
         }
 
         guard let request else {
-            status = .disconnected(L("La URL de la terminal no es válida.", "The terminal URL is not valid."))
+            setDisconnected(MessageError(
+                spanish: "La URL de la terminal no es válida.",
+                english: "The terminal URL is not valid."
+            ))
             return
         }
 
@@ -254,7 +261,7 @@ final class TerminalSession: ObservableObject {
             if !self.status.isLive {
                 self.status = .running
             }
-            self.lastError = nil
+            self.clearLastError()
         }
 
         socket.onData = { [weak self] data in
@@ -284,12 +291,12 @@ final class TerminalSession: ObservableObject {
             self.status = .exited(code)
         }
 
-        socket.onClosed = { [weak self] message in
-            self?.handleClosed(message)
+        socket.onClosed = { [weak self] error in
+            self?.handleClosed(error)
         }
 
-        socket.onError = { [weak self] message in
-            self?.lastError = message
+        socket.onError = { [weak self] error in
+            self?.setLastError(error)
         }
 
         socket.connect(request: request)
@@ -399,7 +406,37 @@ final class TerminalSession: ObservableObject {
         }
     }
 
-    private func handleClosed(_ message: String?) {
+    private func setLastError(_ error: Error) {
+        lastFailure = error
+        lastError = ErrorText.localized(error)
+    }
+
+    private func clearLastError() {
+        lastFailure = nil
+        if lastError != nil { lastError = nil }
+    }
+
+    /// Shows the terminal as disconnected with a failure, keeping it so the
+    /// text follows a change of language.
+    private func setDisconnected(_ failure: Error) {
+        disconnectFailure = failure
+        status = .disconnected(ErrorText.localized(failure))
+    }
+
+    /// Rewrites the visible error and the disconnection in the app's new
+    /// language.
+    func relocalizeError() {
+        if let lastFailure {
+            let message = ErrorText.localized(lastFailure)
+            if message != lastError { lastError = message }
+        }
+        if let disconnectFailure, case .disconnected(let message) = status {
+            let text = ErrorText.localized(disconnectFailure)
+            if text != message { status = .disconnected(text) }
+        }
+    }
+
+    private func handleClosed(_ failure: Error?) {
         if let socket {
             socket.onData = nil
             socket.onCursor = nil
@@ -434,11 +471,17 @@ final class TerminalSession: ObservableObject {
                        self.backend.lookupFailureMeansExit(code) {
                         self.status = .exited(nil)
                     } else {
-                        self.status = .disconnected(message ?? L("La conexión se cerró.", "The connection closed."))
+                        self.setDisconnected(failure ?? MessageError(
+                            spanish: "La conexión se cerró.",
+                            english: "The connection closed."
+                        ))
                         self.scheduleReconnect()
                     }
                 } catch {
-                    self.status = .disconnected(message ?? L("La conexión se cerró.", "The connection closed."))
+                    self.setDisconnected(failure ?? MessageError(
+                        spanish: "La conexión se cerró.",
+                        english: "The connection closed."
+                    ))
                     self.scheduleReconnect()
                 }
                 return
@@ -459,11 +502,17 @@ final class TerminalSession: ObservableObject {
                    self.backend.lookupFailureMeansExit(code) {
                     self.status = .exited(nil)
                 } else {
-                    self.status = .disconnected(message ?? L("La conexión se cerró.", "The connection closed."))
+                    self.setDisconnected(failure ?? MessageError(
+                        spanish: "La conexión se cerró.",
+                        english: "The connection closed."
+                    ))
                     self.scheduleReconnect()
                 }
             } catch {
-                self.status = .disconnected(message ?? L("La conexión se cerró.", "The connection closed."))
+                self.setDisconnected(failure ?? MessageError(
+                    spanish: "La conexión se cerró.",
+                    english: "The connection closed."
+                ))
                 self.scheduleReconnect()
             }
         }
@@ -472,7 +521,7 @@ final class TerminalSession: ObservableObject {
     /// Reconnects by hand, with a fresh retry budget.
     func reconnect(client: OpenCodeClient) {
         reconnectAttempt = 0
-        lastError = nil
+        clearLastError()
         disconnect()
         connect(client: client)
     }
@@ -486,7 +535,10 @@ final class TerminalSession: ObservableObject {
         // After several attempts it stops retrying and shows the reason: an
         // endless loop of connections fixes nothing and hides the error.
         guard reconnectAttempt <= 6 else {
-            status = .disconnected(lastError ?? L("No se pudo conectar con la terminal.", "Could not connect to the terminal."))
+            setDisconnected(lastFailure ?? MessageError(
+                spanish: "No se pudo conectar con la terminal.",
+                english: "Could not connect to the terminal."
+            ))
             return
         }
 
@@ -533,7 +585,7 @@ final class TerminalSession: ObservableObject {
         }
         sshConnection = connection
         status = .connecting
-        lastError = nil
+        clearLastError()
         connection.connect()
     }
 
@@ -543,7 +595,7 @@ final class TerminalSession: ObservableObject {
         guard sshProfile != nil, !isClosed else { return }
         disconnect()
         status = .connecting
-        lastError = nil
+        clearLastError()
         connectSSH()
     }
 
@@ -551,12 +603,12 @@ final class TerminalSession: ObservableObject {
         switch state {
         case .connected:
             status = .running
-            lastError = nil
+            clearLastError()
         case .exited(let code):
             status = .exited(code)
             sshConnection = nil
-        case .failed(let message):
-            status = .disconnected(message)
+        case .failed(let error):
+            setDisconnected(error)
             sshConnection = nil
         }
     }

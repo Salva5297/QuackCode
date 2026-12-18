@@ -20,7 +20,7 @@ enum TerminalKeyboardModifier: Hashable, CaseIterable {
     var label: String {
         switch self {
         case .control: return "control"
-        case .option: return "alt"
+        case .option: return L("opción", "option")
         case .shift: return "shift"
         case .command: return "command"
         }
@@ -39,12 +39,15 @@ enum TerminalKeyboardCommand: Hashable {
 
 /// One key of the own keyboard: label, relative weight and action.
 struct TerminalKeyboardKey: Identifiable, Hashable {
-    let id = UUID()
+    /// Stable across draws: a new UUID on every row build made SwiftUI think
+    /// every key was new whenever the terminal redrew.
+    let id: String
     let title: String
     let weight: CGFloat
     let command: TerminalKeyboardCommand
 
     init(title: String, weight: CGFloat = 1, command: TerminalKeyboardCommand) {
+        self.id = "\(title)|\(String(reflecting: command))"
         self.title = title
         self.weight = weight
         self.command = command
@@ -53,9 +56,12 @@ struct TerminalKeyboardKey: Identifiable, Hashable {
 
 /// A row of the own keyboard.
 struct TerminalKeyboardRow: Identifiable, Hashable {
-    let id = UUID()
     let height: CGFloat
     let keys: [TerminalKeyboardKey]
+
+    /// Derived from its keys, so a row is not rebuilt as a new one on every
+    /// draw of the keyboard.
+    var id: String { keys.map(\.id).joined(separator: ",") }
 }
 
 /// Layout of the own keyboard. It is the same one the app draws: a function
@@ -83,10 +89,10 @@ enum TerminalKeyboardLayout {
             TerminalKeyboardRow(height: rowHeight, keys: [
                 TerminalKeyboardKey(title: "esc", command: chord("esc")),
                 TerminalKeyboardKey(title: "tab", command: chord("tab")),
-                TerminalKeyboardKey(title: "inicio", command: chord("home")),
-                TerminalKeyboardKey(title: "fin", command: chord("end")),
-                TerminalKeyboardKey(title: "re pág", command: chord("pageup")),
-                TerminalKeyboardKey(title: "av pág", command: chord("pagedown"))
+                TerminalKeyboardKey(title: L("inicio", "home"), command: chord("home")),
+                TerminalKeyboardKey(title: L("fin", "end"), command: chord("end")),
+                TerminalKeyboardKey(title: L("re pág", "pg up"), command: chord("pageup")),
+                TerminalKeyboardKey(title: L("av pág", "pg dn"), command: chord("pagedown"))
             ]),
             TerminalKeyboardRow(height: rowHeight, keys: [
                 TerminalKeyboardKey(title: "⌃", command: .modifier(.control)),
@@ -105,9 +111,9 @@ enum TerminalKeyboardLayout {
                 TerminalKeyboardKey(title: "⌫", command: chord("backspace"))
             ]),
             TerminalKeyboardRow(height: 44, keys: [
-                TerminalKeyboardKey(title: "⌨ sistema", weight: 2, command: .system),
-                TerminalKeyboardKey(title: "pegar", weight: 1.4, command: .paste),
-                TerminalKeyboardKey(title: "espacio", weight: 4, command: chord("space")),
+                TerminalKeyboardKey(title: L("⌨ sistema", "⌨ system"), weight: 2, command: .system),
+                TerminalKeyboardKey(title: L("pegar", "paste"), weight: 1.4, command: .paste),
+                TerminalKeyboardKey(title: L("espacio", "space"), weight: 4, command: chord("space")),
                 TerminalKeyboardKey(title: "⏎", weight: 2, command: chord("return"))
             ])
         ]
@@ -205,7 +211,9 @@ struct TerminalKeyBar: View {
                     showKeyboard.toggle()
                 } label: {
                     keyLabel(
-                        showKeyboard ? "⌨ ocultar" : "⌨ propio",
+                        showKeyboard
+                            ? L("⌨ ocultar", "⌨ hide")
+                            : L("⌨ propio", "⌨ own"),
                         active: showKeyboard
                     )
                 }
@@ -229,7 +237,7 @@ struct TerminalKeyBar: View {
             TerminalKeyboardKey(title: "→", command: .arrow("right")),
             TerminalKeyboardKey(title: "⌫", command: chord("backspace")),
             TerminalKeyboardKey(title: "⏎", command: chord("return")),
-            TerminalKeyboardKey(title: "pegar", command: .paste)
+            TerminalKeyboardKey(title: L("pegar", "paste"), command: .paste)
         ] + TerminalKeyboardLayout.functionKeys
     }
 

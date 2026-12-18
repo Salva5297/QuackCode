@@ -28,6 +28,26 @@ final class PermissionNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Last failure while answering from a notification, shown in Settings.
     private(set) var lastError: String?
+    /// The failure behind `lastError`, kept so its text follows a change of
+    /// language.
+    private var lastFailure: Error?
+
+    private func setLastError(_ error: Error) {
+        lastFailure = error
+        lastError = ErrorText.localized(error)
+    }
+
+    private func clearLastError() {
+        lastFailure = nil
+        lastError = nil
+    }
+
+    /// Rewrites the visible error in the app's new language.
+    func relocalizeError() {
+        guard let lastFailure, lastError != nil else { return }
+        let message = ErrorText.localized(lastFailure)
+        if message != lastError { lastError = message }
+    }
 
     var isEnabled: Bool { PermissionAlerts.isEnabled() }
 
@@ -229,10 +249,10 @@ final class PermissionNotifier: NSObject, UNUserNotificationCenterDelegate {
             return false
         }
         guard let context = currentClient() else {
-            lastError = L(
-                "No hay servidor guardado para responder al permiso.",
-                "There is no saved server to answer the permission."
-            )
+            setLastError(MessageError(
+                spanish: "No hay servidor guardado para responder al permiso.",
+                english: "There is no saved server to answer the permission."
+            ))
             return false
         }
 
@@ -249,10 +269,10 @@ final class PermissionNotifier: NSObject, UNUserNotificationCenterDelegate {
                 requestID: alert.id,
                 reply: decision.decision
             )
-            lastError = nil
+            clearLastError()
             clear(id: alert.id)
         } catch {
-            lastError = error.localizedDescription
+            setLastError(error)
         }
 
         if task != .invalid { application.endBackgroundTask(task) }

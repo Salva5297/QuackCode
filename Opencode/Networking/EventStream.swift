@@ -223,7 +223,7 @@ final class EventStream {
         request: URLRequest,
         fallback: URLRequest? = nil,
         onEvent: @escaping @MainActor (ServerEvent) -> Void,
-        onState: @escaping @MainActor (Bool, String?) -> Void
+        onState: @escaping @MainActor (Bool, Error?) -> Void
     ) {
         stop()
 
@@ -249,7 +249,7 @@ final class EventStream {
         request: URLRequest,
         fallback: URLRequest?,
         onEvent: @escaping @MainActor (ServerEvent) -> Void,
-        onState: @escaping @MainActor (Bool, String?) -> Void
+        onState: @escaping @MainActor (Bool, Error?) -> Void
     ) async {
         var attempt = 0
         var current = request
@@ -309,14 +309,14 @@ final class EventStream {
                 if case let OpenCodeClientError.http(code, _) = error,
                    code == 401 || code == 403
                 {
-                    await onState(false, L(
-                        "No autorizado. Revisa la contraseña en Ajustes.",
-                        "Not authorised. Check the password in Settings."
+                    await onState(false, MessageError(
+                        spanish: "No autorizado. Revisa la contraseña en Ajustes.",
+                        english: "Not authorised. Check the password in Settings."
                     ))
                     break
                 }
 
-                await onState(false, error.localizedDescription)
+                await onState(false, error)
             }
 
             if Task.isCancelled { break }

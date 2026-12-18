@@ -11,11 +11,13 @@ import SwiftUI
 /// first; otherwise iOS transcribes it with its own service.
 @MainActor
 final class VoiceDictation: ObservableObject {
-    enum State: Equatable {
+    enum State {
         case idle
         case starting
         case listening
-        case unavailable(String)
+        /// A failure kept as it came, so its text follows a change of
+        /// language.
+        case unavailable(Error)
     }
 
     @Published private(set) var state: State = .idle
@@ -39,12 +41,30 @@ final class VoiceDictation: ObservableObject {
         recognizer = SFSpeechRecognizer(locale: Locale(identifier: language))
     }
 
-    var isListening: Bool { state == .listening }
-    var isBusy: Bool { state == .listening || state == .starting }
+    var isIdle: Bool {
+        if case .idle = state { return true }
+        return false
+    }
+
+    var isListening: Bool {
+        if case .listening = state { return true }
+        return false
+    }
+
+    var isBusy: Bool {
+        switch state {
+        case .starting, .listening:
+            return true
+        default:
+            return false
+        }
+    }
 
     /// Where a failure is said, or `nil` when dictation is going well.
     var failure: String? {
-        if case .unavailable(let message) = state { return message }
+        if case .unavailable(let error) = state {
+            return ErrorText.localized(error)
+        }
         return nil
     }
 
@@ -53,7 +73,7 @@ final class VoiceDictation: ObservableObject {
     /// Starts dictating. The composer is not touched: what was written stays
     /// and the transcript is added to it when dictation ends.
     func start() {
-        guard state == .idle || failure != nil else { return }
+        guard isIdle || failure != nil else { return }
 
         transcript = ""
         level = 0
@@ -64,7 +84,7 @@ final class VoiceDictation: ObservableObject {
                 try await authorize()
                 try begin()
             } catch {
-                finish(with: error.localizedDescription)
+                finish(with: error)
             }
         }
     }
@@ -95,27 +115,30 @@ final class VoiceDictation: ObservableObject {
             }
 
             guard status == .authorized else {
-                throw VoiceDictationError.denied(
-                    L("El dictado necesita el reconocimiento de voz. Actívalo en Ajustes › Privacidad › Reconocimiento de voz.", "Dictation needs speech recognition. Turn it on in Settings › Privacy › Speech Recognition.")
-                )
+                throw VoiceDictationError.denied(MessageError(
+                    spanish: "El dictado necesita el reconocimiento de voz. Actívalo en Ajustes › Privacidad › Reconocimiento de voz.",
+                    english: "Dictation needs speech recognition. Turn it on in Settings › Privacy › Speech Recognition."
+                ))
             }
         }
 
         if AVAudioApplication.shared.recordPermission != .granted {
             let granted = await AVAudioApplication.requestRecordPermission()
             guard granted else {
-                throw VoiceDictationError.denied(
-                    L("El dictado necesita el micrófono. Actívalo en Ajustes › Privacidad › Micrófono.", "Dictation needs the microphone. Turn it on in Settings › Privacy › Microphone.")
-                )
+                throw VoiceDictationError.denied(MessageError(
+                    spanish: "El dictado necesita el micrófono. Actívalo en Ajustes › Privacidad › Micrófono.",
+                    english: "Dictation needs the microphone. Turn it on in Settings › Privacy › Microphone."
+                ))
             }
         }
     }
 
     private func begin() throws {
         guard let recognizer, recognizer.isAvailable else {
-            throw VoiceDictationError.unavailable(
-                L("El dictado no está disponible ahora mismo. Inténtalo en un momento.", "Dictation is not available right now. Try again in a moment.")
-            )
+            throw VoiceDictationError.unavailable(MessageError(
+                spanish: "El dictado no está disponible ahora mismo. Inténtalo en un momento.",
+                english: "Dictation is not available right now. Try again in a moment."
+            ))
         }
 
         let session = AVAudioSession.sharedInstance()
@@ -173,7 +196,7 @@ final class VoiceDictation: ObservableObject {
         }
     }
 
-    private func finish(with failure: String?) {
+    private func finish(with failure: Error?) {
         limitTask?.cancel()
         limitTask = nil
         task?.cancel()
@@ -217,13 +240,13 @@ final class VoiceDictation: ObservableObject {
 }
 
 enum VoiceDictationError: LocalizedError {
-    case denied(String)
-    case unavailable(String)
+    case denied(Error)
+    case unavailable(Error)
 
     var errorDescription: String? {
         switch self {
-        case .denied(let message), .unavailable(let message):
-            return message
+        case .denied(let error), .unavailable(let error):
+            return ErrorText.localized(error)
         }
     }
 }

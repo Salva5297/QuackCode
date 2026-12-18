@@ -5,7 +5,10 @@ organises the work in tabs: each tab is a chat with the agent, a real terminal o
 the server or a web browser. The interface follows OpenCode's web visual system:
 near-black canvas (`#0A0A0A`), a single monospaced typeface, 1 px rules instead
 of shadows, 2–6 px corners and one blue accent used sparingly. The icon is
-QuackCode's mascot. Settings → Estilo de color switches to the colours of the icon.
+QuackCode's mascot. Settings → Estilo de color offers seven palettes —OpenCode,
+QuackCode, Terminal, Nord, Drácula, Gruvbox and Paper, the only light one— and
+redraws every screen at once. Settings → Idioma switches the whole app between
+Spanish and English immediately, including the errors already on screen.
 
 ## Screens
 
@@ -689,7 +692,15 @@ In terminal tabs the control shortcuts go to the PTY; in chat and browser
   right now (agents, models and commands) and **Reload**: with an agent that the
   chat does not list, it says whether the server leaves it out or the app does
   not read it.
-- Language switches every visible text and error between Spanish and English;
+- **Color style**: OpenCode, QuackCode, Terminal, Nord, Drácula, Gruvbox and
+  Paper. Paper is the only light palette and also switches the status bar and
+  system controls to their light appearance; every palette redraws the screens
+  at once and is remembered across launches.
+- **Language**: switches every visible text and error between Spanish and
+  English at once, including notices already on screen (the connection banner,
+  a chat's failure, a terminal's disconnection, the connection test's result,
+  file and browser errors). Network errors use the app's language instead of
+  the iPhone's, and a stored failure is rewritten when the language changes;
   the server's own content (session names, agent text) is left as it is.
 - Shortcut list.
 - A tap outside a text field (or dragging the list) dismisses the keyboard; a tap
@@ -722,8 +733,9 @@ Opencode/
   Browser/      WKWebView, address bar and URL validation
   Files/        Server tree, Markdown in blocks and highlighted viewer
   Views/        Adaptive root, tabs, settings, QR pairing and sessions
-  Support/      Generic JSON, theme, haptics, keyboard, addresses, the chat
-                scroll policy, the dictation's text and self-checks
+  Support/      Generic JSON, theme, localization, error text, haptics,
+                keyboard, addresses, the chat scroll policy, the dictation's
+                text and self-checks
 Docs/
   screenshots/  Interface views used in this README
   scripts/      pair-qr.sh: pairing QR in the computer's terminal
@@ -919,8 +931,10 @@ forks, status changes and active-session sync), Markdown in blocks, models,
 agents and slash commands, the key table and the PTY frames, the persistent
 terminal payload, file chunking, browser URLs, Tailscale detection, the
 permissions kept for their notifications, the dictation's text (what is heard is
-cleaned and joined to the draft, never in place of it) and the app's internal
-self-checks.
+cleaned and joined to the draft, never in place of it), the colour styles (all
+seven palettes saved and restored, with Paper as the only light one), the app's
+error text (network failures in the app's language and a kept failure
+following a change of language) and the app's internal self-checks.
 
 The app is built with Xcode (the **Opencode** scheme). The tests do not replace
 checking the interface: the foldable, the Mac keyboard and the screens are only

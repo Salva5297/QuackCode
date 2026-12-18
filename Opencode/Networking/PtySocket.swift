@@ -53,8 +53,8 @@ final class PtySocket {
     var onCursor: ((Int) -> Void)?
     var onAttached: ((PtyInfo?, Int?) -> Void)?
     var onExit: ((Int?) -> Void)?
-    var onClosed: ((String?) -> Void)?
-    var onError: ((String) -> Void)?
+    var onClosed: ((Error?) -> Void)?
+    var onError: ((Error) -> Void)?
     var onConnected: (() -> Void)?
 
     init(mode: Mode = .classic) {
@@ -82,7 +82,7 @@ final class PtySocket {
             Task { @MainActor in
                 guard let self else { return }
                 if let error {
-                    self.onClosed?(error.localizedDescription)
+                    self.onClosed?(error)
                 } else {
                     self.onConnected?()
                 }
@@ -101,7 +101,7 @@ final class PtySocket {
 
                 switch result {
                 case .failure(let error):
-                    self.onClosed?(error.localizedDescription)
+                    self.onClosed?(error)
 
                 case .success(let message):
                     self.handle(message)
@@ -166,7 +166,7 @@ final class PtySocket {
         task?.send(.data(data)) { [weak self] error in
             guard let error else { return }
             Task { @MainActor in
-                self?.onError?(error.localizedDescription)
+                self?.onError?(error)
             }
         }
     }

@@ -4,6 +4,8 @@ import SwiftUI
 /// again. With Tailscale on, the server is reachable without user or password:
 /// the VPN already encrypts and authenticates the connection.
 struct TailscaleStatusRow: View {
+    /// Observed so a change of language redraws the status and the button.
+    @EnvironmentObject private var model: AppModel
     @State private var report = TailscaleStatus.current()
 
     var body: some View {
@@ -19,7 +21,7 @@ struct TailscaleStatusRow: View {
                 Spacer()
             }
 
-            Button(L("Comprobar Tailscale", "Check Tailscale")) {
+            Button(model.t("Comprobar Tailscale", "Check Tailscale")) {
                 report = TailscaleStatus.current()
                 if report.connected {
                     Haptics.success()
@@ -36,8 +38,14 @@ struct TailscaleStatusRow: View {
 
     private var statusText: String {
         if let address = report.address {
-            return L("Tailscale: conectado (\(address))", "Tailscale: connected (\(address))")
+            return model.t(
+                "Tailscale: conectado (\(address))",
+                "Tailscale: connected (\(address))"
+            )
         }
-        return L("Tailscale: no conectado. Activa la VPN de Tailscale en el iPhone.", "Tailscale: not connected. Turn on the Tailscale VPN on the iPhone.")
+        return model.t(
+            "Tailscale: no conectado. Activa la VPN de Tailscale en el iPhone.",
+            "Tailscale: not connected. Turn on the Tailscale VPN on the iPhone."
+        )
     }
 }

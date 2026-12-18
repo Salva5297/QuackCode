@@ -12,7 +12,9 @@ struct SettingsView: View {
     @State private var draft = ConnectionSettings()
     @State private var password = ""
     @State private var testing = false
-    @State private var testResult: String?
+    /// What the connection test found: the version, an invalid address or
+    /// the failure, kept so its text follows a change of language.
+    @State private var testOutcome: TestOutcome?
     @State private var checks: [SelfCheckResult] = []
     @State private var showPair = false
     @State private var showQR = false
@@ -23,6 +25,28 @@ struct SettingsView: View {
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
     @State private var showHelp = false
     @State private var copiedDiagnostics = false
+
+    private enum TestOutcome {
+        case ok(String)
+        case invalidURL
+        case failure(Error)
+    }
+
+    private var testResultText: String? {
+        switch testOutcome {
+        case .none:
+            return nil
+        case .ok(let version):
+            return model.t(
+                "Correcto. Servidor v\(version).",
+                "OK. Server v\(version)."
+            )
+        case .invalidURL:
+            return model.t("La URL no es válida.", "The URL is not valid.")
+        case .failure(let error):
+            return ErrorText.localized(error)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -79,12 +103,10 @@ struct SettingsView: View {
                             .pickerStyle(.menu)
                             .tint(OCTheme.textPrimary)
 
-                            Text(model.t(
-                                "QuackCode usa los colores del icono: azul espacial y naranja. Se aplica al momento.",
-                                "QuackCode uses the icon's colours: space blue and orange. It applies immediately."
-                            ))
-                            .font(OCTheme.mono(10))
-                            .foregroundStyle(OCTheme.textMuted)
+                            Text(model.colorStyle.detail)
+                                .font(OCTheme.mono(10))
+                                .foregroundStyle(OCTheme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
 
                         OCFormSection(title: model.t("Servidores de OpenCode", "OpenCode servers")) {
@@ -275,8 +297,8 @@ struct SettingsView: View {
                             .buttonStyle(OCSecondaryButtonStyle())
                             .disabled(testing)
 
-                            if let testResult {
-                                Text(testResult)
+                            if let testResultText {
+                                Text(testResultText)
                                     .font(OCTheme.mono(10))
                                     .foregroundStyle(OCTheme.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -518,7 +540,7 @@ struct SettingsView: View {
             }
             .toolbarBackground(OCTheme.canvas, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarColorScheme(OCTheme.isDark ? .dark : .light, for: .navigationBar)
             .onAppear {
                 syncDraft()
                 checks = SelfCheck.run()
@@ -552,7 +574,7 @@ struct SettingsView: View {
             draft = model.settings
             password = model.password
         }
-        testResult = nil
+        testOutcome = nil
     }
 
     /// Reads what iOS says about this app's notifications, each time the
@@ -755,10 +777,10 @@ struct SettingsView: View {
 
     private func testConnection() async {
         testing = true
-        testResult = nil
+        testOutcome = nil
 
         guard let client = OpenCodeClient(settings: draft, password: password) else {
-            testResult = model.t("La URL no es válida.", "The URL is not valid.")
+            testOutcome = .invalidURL
             testing = false
             return
         }
@@ -766,13 +788,10 @@ struct SettingsView: View {
         do {
             let info = try await client.serverInfo()
             let version = info["version"]?.stringValue ?? "?"
-            testResult = model.t(
-                "Correcto. Servidor v\(version).",
-                "OK. Server v\(version)."
-            )
+            testOutcome = .ok(version)
             Haptics.success()
         } catch {
-            testResult = error.localizedDescription
+            testOutcome = .failure(error)
             Haptics.error()
         }
 

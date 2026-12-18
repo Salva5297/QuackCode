@@ -758,7 +758,7 @@ enum AgentActivityReducer {
             if !text.isEmpty { activity.detail = text }
 
         case "permission.asked":
-            let action = string(sources, ["action", "permission", "title"]) ?? "acción"
+            let action = string(sources, ["action", "permission", "title"]) ?? L("acción", "action")
             activity.signals.permission = action
             if let detail = permissionDetail(sources) {
                 activity.detail = detail

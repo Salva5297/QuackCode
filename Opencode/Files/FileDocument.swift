@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// A file the server could not read: the message carries its name in front,
+/// written when read so both follow a change of language.
+private struct FileLoadFailure: Error {
+    let error: Error
+}
+
 /// A viewer line: its number, the highlighted text and the plain text.
 struct DocumentLine: Identifiable, Hashable {
     let id: Int
@@ -20,8 +26,23 @@ final class FileDocument: ObservableObject {
     let directory: String
 
     @Published private(set) var text: String?
-    @Published private(set) var error: String?
+    /// The load failure, kept as an error so the message follows a change of
+    /// language when it is read.
+    @Published private(set) var failure: Error?
     @Published private(set) var isLoading = false
+
+    /// The failure in the app's language, with the file's name when the
+    /// server could not read it.
+    var error: String? {
+        guard let failure else { return nil }
+        if let load = failure as? FileLoadFailure {
+            return L(
+                "No se pudo leer «\(title)»: \(ErrorText.localized(load.error))",
+                "Could not read “\(title)”: \(ErrorText.localized(load.error))"
+            )
+        }
+        return ErrorText.localized(failure)
+    }
 
     @Published private(set) var lines: [DocumentLine] = []
     @Published private(set) var lineCount = 0
@@ -89,9 +110,9 @@ final class FileDocument: ObservableObject {
         guard !isLoading else { return }
 
         guard let client else {
-            error = L(
-                "Sin servidor conectado. Configúralo en Ajustes y vuelve a intentarlo.",
-                "No server connected. Set it up in Settings and try again."
+            failure = MessageError(
+                spanish: "Sin servidor conectado. Configúralo en Ajustes y vuelve a intentarlo.",
+                english: "No server connected. Set it up in Settings and try again."
             )
             return
         }
@@ -115,7 +136,7 @@ final class FileDocument: ObservableObject {
                 guard current == generation else { return }
 
                 loadSeconds = Date().timeIntervalSince(started)
-                error = nil
+                failure = nil
                 isLoaded = true
                 text = value
                 await prepare(value, generation: current)
@@ -130,10 +151,7 @@ final class FileDocument: ObservableObject {
                     continue
                 }
 
-                self.error = L(
-                    "No se pudo leer «\(title)»: \(error.localizedDescription)",
-                    "Could not read “\(title)”: \(error.localizedDescription)"
-                )
+                self.failure = FileLoadFailure(error: error)
                 return
             }
         }
@@ -159,7 +177,7 @@ final class FileDocument: ObservableObject {
 
         isLoaded = false
         text = nil
-        error = nil
+        failure = nil
         lines = []
         lineCount = 0
         truncated = false

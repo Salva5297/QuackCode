@@ -204,7 +204,7 @@ final class PairingHandshakeTests: XCTestCase {
             PairingHandshake.Failure.missingCode,
             .expired,
             .rejected(500),
-            .unreachable("sin red")
+            .unreachable(URLError(.cannotConnectToHost))
         ]
 
         for failure in messages {
@@ -414,6 +414,7 @@ final class OpenCodeClientTests: XCTestCase {
 
     func testTransientErrorClassificationForFileLoads() {
         XCTAssertTrue(OpenCodeClientError.transport("sin red").isTransient)
+        XCTAssertTrue(OpenCodeClientError.network(URLError(.cannotConnectToHost)).isTransient)
         XCTAssertTrue(OpenCodeClientError.http(500, "").isTransient)
         XCTAssertTrue(OpenCodeClientError.http(503, "").isTransient)
         XCTAssertTrue(OpenCodeClientError.http(429, "").isTransient)
@@ -447,6 +448,10 @@ final class OpenCodeClientTests: XCTestCase {
             )
             XCTAssertEqual(OpenCodeClientError.transport("sin red").localizedDescription, "sin red")
             XCTAssertEqual(
+                OpenCodeClientError.network(URLError(.timedOut)).localizedDescription,
+                "El servidor tardó demasiado en responder."
+            )
+            XCTAssertEqual(
                 OpenCodeClientError.malformed("no es JSON").localizedDescription,
                 "Respuesta inesperada: no es JSON"
             )
@@ -462,6 +467,10 @@ final class OpenCodeClientTests: XCTestCase {
             XCTAssertEqual(
                 OpenCodeClientError.http(418, "teapot").localizedDescription,
                 "The server answered 418. teapot"
+            )
+            XCTAssertEqual(
+                OpenCodeClientError.network(URLError(.cannotConnectToHost)).localizedDescription,
+                "Could not connect to the server."
             )
             XCTAssertEqual(
                 OpenCodeClientError.malformed("no es JSON").localizedDescription,

@@ -43,7 +43,7 @@ struct PermissionRequest: Identifiable, Hashable {
         return PermissionRequest(
             id: id,
             sessionID: value["sessionID"]?.stringValue ?? sessionID,
-            action: value["action"]?.stringValue ?? "acción",
+            action: value["action"]?.stringValue ?? L("acción", "action"),
             resources: value["resources"]?.arrayValue?.compactMap { $0.stringValue } ?? [],
             message: value["message"]?.stringValue
         )
@@ -855,7 +855,7 @@ enum ChatMessageParser {
         case "tool":
             let name = part["tool"]?.stringValue
                 ?? part["name"]?.stringValue
-                ?? "herramienta"
+                ?? L("herramienta", "tool")
             let state = part["state"]
 
             if state?["status"]?.stringValue == "error" {

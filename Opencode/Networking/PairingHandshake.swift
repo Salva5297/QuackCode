@@ -11,7 +11,7 @@ enum PairingHandshake {
         case missingCode
         case expired
         case rejected(Int)
-        case unreachable(String)
+        case unreachable(Error)
 
         var errorDescription: String? {
             switch self {
@@ -27,8 +27,12 @@ enum PairingHandshake {
                 )
             case .rejected(let status):
                 return L("El servidor rechazó la conexión (\(status)).", "The server refused the connection (\(status)).")
-            case .unreachable(let message):
-                return L("No se pudo canjear el enlace: \(message)", "The link could not be redeemed: \(message)")
+            case .unreachable(let error):
+                let detail = ErrorText.localized(error)
+                return L(
+                    "No se pudo canjear el enlace: \(detail)",
+                    "The link could not be redeemed: \(detail)"
+                )
             }
         }
     }
@@ -59,11 +63,11 @@ enum PairingHandshake {
         do {
             (_, response) = try await URLSession.shared.data(for: request)
         } catch {
-            throw Failure.unreachable(error.localizedDescription)
+            throw Failure.unreachable(error)
         }
 
         guard let http = response as? HTTPURLResponse else {
-            throw Failure.unreachable(L("sin respuesta HTTP", "no HTTP response"))
+            throw Failure.unreachable(URLError(.badServerResponse))
         }
 
         switch http.statusCode {

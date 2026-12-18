@@ -52,7 +52,7 @@ struct HelpSheet: View {
             }
             .toolbarBackground(OCTheme.canvas, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarColorScheme(OCTheme.isDark ? .dark : .light, for: .navigationBar)
         }
         .presentationBackground(OCTheme.canvas)
     }
@@ -139,7 +139,7 @@ struct HelpTopic: Identifiable {
             symbol: "play.circle",
             titleES: "La barra del turno",
             titleEN: "The turn bar",
-            textES: "Mientras el agente trabaja, la barra bajo el título dice la fase (razonando, escribiendo, ejecutando un comando), la acción del momento y cuánto lleva; el «stop» de la cabecera lo detiene. Si el servidor calla, lo dice en vez de fingir que sigue. Al acabar llega la respuesta del servidor; si el aviso de fin se adelanta, la barra dice «Terminando» y el chat espera a tenerla.",
+            textES: "Mientras el agente trabaja, la barra bajo el título dice la fase (razonando, escribiendo, ejecutando un comando), la acción del momento y cuánto lleva; el «parar» de la cabecera lo detiene. Si el servidor calla, lo dice en vez de fingir que sigue. Al acabar llega la respuesta del servidor; si el aviso de fin se adelanta, la barra dice «Terminando» y el chat espera a tenerla.",
             textEN: "While the agent works, the bar under the title says the phase (thinking, writing, running a command), the action of the moment and how long it has been; the header's “stop” stops it. If the server goes quiet it says so instead of pretending it is still going. At the end the server's answer arrives; if the end notice comes first, the bar says “Finishing” and the chat waits until it has it."
         ),
         HelpTopic(
@@ -173,6 +173,14 @@ struct HelpTopic: Identifiable {
             titleEN: "Files and terminal",
             textES: "«Archivos» recorre el árbol del servidor desde la raíz que fijes en Ajustes, y abre cada fichero con colores. «Terminal» es un shell de verdad en el servidor; la barra de teclas añade ⌘, ⌃, ⌥, ⇧, esc y tab. «Terminal por SSH», en el menú «+» y en la pantalla sin pestañas, abre una terminal SSH directa desde el iPhone: se le da la IP o el nombre del equipo, el puerto, el usuario y la contraseña, se conecta sin pasar por la terminal del servidor, acepta la clave del servidor automáticamente y guarda la contraseña en el Llavero. Con «Guardar servidor SSH» el servidor queda en la lista de Ajustes y del propio formulario para abrirlo con un toque; la papelera o una pulsación larga lo olvida. Si un comando solo funciona en el ordenador, «Reiniciar shell» en el menú de la pestaña abre una terminal nueva en la misma carpeta, y Ajustes copia un diagnóstico para comparar el shell, la cuenta y el PATH.",
             textEN: "“Files” walks the server's tree from the root you set in Settings, and opens each file with colours. “Terminal” is a real shell on the server; the key bar adds ⌘, ⌃, ⌥, ⇧, esc and tab. “Terminal over SSH”, in the “+” menu and in the no-tabs screen, opens a direct SSH terminal from the iPhone: it is given the device's IP or host name, the port, the user and the password, connects without going through the server's terminal, accepts the server's key automatically and keeps the password in the Keychain. With “Save SSH server” the server stays in the Settings list and in the sheet's own list to open it with one tap; the trash button or a long press forgets it. If a command only works on the computer, “Restart shell” in the tab's menu opens a new terminal in the same folder, and Settings copies a diagnostic to compare the shell, the account and the PATH."
+        ),
+        HelpTopic(
+            id: 9,
+            symbol: "paintpalette",
+            titleES: "Idioma y estilo de color",
+            titleEN: "Language and colour style",
+            textES: "Ajustes cambia toda la app de español a inglés —y al revés— al momento: los textos, los errores que ya estaban en pantalla y los avisos de conexión, las terminales y las sesiones. «Estilo de color» ofrece siete paletas: OpenCode, QuackCode, Terminal, Nord, Drácula, Gruvbox y Papel; Papel es la única clara y también pone claros los controles del sistema. El cambio se ve al instante y se recuerda al volver a abrir la app.",
+            textEN: "Settings switches the whole app between Spanish and English —and back— at once: the texts, the errors already on screen and the connection notices, the terminals and the sessions. “Color style” offers seven palettes: OpenCode, QuackCode, Terminal, Nord, Dracula, Gruvbox and Paper; Paper is the only light one and also makes the system controls light. The change is seen at once and is remembered when the app opens again."
         )
     ]
 }

@@ -15,7 +15,7 @@ final class SSHConnection {
     enum State {
         case connected
         case exited(Int?)
-        case failed(String)
+        case failed(Error)
     }
 
     let profile: SSHProfile
@@ -103,11 +103,11 @@ final class SSHConnection {
                 self.flushPendingInput()
             } catch {
                 guard let self, !self.isClosed else { return }
-                let message = Self.message(for: error, profile: profile)
+                let failure = Self.message(for: error, profile: profile)
                 self.channel?.close(promise: nil)
                 self.channel = nil
                 self.shellChannel = nil
-                self.finish(.failed(message))
+                self.finish(.failed(failure))
             }
         }
     }
@@ -125,10 +125,7 @@ final class SSHConnection {
             },
             onFailure: { [weak self] in
                 Task { @MainActor [weak self] in
-                    self?.finish(.failed(L(
-                        "El servidor rechazó la terminal SSH.",
-                        "The server rejected the SSH terminal."
-                    )))
+                    self?.finish(.failed(SSHError.invalidChannel))
                 }
             },
             onClosed: { [weak self] in
@@ -252,7 +249,7 @@ final class SSHConnection {
         if let exitCode {
             finish(.exited(exitCode))
         } else {
-            finish(.failed(L("La conexión SSH se cerró.", "The SSH connection closed.")))
+            finish(.failed(SSHError.connectionClosed))
         }
     }
 
@@ -261,12 +258,12 @@ final class SSHConnection {
         if let exitCode {
             finish(.exited(exitCode))
         } else if isConnecting {
-            finish(.failed(L(
-                "No se pudo conectar por SSH.",
-                "Could not connect over SSH."
+            finish(.failed(MessageError(
+                spanish: "No se pudo conectar por SSH.",
+                english: "Could not connect over SSH."
             )))
         } else {
-            finish(.failed(L("La conexión SSH se cerró.", "The SSH connection closed.")))
+            finish(.failed(SSHError.connectionClosed))
         }
     }
 
@@ -283,9 +280,9 @@ final class SSHConnection {
         parent?.close(promise: nil)
     }
 
-    private static func message(for error: Error, profile: SSHProfile) -> String {
+    private static func message(for error: Error, profile: SSHProfile) -> Error {
         if let error = error as? SSHError {
-            return error.message
+            return error
         }
 
         let text = error.localizedDescription
@@ -294,50 +291,55 @@ final class SSHConnection {
         if lower.contains("authentication")
             || lower.contains("auth failed") || lower.contains("permission denied")
         {
-            return L("Usuario o contraseña incorrectos.", "Wrong username or password.")
+            return MessageError(
+                spanish: "Usuario o contraseña incorrectos.",
+                english: "Wrong username or password."
+            )
         }
         if lower.contains("refused") {
-            return L(
-                "No se pudo conectar con \(profile.host):\(profile.port).",
-                "Could not connect to \(profile.host):\(profile.port)."
+            return MessageError(
+                spanish: "No se pudo conectar con \(profile.host):\(profile.port).",
+                english: "Could not connect to \(profile.host):\(profile.port)."
             )
         }
         if lower.contains("timed out") || lower.contains("timeout") {
-            return L(
-                "La conexión con \(profile.host) tardó demasiado.",
-                "The connection to \(profile.host) took too long."
+            return MessageError(
+                spanish: "La conexión con \(profile.host) tardó demasiado.",
+                english: "The connection to \(profile.host) took too long."
             )
         }
         if lower.contains("unreachable") || lower.contains("no route") || lower.contains("network is down") {
-            return L(
-                "No se pudo llegar a \(profile.host):\(profile.port).",
-                "Could not reach \(profile.host):\(profile.port)."
+            return MessageError(
+                spanish: "No se pudo llegar a \(profile.host):\(profile.port).",
+                english: "Could not reach \(profile.host):\(profile.port)."
             )
         }
         if lower.contains("key exchange") || lower.contains("kex") || lower.contains("host key") {
-            return L(
-                "El servidor SSH no es compatible con este cliente.",
-                "The SSH server is not compatible with this client."
+            return MessageError(
+                spanish: "El servidor SSH no es compatible con este cliente.",
+                english: "The SSH server is not compatible with this client."
             )
         }
         if lower.contains("closed") || lower.contains("eof") || lower.contains("shutdown") {
-            return L("La conexión SSH se cerró.", "The SSH connection closed.")
+            return SSHError.connectionClosed
         }
 
-        return L(
-            "No se pudo conectar por SSH: \(text)",
-            "Could not connect over SSH: \(text)"
+        return MessageError(
+            spanish: "No se pudo conectar por SSH: \(text)",
+            english: "Could not connect over SSH: \(text)"
         )
     }
 }
 
 /// Errors of the direct SSH connection.
-enum SSHError: Error {
+enum SSHError: LocalizedError {
     case timeout
     case connectionClosed
     case passwordNotSupported
     case authenticationFailed
     case invalidChannel
+
+    var errorDescription: String? { message }
 
     var message: String {
         switch self {

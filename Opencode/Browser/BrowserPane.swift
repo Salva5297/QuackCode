@@ -10,8 +10,14 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
     @Published var canGoBack = false
     @Published var canGoForward = false
     @Published var isLoading = false
-    @Published var errorText: String?
+    @Published private(set) var failure: Error?
     @Published var address: String
+
+    /// The browser's failure in the app's language. It is written when read
+    /// so the text follows a change of language.
+    var errorText: String? {
+        failure.map { ErrorText.localized($0) }
+    }
 
     let webView: WKWebView
 
@@ -31,20 +37,26 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
         if let url = BrowserURL.normalize(url) {
             load(url)
         } else {
-            errorText = L("La dirección no es válida. Usa http:// o https://.", "The address is not valid. Use http:// or https://.")
+            failure = MessageError(
+                spanish: "La dirección no es válida. Usa http:// o https://.",
+                english: "The address is not valid. Use http:// or https://."
+            )
         }
     }
 
     func submitAddress() {
         guard let url = BrowserURL.normalize(address) else {
-            errorText = L("La dirección no es válida. Usa http:// o https://.", "The address is not valid. Use http:// or https://.")
+            failure = MessageError(
+                spanish: "La dirección no es válida. Usa http:// o https://.",
+                english: "The address is not valid. Use http:// or https://."
+            )
             return
         }
         load(url)
     }
 
     func load(_ url: URL) {
-        errorText = nil
+        failure = nil
         currentURL = url.absoluteString
         address = url.absoluteString
         webView.load(URLRequest(url: url))
@@ -104,7 +116,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         isLoading = true
-        errorText = nil
+        failure = nil
         syncFromWebView()
     }
 
@@ -123,22 +135,27 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
         withError error: Error
     ) {
         isLoading = false
-        errorText = error.localizedDescription
+        failure = error
         syncFromWebView()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         isLoading = false
-        errorText = error.localizedDescription
+        failure = error
         syncFromWebView()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        errorText = L("El navegador se cerró por falta de memoria. Recarga la página.", "The browser closed for lack of memory. Reload the page.")
+        failure = MessageError(
+            spanish: "El navegador se cerró por falta de memoria. Recarga la página.",
+            english: "The browser closed for lack of memory. Reload the page."
+        )
     }
 }
 
 struct BrowserPane: View {
+    /// Observed so a change of language redraws the browser's error too.
+    @EnvironmentObject private var app: AppModel
     @ObservedObject var browser: BrowserModel
     let onLocationChange: (String, String) -> Void
 

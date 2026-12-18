@@ -9,13 +9,44 @@ struct SessionsSheet: View {
 
     @State private var sessions: [ServerSession] = []
     @State private var loading = false
-    @State private var error: String?
+    /// Why the list could not be read or a session could not be deleted: it
+    /// is kept as a failure or a message in both languages so its text
+    /// follows a change of language.
+    @State private var error: SheetError?
     @State private var pendingDeletion: ServerSession?
 
     /// Multiple selection to delete several sessions at once.
     @State private var isSelecting = false
     @State private var selection: Set<String> = []
     @State private var confirmingSelectionDeletion = false
+
+    private enum SheetError {
+        case message(String, String)
+        case lastServerFailure
+        case deleteFailed([String])
+        case failure(Error)
+    }
+
+    private var errorText: String? {
+        switch error {
+        case .none:
+            return nil
+        case .message(let spanish, let english):
+            return model.t(spanish, english)
+        case .lastServerFailure:
+            return model.lastError ?? model.t(
+                "No se pudo borrar la sesión.",
+                "Could not delete the session."
+            )
+        case .deleteFailed(let failed):
+            return model.t(
+                "No se pudieron borrar: \(failed.joined(separator: ", ")).",
+                "Could not delete: \(failed.joined(separator: ", "))."
+            )
+        case .failure(let error):
+            return ErrorText.localized(error)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -69,14 +100,14 @@ struct SessionsSheet: View {
                         }
                     }
 
-                    if let error {
-                        Text(error)
+                    if let errorText {
+                        Text(errorText)
                             .font(OCTheme.mono(11))
                             .foregroundStyle(OCTheme.amber)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    if sessions.isEmpty && !loading && error == nil {
+                    if sessions.isEmpty && !loading && errorText == nil {
                         Text(model.t(
                             "El servidor no tiene sesiones todavía.",
                             "The server has no sessions yet."
@@ -284,10 +315,7 @@ struct SessionsSheet: View {
             isSelecting = false
             Haptics.success()
         } else {
-            error = model.t(
-                "No se pudieron borrar: \(failed.joined(separator: ", ")).",
-                "Could not delete: \(failed.joined(separator: ", "))."
-            )
+            error = .deleteFailed(failed)
             Haptics.error()
         }
     }
@@ -302,10 +330,7 @@ struct SessionsSheet: View {
             error = nil
             Haptics.success()
         } else {
-            error = model.lastError ?? model.t(
-                "No se pudo borrar la sesión.",
-                "Could not delete the session."
-            )
+            error = .lastServerFailure
             Haptics.error()
         }
 
@@ -319,7 +344,7 @@ struct SessionsSheet: View {
 
     private func load() async {
         guard let client = model.client else {
-            error = model.t(
+            error = .message(
                 "Añade un servidor para ver sus sesiones.",
                 "Add a server to see its sessions."
             )
@@ -337,7 +362,7 @@ struct SessionsSheet: View {
                 .filter { !$0.isTerminalHost }
                 .sorted { $0.updated > $1.updated }
         } catch {
-            self.error = error.localizedDescription
+            self.error = .failure(error)
         }
 
         loading = false

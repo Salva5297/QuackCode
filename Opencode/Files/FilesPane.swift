@@ -61,7 +61,7 @@ struct FilesPane: View {
             }
             .toolbarBackground(OCTheme.canvas, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarColorScheme(OCTheme.isDark ? .dark : .light, for: .navigationBar)
             .task {
                 // The root is read from the server settings when the section
                 // opens; after that the tree keeps whatever it has loaded.

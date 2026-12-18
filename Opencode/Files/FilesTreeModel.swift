@@ -30,7 +30,9 @@ final class FilesTreeModel: ObservableObject {
     @Published private(set) var children: [String: [FileEntry]] = [:]
 
     @Published private(set) var loading: Set<String> = []
-    @Published private(set) var errors: [String: String] = [:]
+    /// Failures of each folder, kept as errors so their text follows a
+    /// change of language when it is read.
+    @Published private(set) var failures: [String: Error] = [:]
     @Published private(set) var expanded: Set<String> = []
 
     private var configuredRoot: String?
@@ -59,7 +61,7 @@ final class FilesTreeModel: ObservableObject {
 
     var rootEntries: [FileEntry] { children[""] ?? [] }
     var isLoadingRoot: Bool { loading.contains("") }
-    var rootError: String? { errors[""] }
+    var rootError: String? { failures[""].map { ErrorText.localized($0) } }
 
     func isExpanded(_ path: String) -> Bool {
         expanded.contains(Self.key(path))
@@ -70,7 +72,7 @@ final class FilesTreeModel: ObservableObject {
     }
 
     func error(_ path: String) -> String? {
-        errors[Self.key(path)]
+        failures[Self.key(path)].map { ErrorText.localized($0) }
     }
 
     // MARK: - Loading
@@ -92,7 +94,7 @@ final class FilesTreeModel: ObservableObject {
         root = value
         children = [:]
         loading = []
-        errors = [:]
+        failures = [:]
         expanded = []
 
         if let client {
@@ -106,7 +108,7 @@ final class FilesTreeModel: ObservableObject {
         configuredRoot = nil
         children = [:]
         loading = []
-        errors = [:]
+        failures = [:]
         expanded = []
     }
 
@@ -117,7 +119,7 @@ final class FilesTreeModel: ObservableObject {
         guard !key.isEmpty else { return }
 
         // If the last load failed, tapping again retries instead of closing.
-        if expanded.contains(key), errors[key] == nil {
+        if expanded.contains(key), failures[key] == nil {
             expanded.remove(key)
             return
         }
@@ -155,7 +157,7 @@ final class FilesTreeModel: ObservableObject {
         let keep = expanded
         generation += 1
         children = [:]
-        errors = [:]
+        failures = [:]
         loading = []
         expanded = keep
 
@@ -176,7 +178,7 @@ final class FilesTreeModel: ObservableObject {
         let location = root
 
         loading.insert(key)
-        errors[key] = nil
+        failures[key] = nil
 
         do {
             let entries = try await client.listFiles(path: key, directory: location)
@@ -185,7 +187,7 @@ final class FilesTreeModel: ObservableObject {
         } catch {
             guard token == generation else { return }
             children[key] = nil
-            errors[key] = error.localizedDescription
+            failures[key] = error
         }
 
         if token == generation {

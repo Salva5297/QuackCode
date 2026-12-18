@@ -158,6 +158,12 @@ final class AppModel: ObservableObject {
     private var pendingReconnect = false
     private var isConnecting = false
     private var serverDirectoryCache: String?
+    /// The failure behind the connection banner, kept so its text follows a
+    /// change of language.
+    private var connectionFailure: Error?
+    /// How to say `lastError` again: the failure or the message behind it,
+    /// kept so its text follows a change of language too.
+    private var lastErrorSource: (() -> String)?
     private var knownDirectories: [String: Bool] = [:]
 
     /// OpenCode 2.2 brings persistent terminals, which live inside a server
@@ -218,8 +224,28 @@ final class AppModel: ObservableObject {
 
     /// Changes the app's language and saves it for the next launch.
     func setLanguage(_ value: AppLanguage) {
-        language = value
         value.save()
+        language = value
+
+        // The server's failure is rewritten in the new language. A chat and a
+        // terminal keep the error they failed with and do the same.
+        if case .failed = connection, let error = connectionFailure {
+            connection = .failed(ErrorText.localized(error))
+        }
+        if let source = lastErrorSource {
+            let message = source()
+            if message != lastError { lastError = message }
+        }
+        for chat in chats.values {
+            chat.relocalizeError()
+        }
+        for session in terminals.values {
+            session.relocalizeError()
+        }
+        for session in sshSessions.values {
+            session.relocalizeError()
+        }
+        PermissionNotifier.shared.relocalizeError()
     }
 
     func setColorStyle(_ value: ColorStyleChoice) {
@@ -392,12 +418,17 @@ final class AppModel: ObservableObject {
         guard !isConnecting else { return }
 
         guard activeServerID != nil, let client else {
-            connection = activeServerID == nil
-                ? .unknown
-                : .failed(t(
-                    "La dirección del servidor no es válida. Revísala en Ajustes.",
-                    "The server address is not valid. Check it in Settings."
-                ))
+            if activeServerID == nil {
+                connectionFailure = nil
+                connection = .unknown
+            } else {
+                let failure = MessageError(
+                    spanish: "La dirección del servidor no es válida. Revísala en Ajustes.",
+                    english: "The server address is not valid. Check it in Settings."
+                )
+                connectionFailure = failure
+                connection = .failed(ErrorText.localized(failure))
+            }
             return
         }
 
@@ -409,8 +440,9 @@ final class AppModel: ObservableObject {
         do {
             let info = try await client.serverInfo()
             apply(serverInfo: info)
+            connectionFailure = nil
             connection = .connected
-            lastError = nil
+            clearLastError()
         } catch {
             // The server may have stopped asking for a password (for example,
             // when started without OPENCODE_SERVER_PASSWORD). If the saved one
@@ -419,7 +451,8 @@ final class AppModel: ObservableObject {
             if await retryWithoutPasswordIfUnauthorized(error) {
                 return
             }
-            connection = .failed(error.localizedDescription)
+            connectionFailure = error
+            connection = .failed(ErrorText.localized(error))
             return
         }
 
@@ -507,8 +540,9 @@ final class AppModel: ObservableObject {
             }
             password = ""
             apply(serverInfo: info)
+            connectionFailure = nil
             connection = .connected
-            lastError = nil
+            clearLastError()
             startEvents(open)
             await refreshAll()
             return true
@@ -555,10 +589,12 @@ final class AppModel: ObservableObject {
                 password: newPassword,
                 directory: newSettings.defaultDirectory
             ) else {
-                connection = .failed(t(
-                    "La dirección del servidor no es válida.",
-                    "The server address is not valid."
-                ))
+                let failure = MessageError(
+                    spanish: "La dirección del servidor no es válida.",
+                    english: "The server address is not valid."
+                )
+                connectionFailure = failure
+                connection = .failed(ErrorText.localized(failure))
                 return
             }
             await addServer(pairing)
@@ -723,8 +759,8 @@ final class AppModel: ObservableObject {
                     Task { await self.resyncChats() }
                 }
 
-                if !connected, let message {
-                    self.lastError = message
+                if !connected, let error = message {
+                    self.setLastError { ErrorText.localized(error) }
                 }
             }
         )
@@ -980,7 +1016,7 @@ final class AppModel: ObservableObject {
 
         // A notification so it can be answered with the app in the background
         // or closed; the chat card is not on screen when the chat is not shown.
-        PermissionNotifier.shared.post(permission, chatTitle: chat.title)
+        PermissionNotifier.shared.post(permission, chatTitle: visibleTitle(for: chat))
     }
 
     private func handlePtyEvent(_ event: ServerEvent) {
@@ -1322,7 +1358,7 @@ final class AppModel: ObservableObject {
 
         switch item.tab {
         case .chat(let sessionID):
-            return chats[sessionID]?.title ?? t("Sesión", "Session")
+            return localizedChatTitle(chats[sessionID]?.title ?? "")
         case .terminal(let ptyID, let cwd):
             if let title = terminals[ptyID]?.title, !title.isEmpty {
                 return title
@@ -1660,7 +1696,18 @@ final class AppModel: ObservableObject {
            let custom = item.customTitle, !custom.isEmpty {
             return custom
         }
-        return chat.title
+        return localizedChatTitle(chat.title)
+    }
+
+    /// A chat with no title from the server shows "Sesión" or "Session" in the
+    /// app's language: the fallback is stored in the chat when it is created,
+    /// so switching language did not change it.
+    private func localizedChatTitle(_ title: String) -> String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == "Sesión" || trimmed == "Session" {
+            return t("Sesión", "Session")
+        }
+        return title
     }
 
     func closeTab(_ id: UUID, terminate: Bool = false) {
@@ -1715,7 +1762,7 @@ final class AppModel: ObservableObject {
 
     func newChat() async {
         guard let client else {
-            lastError = t("Configura el servidor en Ajustes.", "Set up the server in Settings.")
+            setLastError { L("Configura el servidor en Ajustes.", "Set up the server in Settings.") }
             return
         }
 
@@ -1752,7 +1799,7 @@ final class AppModel: ObservableObject {
             await chat.refreshInfo(client: client)
             await applyLastSelection(to: chat, always: true)
         } catch {
-            lastError = error.localizedDescription
+            setLastError { ErrorText.localized(error) }
         }
     }
 
@@ -1805,7 +1852,7 @@ final class AppModel: ObservableObject {
 
     func newTerminal(cwd: String? = nil, title: String? = nil) async {
         guard let client else {
-            lastError = t("Configura el servidor en Ajustes.", "Set up the server in Settings.")
+            setLastError { L("Configura el servidor en Ajustes.", "Set up the server in Settings.") }
             return
         }
 
@@ -1829,7 +1876,7 @@ final class AppModel: ObservableObject {
 
             addsTab(TabItem(tab: .terminal(ptyID: info.id, cwd: effectiveCwd)))
         } catch {
-            lastError = error.localizedDescription
+            setLastError { ErrorText.localized(error) }
         }
     }
 
@@ -1887,7 +1934,7 @@ final class AppModel: ObservableObject {
     /// while the new PTY is being made terminates the new one too.
     func restartTerminal(_ ptyID: String) async {
         guard let client else {
-            lastError = t("Configura el servidor en Ajustes.", "Set up the server in Settings.")
+            setLastError { L("Configura el servidor en Ajustes.", "Set up the server in Settings.") }
             return
         }
         guard !restartingPTYs.contains(ptyID) else { return }
@@ -1951,7 +1998,7 @@ final class AppModel: ObservableObject {
             tabs[index] = tabs[index].replacingTerminal(ptyID: info.id, cwd: newCwd)
             persist()
         } catch {
-            lastError = error.localizedDescription
+            setLastError { ErrorText.localized(error) }
         }
     }
 
@@ -1961,10 +2008,12 @@ final class AppModel: ObservableObject {
         let value = candidate.isEmpty ? fallback : candidate
 
         guard let url = BrowserURL.normalize(value) else {
-            lastError = t(
-                "La dirección del navegador no es válida.",
-                "The browser address is not valid."
-            )
+            setLastError {
+                L(
+                    "La dirección del navegador no es válida.",
+                    "The browser address is not valid."
+                )
+            }
             return
         }
 
@@ -1996,10 +2045,12 @@ final class AppModel: ObservableObject {
     /// it— it goes back to that tab instead of opening a second one.
     func openServerWebUI() {
         guard let address = serverWebUIAddress else {
-            lastError = t(
-                "La dirección del servidor no es válida. Revísala en Ajustes.",
-                "The server address is not valid. Check it in Settings."
-            )
+            setLastError {
+                L(
+                    "La dirección del servidor no es válida. Revísala en Ajustes.",
+                    "The server address is not valid. Check it in Settings."
+                )
+            }
             return
         }
 
@@ -2227,7 +2278,7 @@ final class AppModel: ObservableObject {
         do {
             try await client.interrupt(sessionID: sessionID)
         } catch {
-            lastError = error.localizedDescription
+            setLastError { ErrorText.localized(error) }
         }
     }
 
@@ -2304,7 +2355,7 @@ final class AppModel: ObservableObject {
     @discardableResult
     func deleteSession(_ session: ServerSession) async -> Bool {
         guard let client else {
-            lastError = t("Configura el servidor en Ajustes.", "Set up the server in Settings.")
+            setLastError { L("Configura el servidor en Ajustes.", "Set up the server in Settings.") }
             return false
         }
 
@@ -2316,17 +2367,21 @@ final class AppModel: ObservableObject {
             if case .http(let code, _) = error, code == 404 {
                 // Carry on: it is removed from the tabs and the list.
             } else {
-                lastError = t(
-                    "No se pudo borrar la sesión: \(error.localizedDescription)",
-                    "Could not delete the session: \(error.localizedDescription)"
-                )
+                setLastError {
+                    L(
+                        "No se pudo borrar la sesión: \(ErrorText.localized(error))",
+                        "Could not delete the session: \(ErrorText.localized(error))"
+                    )
+                }
                 return false
             }
         } catch {
-            lastError = t(
-                "No se pudo borrar la sesión: \(error.localizedDescription)",
-                "Could not delete the session: \(error.localizedDescription)"
-            )
+            setLastError {
+                L(
+                    "No se pudo borrar la sesión: \(ErrorText.localized(error))",
+                    "Could not delete the session: \(ErrorText.localized(error))"
+                )
+            }
             return false
         }
 
@@ -2349,7 +2404,20 @@ final class AppModel: ObservableObject {
     }
 
     func dismissError() {
-        lastError = nil
+        clearLastError()
+    }
+
+    /// Shows an error and keeps how to say it again, so a change of language
+    /// rewrites its text.
+    private func setLastError(_ message: @escaping () -> String) {
+        lastErrorSource = message
+        lastError = message()
+    }
+
+    /// Clears the visible error and the message kept behind it.
+    private func clearLastError() {
+        lastErrorSource = nil
+        if lastError != nil { lastError = nil }
     }
 
     // MARK: - Servers
@@ -2387,7 +2455,9 @@ final class AppModel: ObservableObject {
                 if !pairing.name.isEmpty {
                     bookmark.name = pairing.name
                 }
-                bookmark.defaultDirectory = pairing.directory
+                if !pairing.directory.isEmpty {
+                    bookmark.defaultDirectory = pairing.directory
+                }
             }
         } else {
             let bookmark = ServerBookmark(
@@ -2410,20 +2480,21 @@ final class AppModel: ObservableObject {
         // leaves the session cookie that HTTP and the WebSockets use later.
         // The code expires in five minutes and the base address alone returns
         // 404.
-        var handshakeError: String?
+        var handshakeError: Error?
         if pairing.hasConnectCode {
             do {
                 try await PairingHandshake.redeem(pairing.connectURL)
             } catch {
-                handshakeError = error.localizedDescription
+                handshakeError = error
             }
         }
 
         await switchServer(to: id)
 
         if let handshakeError {
-            connection = .failed(handshakeError)
-            lastError = handshakeError
+            connectionFailure = handshakeError
+            connection = .failed(ErrorText.localized(handshakeError))
+            setLastError { ErrorText.localized(handshakeError) }
         }
     }
 
@@ -2450,6 +2521,7 @@ final class AppModel: ObservableObject {
         } else {
             settings = ConnectionSettings()
             password = ""
+            connectionFailure = nil
             connection = .unknown
         }
     }
@@ -2472,7 +2544,7 @@ final class AppModel: ObservableObject {
         }
 
         guard let pairing = ServerPairing.parse(url.absoluteString) else {
-            lastError = t("El enlace no es de OpenCode.", "The link is not an OpenCode one.")
+            setLastError { L("El enlace no es de OpenCode.", "The link is not an OpenCode one.") }
             return
         }
 
@@ -2540,7 +2612,7 @@ final class AppModel: ObservableObject {
         serverVersion = nil
         supportsPersistentPTY = false
         terminalHostSessionID = nil
-        lastError = nil
+        clearLastError()
     }
 
     private func loadWorkspace() {

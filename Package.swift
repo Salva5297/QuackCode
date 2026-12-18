@@ -33,6 +33,7 @@ let coreSources = [
     "Support/ChatMessageCache.swift",
     "Support/ChatScrollPolicy.swift",
     "Support/ColorStyleChoice.swift",
+    "Support/ErrorText.swift",
     "Support/EventStreamBackoff.swift",
     "Support/JSONValue.swift",
     "Support/Localization.swift",
