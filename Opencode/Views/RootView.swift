@@ -149,27 +149,25 @@ struct RootView: View {
     @ViewBuilder
     private func content(mode: LayoutMode) -> some View {
         if let active = model.activeTab {
-            switch mode {
-            case .open:
-                if let second = model.splitCompanion {
-                    HStack(spacing: 1) {
-                        pane(active)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        Rectangle()
-                            .fill(OCTheme.borderSoft)
-                            .frame(width: 1)
-                        pane(second)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                } else {
-                    pane(active)
-                }
-
-            case .semiOpen, .folded:
-                // A tall or compact window shows only the active tab: a second
-                // pane is never stacked below it after rotating the screen.
+            // The active pane always occupies the same place, also when the
+            // window changes between folded, semi-open and open or when the
+            // split companion comes and goes: a mode switch used to tear the
+            // chat down and draw it again, so it disappeared for a moment
+            // when coming back to the app.
+            HStack(spacing: 1) {
                 pane(active)
+                    .id(active.id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if mode == .open, let second = model.splitCompanion {
+                    Rectangle()
+                        .fill(OCTheme.borderSoft)
+                        .frame(width: 1)
+
+                    pane(second)
+                        .id(second.id)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
         } else {
             emptyState

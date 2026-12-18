@@ -322,6 +322,11 @@ Each chat tab is an OpenCode session.
   the next one, which used to leave every other turn «en espera» with no
   result until another prompt was sent. The stream and the notice are left
   behind when a turn starts.
+- The last reading of each chat is kept in the app's caches folder (not in a
+  backup): when the app comes back, the thread shows at once from that reading
+  while the server is read again. A single empty reading does not wipe a chat
+  that already has messages, so returning to the app no longer makes the chat
+  disappear and appear again. Deleting the session removes its cache.
 - Subagents run in the background in child sessions: the parent can end its
   round while they work, and each child sends its reply to the parent as a
   synthetic `<background-result kind="subagent">` message and wakes it when it
@@ -808,6 +813,9 @@ conversations.
   frames per second) and hands it over every 16 ms, with a limit: it used to
   leave the app inside the terminal and stop answering. A piece that is not
   UTF-8 is dropped in a bounded loop, not byte by byte.
+- The active pane keeps its place and identity when the window moves between
+  folded, semi-open and open or when the split companion comes and goes: the
+  chat is not torn down and drawn again on returning to the app.
 - Connecting does not happen twice at once (the start, the return to the
   foreground and **Reconnect**): one event stream and one poll per server.
   Coming back to the foreground opens a fresh event stream — iOS can suspend

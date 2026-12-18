@@ -119,9 +119,20 @@ final class ChatSessionModel: ObservableObject {
     /// notificación cuando no lo está mirando.
     var onTurnEnd: ((TurnOutcome) -> Void)?
 
+    /// Last reading of the thread kept on disk, so the chat shows at once when
+    /// the app comes back while the server is read again.
+    private let messageCache = ChatMessageCache()
+
     init(sessionID: String, title: String? = nil) {
         self.sessionID = sessionID
         self.title = title ?? L("Sesión", "Session")
+
+        let cached = messageCache.load(sessionID: sessionID)
+        if !cached.isEmpty {
+            let parsed = ChatMessageParser.messages(from: cached)
+            if !parsed.isEmpty { messages = parsed }
+            contextUsed = ChatContextReader.usedTokens(from: cached)
+        }
     }
 
     /// The thread with the stream's steps on top. `messages` is still the
@@ -209,13 +220,30 @@ final class ChatSessionModel: ObservableObject {
             let values = try await client.messages(sessionID: sessionID)
             let parsed = ChatMessageParser.messages(from: values)
 
-            // Publishing an unchanged value invalidates the whole thread anyway,
-            // and the thread is read again every 1.5 s while the turn runs: a
-            // long conversation was rebuilt on every reading.
-            if parsed != messages { messages = parsed }
+            // A reading that comes back empty while the chat already has
+            // messages must not wipe the thread while the server is still
+            // answering: on returning to the app the chat used to disappear
+            // and appear again. The last reading stays until a non-empty one
+            // (or the cache itself) replaces it.
+            let keepOnEmpty = parsed.isEmpty && !messages.isEmpty
 
-            let used = ChatContextReader.usedTokens(from: values)
-            if used != contextUsed { contextUsed = used }
+            if !keepOnEmpty, parsed != messages {
+                messages = parsed
+                if parsed.isEmpty {
+                    messageCache.remove(sessionID: sessionID)
+                } else {
+                    let cache = messageCache
+                    let sessionID = sessionID
+                    Task.detached(priority: .utility) {
+                        cache.save(values, sessionID: sessionID)
+                    }
+                }
+            }
+
+            if !keepOnEmpty {
+                let used = ChatContextReader.usedTokens(from: values)
+                if used != contextUsed { contextUsed = used }
+            }
 
             if !loaded { loaded = true }
             if lastError != nil { lastError = nil }

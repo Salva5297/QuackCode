@@ -2233,6 +2233,7 @@ final class AppModel: ObservableObject {
             closeTab(item.id)
         }
         chats[session.id] = nil
+        ChatMessageCache().remove(sessionID: session.id)
         subagentSyncs.remove(session.id)
         PermissionNotifier.shared.clear(sessionID: session.id)
         return true
