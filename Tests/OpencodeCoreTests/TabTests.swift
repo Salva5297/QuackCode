@@ -114,6 +114,27 @@ final class TabTests: XCTestCase {
         XCTAssertNil(item.customTitle)
         XCTAssertEqual(item.titleOverride, "Login")
     }
+
+    func testReplacingTerminalKeepsIdentityNamesAndPlace() {
+        let first = TabItem(tab: .chat(sessionID: "a"))
+        let terminal = TabItem(
+            tab: .terminal(ptyID: "pty_old", cwd: "/repo"),
+            titleOverride: "Servidor",
+            customTitle: "Mi terminal"
+        )
+        let last = TabItem(tab: .browser(url: "http://x", title: "x"))
+
+        let replaced = terminal.replacingTerminal(ptyID: "pty_new", cwd: "/repo/sub")
+
+        XCTAssertEqual(replaced.id, terminal.id)
+        XCTAssertEqual(replaced.tab, .terminal(ptyID: "pty_new", cwd: "/repo/sub"))
+        XCTAssertEqual(replaced.titleOverride, "Servidor")
+        XCTAssertEqual(replaced.customTitle, "Mi terminal")
+        XCTAssertEqual([first.id, replaced.id, last.id], [first.id, terminal.id, last.id])
+
+        let chat = first.replacingTerminal(ptyID: "pty_new", cwd: "/repo")
+        XCTAssertEqual(chat, first)
+    }
 }
 
 final class WorkspaceTests: XCTestCase {

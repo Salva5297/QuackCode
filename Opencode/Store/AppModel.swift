@@ -1726,6 +1726,10 @@ final class AppModel: ObservableObject {
         return trimmed
     }
 
+    /// PTYs whose shell is being replaced by `restartTerminal`, so a second
+    /// tap does not create two terminals for the same tab.
+    private var restartingPTYs: Set<String> = []
+
     func newTerminal(cwd: String? = nil, title: String? = nil) async {
         guard let client else {
             lastError = "Configura el servidor en Ajustes."
@@ -1751,6 +1755,80 @@ final class AppModel: ObservableObject {
             terminals[info.id] = session
 
             addsTab(TabItem(tab: .terminal(ptyID: info.id, cwd: effectiveCwd)))
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// Restarts a terminal's shell in the same tab, keeping its folder, title
+    /// and place. The old PTY is terminated once the new one exists; if the
+    /// new one cannot be created, the tab is left as it was. A tab closed
+    /// while the new PTY is being made terminates the new one too.
+    func restartTerminal(_ ptyID: String) async {
+        guard let client else {
+            lastError = "Configura el servidor en Ajustes."
+            return
+        }
+        guard !restartingPTYs.contains(ptyID) else { return }
+        guard let item = tabs.first(where: { $0.tab.terminalPtyID == ptyID }),
+              case .terminal(_, let tabCwd) = item.tab
+        else {
+            return
+        }
+
+        restartingPTYs.insert(ptyID)
+        defer { restartingPTYs.remove(ptyID) }
+
+        let old = terminals[ptyID]
+        let oldCwd = (old?.cwd ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let directory = oldCwd.isEmpty
+            ? tabCwd.trimmingCharacters(in: .whitespacesAndNewlines)
+            : oldCwd
+        let oldTitle = (old?.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = oldTitle.isEmpty ? title(for: item) : oldTitle
+
+        do {
+            let info = try await createTerminal(client: client, directory: directory, title: name)
+            let newCwd = info.cwd.isEmpty ? directory : info.cwd
+
+            // The user may have closed the tab while the new PTY was made.
+            guard let index = tabs.firstIndex(where: { $0.id == item.id }) else {
+                if info.backend.isPersistent {
+                    try? await client.deletePersistentPTY(id: info.id)
+                } else {
+                    try? await client.deletePTY(id: info.id, directory: newCwd)
+                }
+                return
+            }
+
+            let session = TerminalSession(
+                ptyID: info.id,
+                cwd: newCwd,
+                title: info.title,
+                info: info
+            )
+            session.connect(client: client)
+
+            if let old {
+                old.close(terminate: true, client: client)
+            } else {
+                // The tab was restored with no session yet: its old PTY is
+                // still terminated by the identifier the tab keeps.
+                let oldBackend = TerminalBackend.detect(ptyID: ptyID)
+                let oldDirectory = oldCwd.isEmpty ? tabCwd : oldCwd
+                Task {
+                    if oldBackend.isPersistent {
+                        try? await client.deletePersistentPTY(id: ptyID)
+                    } else {
+                        try? await client.deletePTY(id: ptyID, directory: oldDirectory)
+                    }
+                }
+            }
+
+            terminals[ptyID] = nil
+            terminals[info.id] = session
+            tabs[index] = tabs[index].replacingTerminal(ptyID: info.id, cwd: newCwd)
+            persist()
         } catch {
             lastError = error.localizedDescription
         }

@@ -157,3 +157,14 @@ struct TabItem: Identifiable, Hashable, Codable {
         self.customTitle = customTitle
     }
 }
+
+extension TabItem {
+    /// The same tab pointing at a new terminal: its identity, its names and
+    /// its place stay, so the strip and the active or split pane keep it.
+    func replacingTerminal(ptyID: String, cwd: String) -> TabItem {
+        guard case .terminal = tab else { return self }
+        var copy = self
+        copy.tab = .terminal(ptyID: ptyID, cwd: cwd)
+        return copy
+    }
+}

@@ -105,6 +105,14 @@ private struct TabItemView: View {
                 Label("Renombrar…", systemImage: "pencil")
             }
 
+            if let ptyID = item.tab.terminalPtyID {
+                Button {
+                    Task { await model.restartTerminal(ptyID) }
+                } label: {
+                    Label("Reiniciar shell", systemImage: "arrow.clockwise")
+                }
+            }
+
             Divider()
 
             Button("Cerrar") { model.closeTab(item.id) }

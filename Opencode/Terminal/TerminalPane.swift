@@ -23,6 +23,11 @@ struct TerminalPane: View {
     var body: some View {
         VStack(spacing: 0) {
             TerminalViewRepresentable(session: session)
+                // Restarting the shell in the same tab replaces the session:
+                // without a new identity the coordinator and its SwiftTerm
+                // view would keep the old PTY and the new output would go
+                // nowhere.
+                .id(session.ptyID)
                 .background(Color(red: 0.05, green: 0.06, blue: 0.08))
 
             if let error = session.lastError, session.status.isLive {
@@ -99,33 +104,75 @@ struct TerminalPane: View {
         }
     }
 
-    /// When the PTY ends or the connection drops, the tab offers to reconnect
-    /// or to open another terminal in the same folder.
+    /// When the PTY ends or the connection drops, the tab offers to restart
+    /// the shell in the same tab, to reconnect, or to open another terminal in
+    /// the same folder. On a narrow screen the buttons move to a second row
+    /// instead of squeezing the status out.
     private var finishedBar: some View {
-        HStack(spacing: 8) {
-            Text(session.status.label)
-                .font(OCTheme.mono(10))
-                .foregroundStyle(OCTheme.textMuted)
-                .lineLimit(1)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                statusText
+                Spacer(minLength: 8)
+                finishedButtons
+            }
 
-            Spacer()
-
-            if case .disconnected = session.status, let client = app.client {
-                Button(app.t("Reconectar", "Reconnect")) {
-                    session.reconnect(client: client)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    statusText
+                    Spacer(minLength: 8)
+                    if case .disconnected = session.status, let client = app.client {
+                        reconnectButton(client)
+                    }
                 }
-                .buttonStyle(OCSecondaryButtonStyle())
-            }
 
-            Button(app.t("Nueva terminal", "New terminal")) {
-                Task { await app.newTerminal(cwd: session.cwd) }
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    restartButton
+                    newTerminalButton
+                }
             }
-            .buttonStyle(OCGhostButtonStyle())
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .background(OCTheme.canvas)
         .overlay(alignment: .top) { OCDivider() }
+    }
+
+    private var statusText: some View {
+        Text(session.status.label)
+            .font(OCTheme.mono(10))
+            .foregroundStyle(OCTheme.textMuted)
+            .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private var finishedButtons: some View {
+        if case .disconnected = session.status, let client = app.client {
+            reconnectButton(client)
+        }
+        restartButton
+        newTerminalButton
+    }
+
+    private func reconnectButton(_ client: OpenCodeClient) -> some View {
+        Button(app.t("Reconectar", "Reconnect")) {
+            session.reconnect(client: client)
+        }
+        .buttonStyle(OCSecondaryButtonStyle())
+    }
+
+    private var restartButton: some View {
+        Button(app.t("Reiniciar shell", "Restart shell")) {
+            Task { await app.restartTerminal(session.ptyID) }
+        }
+        .buttonStyle(OCSecondaryButtonStyle())
+    }
+
+    private var newTerminalButton: some View {
+        Button(app.t("Nueva terminal", "New terminal")) {
+            Task { await app.newTerminal(cwd: session.cwd) }
+        }
+        .buttonStyle(OCGhostButtonStyle())
     }
 }
 

@@ -49,49 +49,113 @@ extension PtyInfo {
 
 /// How the terminal's shell is started on the server.
 ///
-/// Three things had to be got right, and each one alone left a command
-/// unreachable:
+/// Left to itself the server starts *its own* `$SHELL` and inherits its own
+/// `USER` and `HOME`, which are not always the account's: a server started
+/// from bash (`SHELL=/bin/bash`, a launch agent, a service, a container)
+/// opened a bash whose profiles know nothing of the zsh ones, and a command
+/// installed in the zsh `PATH` answered «bash: strata: command not found»
+/// although the machine's own terminal ran it.
 ///
-/// 1. **Which shell.** Left to itself the server starts *its own* `$SHELL`,
-///    which is not always the account's. The account is read from the password
-///    database instead, so the terminal is the shell the machine's own
-///    terminal opens.
-/// 2. **Both profiles.** A login shell (`-l`) reads `.bash_profile` /
-///    `.zprofile` but bash's login shell does **not** read `~/.bashrc`, which
-///    is where most `PATH` lines live; an interactive shell (`-i`) reads
-///    `.bashrc` but not the login profile. Only running both, one after the
-///    other, yields the `PATH` the machine's terminal has.
-/// 3. **`$0` is not ours.** The server appends a `-l` of its own after the
-///    arguments, so `$0` inside a `sh -c` script is `-l`, not the path it was
-///    given. The script therefore never uses `$0`, and `id -u` is not relied on
-///    either (`-u` is not accepted by every `id`).
+/// The PTY is therefore started with a small POSIX `sh` that:
+///
+/// 1. Finds the account running the server from its effective user (`id -un`,
+///    `$USER` only when `id` is missing), not from an inherited `$USER` that a
+///    service may have set to another account.
+/// 2. Reads that account's shell and home from the password database
+///    (`getent passwd`, then `id -P`, then macOS `dscl`) and exports the
+///    account's home when the inherited `HOME` points elsewhere and the real
+///    one exists, so the shell reads the account's own profiles.
+/// 3. Hands the terminal to its real shell as the machine's own terminal
+///    does: zsh and the other shells with `-l -i` once (a single launch, so
+///    `.zshenv` is read once and `.zprofile`, `.zshrc` and `.zlogin` keep
+///    their order), and bash with `-l -c 'exec bash -i'` because bash's
+///    login shell never reads `~/.bashrc`: both `.bash_profile` and
+///    `.bashrc` contribute, in that order.
+///
+/// The server appends a `-l` of its own after the arguments, so `$0` inside
+/// the `sh -c` script is `-l`: the script never reads `$0`. Paths are quoted
+/// for folders with spaces, nothing is hardcoded to `/bin/zsh` or
+/// `/usr/bin/bash`, and the environment is inherited from the server.
 enum PtyLaunch {
     /// `sh` is in every POSIX system; the account's shell is found from it.
     static let command = "/bin/sh"
 
-    /// Finds the account's shell and hands the terminal to it: a login shell
-    /// first (profile), then an interactive one (rc), which is what a terminal
-    /// emulator does. `exec` replaces every step, so no wrapper is left in
-    /// between and the shell keeps the terminal.
     static let bootstrap = """
-    name="${USER:-}"
-    if [ -z "$name" ] && command -v id >/dev/null 2>&1; then
+    name=''
+    if command -v id >/dev/null 2>&1; then
     name="$(id -un 2>/dev/null)"
     fi
-    shell=''
-    if [ -n "$name" ] && command -v getent >/dev/null 2>&1; then
-    shell="$(getent passwd "$name" 2>/dev/null | cut -d: -f7)"
+    if [ -z "$name" ]; then
+    name="${USER:-}"
     fi
-    if [ -z "$shell" ] && command -v id >/dev/null 2>&1; then
-    shell="$(id -P 2>/dev/null | awk -F: '{print $NF}')"
+    shell=''
+    home=''
+    if [ -n "$name" ] && command -v getent >/dev/null 2>&1; then
+    entry="$(getent passwd "$name" 2>/dev/null)"
+    if [ -n "$entry" ]; then
+    shell="${entry##*:}"
+    home="${entry%:*}"
+    home="${home##*:}"
+    fi
+    fi
+    if [ -z "$shell" ] || [ -z "$home" ]; then
+    if command -v id >/dev/null 2>&1; then
+    if [ -n "$name" ]; then
+    entry="$(id -P "$name" 2>/dev/null)"
+    else
+    entry="$(id -P 2>/dev/null)"
+    fi
+    if [ -z "$entry" ]; then
+    entry="$(id -P 2>/dev/null)"
+    fi
+    if [ -n "$entry" ]; then
+    if [ -z "$shell" ]; then
+    shell="${entry##*:}"
+    fi
+    if [ -z "$home" ]; then
+    home="${entry%:*}"
+    home="${home##*:}"
+    fi
+    fi
+    fi
+    fi
+    if [ -z "$shell" ] && command -v dscl >/dev/null 2>&1 && [ -n "$name" ]; then
+    shell="$(dscl . -read "/Users/$name" UserShell 2>/dev/null)"
+    shell="${shell#UserShell: }"
+    fi
+    if [ -z "$home" ] && command -v dscl >/dev/null 2>&1 && [ -n "$name" ]; then
+    home="$(dscl . -read "/Users/$name" NFSHomeDirectory 2>/dev/null)"
+    home="${home#NFSHomeDirectory: }"
+    fi
+    if [ -n "$home" ] && [ "$home" != "$HOME" ] && [ -d "$home" ]; then
+    HOME="$home"
+    export HOME
     fi
     if [ -z "$shell" ] || [ ! -x "$shell" ]; then
     shell="${SHELL:-/bin/sh}"
     fi
+    if [ ! -x "$shell" ]; then
+    shell=/bin/sh
+    fi
+    case "${shell##*/}" in
+    bash)
     exec "$shell" -l -c "exec \\"$shell\\" -i"
+    ;;
+    *)
+    exec "$shell" -l -i
+    ;;
+    esac
     """
 
     static var args: [String] { ["-l", "-c", bootstrap] }
+
+    /// Command to compare the app's terminal with the machine's own terminal:
+    /// who and where it runs, the shell, the home and the `PATH` it reads, and
+    /// whether a command such as `strata` resolves.
+    static let diagnosticCommand = """
+    hostname; whoami; echo "SHELL=$SHELL"; echo "HOME=$HOME"; echo "PATH=$PATH"
+    type strata; command -v strata; echo "TERM=$TERM"
+    """
 
     /// Body of `POST /api/pty` and of
     /// `POST /api/experimental/session/{id}/terminal`. The environment is left

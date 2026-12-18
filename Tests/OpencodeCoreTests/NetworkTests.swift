@@ -346,22 +346,21 @@ final class OpenCodeClientTests: XCTestCase {
         XCTAssertEqual(payload["cwd"] as? String, "/repo")
     }
 
-    func testTerminalBootstrapReadsBothProfiles() {
-        // Each of these three, on its own, left a command unreachable:
-        // 1. bash's login shell never reads `~/.bashrc`, where the `PATH` of
-        //    most tools lives, so `-l` alone was not enough;
-        // 2. an interactive shell reads `.bashrc` but not the login profile,
-        //    so `-i` alone loses what `.bash_profile` / `.zprofile` set;
-        // 3. the server appends a `-l` of its own **after** the arguments, so
-        //    `$0` inside the script is `-l`, not the path it was given.
+    func testTerminalBootstrapLeavesTheServerArgumentAloneAndHardcodesNoShell() {
+        // The server appends a `-l` of its own after the arguments, so `$0`
+        // inside the `sh -c` script is `-l`, not the path it was given. The
+        // account's shell comes from the password database, not from a path
+        // hardcoded for one machine. The launch itself is exercised in
+        // `TerminalLaunchTests`, with real `sh`, `bash` and `zsh`.
         let script = PtyLaunch.bootstrap
-        XCTAssertTrue(script.contains(" -c "), "-l -c: the profile, then the rc")
-        XCTAssertTrue(script.contains("\\\"$shell\\\" -i"), "an interactive shell reads .bashrc")
         XCTAssertFalse(script.contains("$0"), "$0 is the server's trailing -l, not ours")
-        // `id -u` is not accepted by every `id` (the one in the sh here reads
-        // it as a user name); `id -un` and `id -P` are.
-        XCTAssertFalse(script.contains("id -u "), "`id` does not take -u everywhere")
-        XCTAssertTrue(script.contains("id -un"), "the user name must still be found")
+        XCTAssertFalse(script.contains("/bin/zsh"), "the shell is not hardcoded to zsh")
+        XCTAssertFalse(script.contains("/usr/bin/bash"), "there is no /usr/bin/bash on macOS")
+        XCTAssertTrue(script.contains("id -un"), "the effective user comes first")
+        XCTAssertTrue(script.contains("getent passwd"), "the password database is read")
+        XCTAssertTrue(script.contains("id -P"), "id -P is the fallback")
+        XCTAssertTrue(script.contains("dscl"), "dscl is the macOS fallback")
+        XCTAssertTrue(script.contains("export HOME"), "the account's home is exported")
     }
 
     func testTerminalBootstrapSendsNoTrailingArgument() {

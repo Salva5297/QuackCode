@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UserNotifications
 
 struct SettingsView: View {
@@ -21,6 +22,7 @@ struct SettingsView: View {
     /// itself instead of looking broken.
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
     @State private var showHelp = false
+    @State private var copiedDiagnostics = false
 
     var body: some View {
         NavigationStack {
@@ -227,6 +229,39 @@ struct SettingsView: View {
                                     .foregroundStyle(OCTheme.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
+                        }
+
+                        OCFormSection(title: model.t("Terminal", "Terminal")) {
+                            Text(model.t(
+                                "La terminal corre donde corre opencode serve, con la cuenta y el entorno de ese servidor. Si un comando funciona en el ordenador pero no aquí, copia el diagnóstico y ejecútalo en las dos terminales para comparar el shell, la cuenta y el PATH.",
+                                "The terminal runs where opencode serve runs, with that server's account and environment. If a command works on the computer but not here, copy the diagnostic and run it in both terminals to compare the shell, the account and the PATH."
+                            ))
+                                .font(OCTheme.mono(10))
+                                .foregroundStyle(OCTheme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Button(copiedDiagnostics
+                                ? model.t("Diagnóstico copiado", "Diagnostics copied")
+                                : model.t("Copiar diagnóstico de terminal", "Copy terminal diagnostics")) {
+                                UIPasteboard.general.string = PtyLaunch.diagnosticCommand
+                                copiedDiagnostics = true
+                                Haptics.success()
+                            }
+                            .buttonStyle(OCSecondaryButtonStyle())
+
+                            Text(PtyLaunch.diagnosticCommand)
+                                .font(OCTheme.mono(10))
+                                .foregroundStyle(OCTheme.textSecondary)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Text(model.t(
+                                "Una terminal abierta antes de arreglar el shell sigue con el antiguo: «Reiniciar shell», en el menú de la pestaña o en la barra al terminar, la abre de nuevo en la misma carpeta. «Cerrar y terminar» y «Nueva terminal» hacen lo mismo a mano.",
+                                "A terminal opened before the shell was fixed keeps the old one: “Restart shell”, in the tab's menu or in the bar once it ends, opens a new one in the same folder. “Close and terminate” and “New terminal” do the same by hand."
+                            ))
+                                .font(OCTheme.mono(10))
+                                .foregroundStyle(OCTheme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
 
                         OCFormSection(title: model.t("Permisos del agente", "Agent permissions")) {

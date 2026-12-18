@@ -444,29 +444,58 @@ The terminal is a real PTY on the server, in the folder you choose.
   **Terminal**; the app creates it the first time and reuses it, and it does not
   appear in **Server sessions**. With earlier servers, which do not have that
   route, the classic PTY is still used.
-- The shell is **the account's own**, not the server's `$SHELL`. Left to itself
-  the server starts the shell it was launched with, which is not always the
-  user's: a server started from bash (`SHELL=/bin/bash`, a launch agent, a
-  service) opened a bash whose profiles know nothing of the zsh ones, and a
-  command installed in the zsh `PATH` answered `bash: strata: command not
-  found` although the machine's own terminal ran it. The PTY is therefore
-  started with a small POSIX `sh` (`PtyLaunch`) that looks the account up in the
-  password database (`getent passwd`, then `id -P`) and `exec`s its real shell
-  with `-l -c` to run the login shell first and then an interactive one: the
-  same shell, both profiles (the login ones, `.zprofile` and `.bash_profile`,
-  and the rc ones, `.zshrc` and `.bashrc`, since bash's login shell does not
-  read `~/.bashrc`) and the same `PATH` as the machine's terminal. It inherits
-  the server's environment, and nothing is hardcoded to `/usr/bin/bash`, which
-  does not exist on macOS.
-- If a command still works in the computer's terminal but not here, run this in
-  both terminals:
-  `type strata; command -v strata; echo "$PATH"; echo "$SHELL"; echo "$TERM"`.
-  An **alias** or **function** is not inherited: link or copy `strata` to a
-  directory in `PATH` (`~/.local/bin`). If `command -v` prints a path, add its
-  directory to the profile of the account's shell: `export
+- The shell is **the account's own**, not the server's `$SHELL`, and the
+  account is the one running the server: the effective user (`id -un`; `$USER`
+  only when `id` is missing), because a launch agent, a service or a container
+  can inherit another `USER`. The PTY is therefore started with a small POSIX
+  `sh` (`PtyLaunch`) that reads that account's shell and home from the password
+  database (`getent passwd`, then `id -P`, then macOS `dscl`). If the account's
+  home differs from the inherited `HOME` and exists, the bootstrap exports
+  `HOME` so the shell reads the account's own profiles. It then `exec`s the
+  real shell as the machine's terminal does:
+  - **zsh and other shells** (fish, ksh, POSIX sh…): `-l -i` in a single
+    launch, so `.zshenv` is read once and `.zprofile`, `.zshrc` and `.zlogin`
+    keep their order.
+  - **bash**: `-l -c 'exec bash -i'` first runs the login shell
+    (`.bash_profile` / `.profile`) and then an interactive one (`~/.bashrc`),
+    since bash's login shell never reads `~/.bashrc`; both profiles contribute
+    to the `PATH`, aliases and functions of the terminal.
+  Paths are quoted for folders with spaces, nothing is hardcoded to `/bin/zsh`
+  or `/usr/bin/bash` (which does not exist on macOS), the server's trailing
+  `-l` is never read as `$0`, and the environment is inherited from the
+  server: `env` stays empty and `TERM` is left to the server
+  (`xterm-256color`). If an old server rejects `command`/`args`, the app falls
+  back to the classic PTY and shows the error in the tab instead of leaving it
+  hanging.
+- **The server's machine is the terminal's machine.** The PTY lives where
+  `opencode serve` runs: if the server runs in Docker (`opencode-container`),
+  the terminal is the container's account (`opencode`, `/home/opencode`), not
+  the host's. A binary installed on the host, such as `strata`, does not exist
+  inside the container, and no app change crosses that boundary. Either run
+  `opencode serve` on the endpoint's own account and machine, outside Docker,
+  and point the app at it, or install/mount `strata` and its dependencies
+  inside the container and add their directory to the `PATH` of the account
+  that runs the server there; do not expect the container to read the host
+  account's `~/.zshrc`.
+- A terminal created before the shell launch was fixed keeps its old shell
+  until it is replaced. The tab's context menu and the bar shown when it ends
+  offer **Restart shell**: it terminates the old PTY once the new one exists,
+  creates the new one with the current launch, and keeps the tab's folder,
+  title and position in the same tab; if the new one cannot be created, the
+  tab is left as it was. **Close and terminate** followed by **New terminal**
+  does the same by hand.
+- If a command still works in the computer's terminal but not here, Settings →
+  **Copy terminal diagnostics** copies this command; run it in both terminals
+  and compare the output:
+  `hostname; whoami; echo "SHELL=$SHELL"; echo "HOME=$HOME"; echo "PATH=$PATH"`
+  and `type strata; command -v strata; echo "TERM=$TERM"`.
+  An **alias** or **function** is not inherited by a child shell: link or copy
+  `strata` to a directory in `PATH` (`~/.local/bin`). If `command -v` prints a
+  path, add its directory to the profile of the account's shell: `export
   PATH="$HOME/.local/bin:$PATH"` in `~/.zshenv` or `~/.zshrc` for zsh, or in
   `~/.profile` or `~/.bashrc` for bash. `$TERM` is set by the server to
-  `xterm-256color`.
+  `xterm-256color` and is not the cause of `command not found`: the cause is
+  the shell, its profiles/`PATH`, or the container boundary.
 - The view connects over WebSocket and reuses the scrollback when switching tabs.
 - If the connection drops, it retries with growing backoff and the output
   `cursor`, without losing what the process wrote meanwhile.
@@ -487,8 +516,8 @@ The terminal is a real PTY on the server, in the folder you choose.
 - If the default folder does not exist on the server (for example, saved on
   another computer), the terminal opens in the server's own folder instead of
   failing with a 500 error.
-- When the process ends, the tab shows its exit code and offers **New terminal**
-  in the same folder.
+- When the process ends, the tab shows its exit code and offers **Restart
+  shell** (same tab, folder and title) and **New terminal** (same folder).
 
 ### Browser
 
@@ -568,6 +597,9 @@ In terminal tabs the control shortcuts go to the PTY; in chat and browser
 - URL, user and password of the active server.
 - **OpenCode settings**: opens the server's web UI in a browser tab, over HTTPS
   if it is a Tailscale address.
+- **Copy terminal diagnostics**: copies the command that compares the
+  terminal's account, shell and `PATH` with the machine's own terminal (see
+  [Terminal](#terminal)).
 - Default folder for sessions and terminals.
 - File tree root: the folder **Files** opens in and the limit up to which you can
   go up with `..`.
@@ -581,7 +613,12 @@ In terminal tabs the control shortcuts go to the PTY; in chat and browser
 - **Self-checks**: pure-logic tests (tab serialisation, routing by `sessionID`,
   key table, browser URL, message parser, turn activity reducer, Markdown blocks,
   QR codes, saved servers, the terminal's shell launch, persistent terminal and
-  its WebSocket control frames).
+  its WebSocket control frames). The SwiftPM suite also runs the real terminal
+  bootstrap with `/bin/sh`, a temporary `HOME` and fake `getent`/`id` in `PATH`:
+  the password shell wins over `$SHELL`, the account's `HOME` is exported, a
+  single zsh launch reads its profiles once in order, bash reads
+  `.bash_profile` and `.bashrc`, paths with spaces survive, and `id -P`, `dscl`
+  and `$USER` cover a missing `getent`/`id`.
 
 ## Architecture
 
@@ -669,10 +706,13 @@ API assumptions:
   `cursor`.
 - Both terminal endpoints take `command`, `args`, `cwd`, `title` and (the
   persistent one also) `env`. The app sends `/bin/sh -l -c '<PtyLaunch
-  bootstrap>'` so the terminal ends in the account's own login shell instead of
-  the server's `$SHELL`; the bootstrap `exec`s it, so the returned `command` and
+  bootstrap>'`: the bootstrap finds the effective account (`id -un`), reads its
+  shell and home (`getent passwd`, `id -P`, `dscl`), exports the account's home
+  when needed, and `exec`s the shell by family (zsh and the rest `-l -i` once;
+  bash `-l -c 'exec bash -i'` for both profiles). The returned `command` and
   `args` are the ones asked for and the process seen by the user is the shell
-  itself.
+  itself. `env` is empty so the shell inherits the server's environment, and
+  the `-l` the server appends after the arguments is never read as `$0`.
 - Responses and events are read with a generic JSON so new server fields are
   tolerated.
 

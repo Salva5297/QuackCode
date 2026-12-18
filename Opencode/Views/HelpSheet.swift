@@ -171,8 +171,8 @@ struct HelpTopic: Identifiable {
             symbol: "folder",
             titleES: "Archivos y terminal",
             titleEN: "Files and terminal",
-            textES: "«Archivos» recorre el árbol del servidor desde la raíz que fijes en Ajustes, y abre cada fichero con colores. «Terminal» es un shell de verdad en el servidor; la barra de teclas añade ⌘, ⌃, ⌥, ⇧, esc y tab.",
-            textEN: "“Files” walks the server's tree from the root you set in Settings, and opens each file with colours. “Terminal” is a real shell on the server; the key bar adds ⌘, ⌃, ⌥, ⇧, esc and tab."
+            textES: "«Archivos» recorre el árbol del servidor desde la raíz que fijes en Ajustes, y abre cada fichero con colores. «Terminal» es un shell de verdad en el servidor; la barra de teclas añade ⌘, ⌃, ⌥, ⇧, esc y tab. Si un comando solo funciona en el ordenador, «Reiniciar shell» en el menú de la pestaña abre una terminal nueva en la misma carpeta, y Ajustes copia un diagnóstico para comparar el shell, la cuenta y el PATH.",
+            textEN: "“Files” walks the server's tree from the root you set in Settings, and opens each file with colours. “Terminal” is a real shell on the server; the key bar adds ⌘, ⌃, ⌥, ⇧, esc and tab. If a command only works on the computer, “Restart shell” in the tab's menu opens a new terminal in the same folder, and Settings copies a diagnostic to compare the shell, the account and the PATH."
         )
     ]
 }

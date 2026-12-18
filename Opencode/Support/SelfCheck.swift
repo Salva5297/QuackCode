@@ -149,17 +149,31 @@ enum SelfCheck {
             check("Tecla Ctrl+C") {
                 TerminalKeyTable.sequence(for: TerminalKeyChord(key: "c", control: true)) == "\u{03}"
             },
-            check("Terminal: shell de la cuenta y ambos perfiles") {
-                // The server's `$SHELL` is not always the account's, bash's
-                // login shell never reads `~/.bashrc` (where the `PATH` is),
-                // and the server appends a `-l` that takes `$0`.
+            check("Terminal: shell de la cuenta, HOME y perfiles") {
+                // The server's `$SHELL`, `USER` and `HOME` are not always the
+                // account's; bash's login shell never reads `~/.bashrc`, and
+                // the server appends a `-l` that takes `$0`.
                 let payload = OpenCodeClient.persistentPTYPayload(directory: "/tmp", title: "Terminal")
+                let script = PtyLaunch.bootstrap
                 return payload["command"] as? String == "/bin/sh"
                     && (payload["args"] as? [String]) == PtyLaunch.args
                     && (payload["env"] as? [String: String]) == [:]
-                    && PtyLaunch.bootstrap.contains("id -P")
-                    && PtyLaunch.bootstrap.contains("$shell\\\" -i")
-                    && !PtyLaunch.bootstrap.contains("$0")
+                    && script.contains("id -un")
+                    && script.contains("getent passwd")
+                    && script.contains("id -P")
+                    && script.contains("dscl")
+                    && script.contains("export HOME")
+                    && script.contains("exec \"$shell\" -l -i")
+                    && script.contains("exec \\\"$shell\\\" -i")
+                    && !script.contains("$0")
+                    && !script.contains("/bin/zsh")
+            },
+            check("Terminal: diagnóstico copiable") {
+                let command = PtyLaunch.diagnosticCommand
+                return command.contains("hostname")
+                    && command.contains("whoami")
+                    && command.contains("command -v strata")
+                    && command.contains("TERM=$TERM")
             },
             check("Tecla Ctrl+D") {
                 TerminalKeyTable.sequence(for: TerminalKeyChord(key: "d", control: true)) == "\u{04}"
