@@ -199,6 +199,27 @@ enum SelfCheck {
                 TerminalKeyTable.keyboardSequence(for: TerminalKeyChord(key: "f1")) == "\u{1B}OP"
                     && TerminalKeyTable.keyboardSequence(for: TerminalKeyChord(key: "up")) == "\u{1B}[A"
             },
+            check(L("Teclado del terminal: ocultar deja la barra, no el completo", "Terminal keyboard: hiding leaves the bar, not the full one")) {
+                var state = TerminalKeyboardState()
+                _ = state.showSystemKeyboard()
+                state.systemKeyboardShowed()
+                state.systemKeyboardHid()
+                let action = state.toggleKeyboardButton(visible: true)
+                return action == .dismissSystem && !state.showsOwn && !state.isVisible
+            },
+            check(L("Teclado del terminal: el botón muestra el de Apple", "Terminal keyboard: the button shows Apple's")) {
+                var state = TerminalKeyboardState()
+                let action = state.toggleKeyboardButton(visible: false)
+                state.systemKeyboardShowed()
+                return action == .focusTerminal && state.showsSystem && !state.showsOwn
+            },
+            check(L("Teclado del terminal: el propio sin el de Apple", "Terminal keyboard: the own one without Apple's")) {
+                var state = TerminalKeyboardState()
+                let action = state.setOwnKeyboard(true)
+                let allows = state.allowsSystemKeyboard
+                state.systemKeyboardShowed()
+                return action == .none && !allows && state.showsSystem && !state.showsOwn
+            },
             check(L("Navegador añade http://", "Browser adds http://")) {
                 BrowserURL.normalize("0.0.0.0:3000")?.scheme == "http"
             },

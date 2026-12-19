@@ -68,6 +68,55 @@ extension View {
     }
 }
 
+/// Views that belong to the terminal's own keyboard (the key bar and the full
+/// keyboard): a tap on them is a key, not a tap outside the terminal, so the
+/// window does not dismiss the system keyboard that stays above the bar.
+@MainActor
+enum KeyboardTapRegions {
+    private final class Entry {
+        weak var view: UIView?
+
+        init(_ view: UIView) {
+            self.view = view
+        }
+    }
+
+    private static var entries: [ObjectIdentifier: Entry] = [:]
+
+    static func register(_ view: UIView) {
+        entries[ObjectIdentifier(view)] = Entry(view)
+    }
+
+    /// Drops the views that are gone and says whether the point is inside
+    /// one of the views in `window`.
+    static func contains(_ point: CGPoint, in window: UIWindow) -> Bool {
+        entries = entries.filter { _, entry in entry.view != nil }
+
+        return entries.values.contains { entry in
+            guard let view = entry.view, view.window === window else { return false }
+            return view.bounds.contains(view.convert(point, from: window))
+        }
+    }
+}
+
+/// Backs a view with the region that marks it as part of the terminal's own
+/// keyboard (see `KeyboardTapRegions`).
+struct KeyboardTapRegion: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = RegionView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        KeyboardTapRegions.register(view)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        KeyboardTapRegions.register(uiView)
+    }
+
+    final class RegionView: UIView {}
+}
+
 /// Installs a tap gesture on the window while this view is in the hierarchy. It
 /// does not depend on `onAppear`/`onDisappear`: if the view reaches a window,
 /// the gesture is installed; if it leaves, it is removed.
@@ -147,8 +196,13 @@ private struct KeyboardTapOutsideDismisser: UIViewRepresentable {
         ) -> Bool {
             // A tap on a text field (or on the terminal, which also receives
             // the keyboard) moves the focus; dismissing the keyboard there would
-            // make typing impossible.
-            !isTextInput(touch.view)
+            // make typing impossible. A tap on the terminal's own key bar is a
+            // key: the system keyboard stays above it.
+            guard !isTextInput(touch.view) else { return false }
+            if let window, KeyboardTapRegions.contains(touch.location(in: window), in: window) {
+                return false
+            }
+            return true
         }
 
         private func isTextInput(_ view: UIView?) -> Bool {

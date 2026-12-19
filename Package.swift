@@ -41,6 +41,7 @@ let coreSources = [
     "Support/TurnActivityPlan.swift",
     "Support/VoiceText.swift",
     "Terminal/TerminalKeyTable.swift",
+    "Terminal/TerminalKeyboardState.swift",
     "Views/LayoutMode.swift"
 ]
 

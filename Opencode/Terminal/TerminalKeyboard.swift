@@ -210,12 +210,7 @@ struct TerminalKeyBar: View {
                 Button {
                     showKeyboard.toggle()
                 } label: {
-                    keyLabel(
-                        showKeyboard
-                            ? L("⌨ ocultar", "⌨ hide")
-                            : L("⌨ propio", "⌨ own"),
-                        active: showKeyboard
-                    )
+                    keyLabel(L("⌨ propio", "⌨ own"))
                 }
                 .buttonStyle(.plain)
             }
@@ -223,6 +218,9 @@ struct TerminalKeyBar: View {
             .padding(.vertical, 5)
         }
         .background(OCTheme.canvas)
+        // A tap on the bar is a key: the system keyboard stays above it
+        // while the bar is in use.
+        .background(KeyboardTapRegion())
         .overlay(alignment: .top) { OCDivider() }
     }
 
@@ -304,6 +302,8 @@ struct TerminalKeyboardPanel: View {
         }
         .padding(6)
         .background(OCTheme.canvas)
+        // Its keys are keys, not a tap outside the terminal.
+        .background(KeyboardTapRegion())
         .overlay(alignment: .top) { OCDivider() }
     }
 
@@ -382,7 +382,12 @@ struct TerminalKeyboardPanel: View {
             command,
             armed: &armed,
             session: session,
-            onSystemKeyboard: { showKeyboard = false }
+            onSystemKeyboard: {
+                // Close the app's full keyboard and bring up the system one,
+                // with the key bar over it.
+                showKeyboard = false
+                session.showSystemKeyboard()
+            }
         )
     }
 }

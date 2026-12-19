@@ -91,6 +91,107 @@ final class TerminalKeyTableTests: XCTestCase {
     }
 }
 
+final class TerminalKeyboardStateTests: XCTestCase {
+    func testTopBarButtonHidesWhatIsInView() {
+        var state = TerminalKeyboardState()
+        XCTAssertEqual(state.showSystemKeyboard(), .focusTerminal)
+        state.systemKeyboardShowed()
+        XCTAssertTrue(state.showsSystem)
+
+        // The tap outside the terminal dismisses the system keyboard before
+        // the button's action runs...
+        state.systemKeyboardHid()
+        XCTAssertFalse(state.isVisible)
+
+        // ...and the button, which showed «hide» on screen, only hides: it
+        // leaves the key bar and does not open the app's full keyboard.
+        XCTAssertEqual(state.toggleKeyboardButton(visible: true), .dismissSystem)
+        XCTAssertFalse(state.showsOwn)
+        XCTAssertFalse(state.showsSystem)
+        XCTAssertFalse(state.isVisible)
+    }
+
+    func testTopBarButtonShowsTheSystemKeyboard() {
+        var state = TerminalKeyboardState()
+        XCTAssertEqual(state.toggleKeyboardButton(visible: false), .focusTerminal)
+        XCTAssertFalse(state.showsOwn)
+
+        state.systemKeyboardShowed()
+        XCTAssertTrue(state.showsSystem)
+        XCTAssertTrue(state.isVisible)
+    }
+
+    func testTopBarButtonNeverOpensTheOwnKeyboard() {
+        var state = TerminalKeyboardState()
+
+        for _ in 0..<3 {
+            _ = state.toggleKeyboardButton(visible: false)
+            state.systemKeyboardShowed()
+            XCTAssertFalse(state.showsOwn)
+            XCTAssertEqual(state.toggleKeyboardButton(visible: true), .dismissSystem)
+            XCTAssertFalse(state.showsOwn)
+            XCTAssertFalse(state.isVisible)
+        }
+    }
+
+    func testOwnKeyboardDismissesTheSystemOne() {
+        var state = TerminalKeyboardState()
+        _ = state.showSystemKeyboard()
+        state.systemKeyboardShowed()
+
+        XCTAssertEqual(state.setOwnKeyboard(true), .dismissSystem)
+        XCTAssertTrue(state.showsOwn)
+        XCTAssertFalse(state.showsSystem)
+        XCTAssertFalse(state.allowsSystemKeyboard)
+
+        // Hiding it leaves just the key bar.
+        XCTAssertEqual(state.setOwnKeyboard(false), .none)
+        XCTAssertFalse(state.showsOwn)
+        XCTAssertTrue(state.allowsSystemKeyboard)
+        XCTAssertFalse(state.isVisible)
+    }
+
+    func testOwnKeyboardKeepsTheSystemOneOut() {
+        var state = TerminalKeyboardState()
+        XCTAssertEqual(state.setOwnKeyboard(true), .none)
+        XCTAssertFalse(state.allowsSystemKeyboard)
+
+        // If the system keyboard still came up, the own one steps aside: the
+        // two are never stacked.
+        state.systemKeyboardShowed()
+        XCTAssertTrue(state.showsSystem)
+        XCTAssertFalse(state.showsOwn)
+        XCTAssertTrue(state.allowsSystemKeyboard)
+    }
+
+    func testOwnKeyboardLeavesTheSystemKeyboard() {
+        var state = TerminalKeyboardState()
+        _ = state.setOwnKeyboard(true)
+        XCTAssertFalse(state.allowsSystemKeyboard)
+
+        // «⌨ system»: the full keyboard closes and the terminal takes the
+        // focus for the system keyboard, with the key bar over it.
+        XCTAssertEqual(state.showSystemKeyboard(), .focusTerminal)
+        XCTAssertFalse(state.showsOwn)
+        XCTAssertTrue(state.allowsSystemKeyboard)
+
+        state.systemKeyboardShowed()
+        XCTAssertTrue(state.showsSystem)
+        XCTAssertTrue(state.isVisible)
+    }
+
+    func testDoubleTapHidesBothKeyboards() {
+        var state = TerminalKeyboardState()
+        _ = state.setOwnKeyboard(true)
+
+        XCTAssertEqual(state.hideAllKeyboards(), .dismissSystem)
+        XCTAssertFalse(state.showsOwn)
+        XCTAssertFalse(state.showsSystem)
+        XCTAssertFalse(state.isVisible)
+        XCTAssertTrue(state.allowsSystemKeyboard)
+    }
+}
+
 final class PtyModelTests: XCTestCase {
     func testParseDefaults() throws {
         let info = try XCTUnwrap(PtyInfo.parse(Fixture.json(#"{"id":"pty_1"}"#)))

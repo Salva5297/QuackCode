@@ -11,6 +11,13 @@ struct TerminalPane: View {
     /// Armed modifiers: they apply to the next key.
     @State private var armed: Set<TerminalKeyboardModifier> = []
 
+    /// What the top bar's keyboard button showed on screen. The button acts
+    /// on that and not on the state at the moment of the tap, because the
+    /// tap outside the terminal dismisses the system keyboard before the
+    /// button's action runs: the tap would then think there was no keyboard
+    /// and open the app's full one instead of hiding.
+    @State private var keyboardButtonShowsHide = false
+
     /// The app's own keyboard lives in the session, so the bar button can show
     /// and hide it even when the view is drawn again.
     private var showKeyboard: Binding<Bool> {
@@ -68,7 +75,7 @@ struct TerminalPane: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    session.toggleKeyboard()
+                    session.toggleKeyboard(visible: keyboardButtonShowsHide)
                 } label: {
                     Label(
                         session.isKeyboardVisible
@@ -86,21 +93,16 @@ struct TerminalPane: View {
         .onReceive(NotificationCenter.default.publisher(for: .dismissTerminalKeyboard)) { _ in
             session.showsKeyboard = false
         }
-        .onChange(of: session.showsKeyboard) { _, shown in
-            // With the app's own keyboard open the system one is superfluous:
-            // it is closed so it does not leave only a sliver of terminal.
-            if shown {
-                session.hideSystemKeyboard()
-            }
+        .onChange(of: session.isKeyboardVisible, initial: true) { _, visible in
+            keyboardButtonShowsHide = visible
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            // If the user taps the terminal and the system keyboard appears,
-            // the app's own steps aside so two keyboards are not stacked.
-            session.systemKeyboardVisible = true
-            session.showsKeyboard = false
+            // The system keyboard came up (the terminal took the focus): the
+            // app's own steps aside so two keyboards are not stacked.
+            session.systemKeyboardDidShow()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            session.systemKeyboardVisible = false
+            session.systemKeyboardDidHide()
         }
     }
 
@@ -262,6 +264,11 @@ struct TerminalViewRepresentable: UIViewRepresentable {
 final class KeyCommandTerminalView: TerminalView {
     var hardwareKeyHandler: ((TerminalKeyChord) -> Void)?
 
+    /// `false` while the app's own keyboard is open: the terminal does not
+    /// take the focus then, so a tap on it does not bring up the system
+    /// keyboard over it (or in its place).
+    var allowsSystemKeyboard = true
+
     private var chordCommands: [UIKeyCommand] = []
 
     override init(frame: CGRect) {
@@ -274,6 +281,15 @@ final class KeyCommandTerminalView: TerminalView {
         super.init(coder: coder)
         buildCommands()
         buildDismissGesture()
+    }
+
+    /// While the app's own keyboard is open a tap on the terminal leaves the
+    /// focus out: otherwise SwiftTerm would focus the terminal to type and the
+    /// system keyboard would come up over the app's own keyboard (or in its
+    /// place).
+    override func becomeFirstResponder() -> Bool {
+        guard allowsSystemKeyboard else { return false }
+        return super.becomeFirstResponder()
     }
 
     /// A double tap in the terminal dismisses the keyboard (the system one and

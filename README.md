@@ -587,10 +587,11 @@ The terminal is a real PTY on the server, in the folder you choose.
   black style as the chat keys; **⌨ own** opens the app's full QWERTY keyboard
   and, while it is open, the bar steps aside so as not to repeat the keys. The
   **keyboard button in the top bar** (in the Duo's rail) shows or hides the
-  terminal's keyboard: one tap when there is a keyboard closes it, and another
-  shows it again. A tap outside the terminal (in the bar, in the header or
-  anywhere else) dismisses the system keyboard, and a **double tap inside the
-  terminal** dismisses both the system keyboard and the app's own.
+  **system keyboard**: it appears with the key bar over it, and the same tap
+  hides it and leaves just the bar; the app's full keyboard never opens from
+  that button. A tap outside the terminal (in the bar, in the header or anywhere
+  else) dismisses the system keyboard, and a **double tap inside the terminal**
+  dismisses both the system keyboard and the app's own.
 - If the connection drops, the tab says so and offers **Reconnect**; it stops
   retrying on its own after several attempts so as not to hide the reason. A
   classic PTY that answers 404 or 410 when its process is gone shows **Exited**
@@ -643,11 +644,17 @@ iOS may ignore.
 - Under the terminal, a scrollable bar with `⌃`, `⌥`, `⇧` and `⌘`, `esc`,
   `tab`, the arrows, `⌫`, `⏎`, **paste** and `F1`…`F12`. A modifier is tapped
   to arm it (it stays marked) and applies to the next key; then it is released
-  on its own.
+  on its own. The bar is what stays when the system keyboard is hidden: hiding
+  it leaves just the bar, never the full keyboard. Its keys do not dismiss the
+  system keyboard above it.
+- The **keyboard button in the top bar** shows the system keyboard with the
+  bar over it and, tapped again, hides it; it never opens the full keyboard.
 - **⌨ own** opens the full keyboard: the function strip, the modifier row, `esc`,
   `tab`, Home, End, Page Up, Page Down, the arrows and the QWERTY with symbols,
   `⌫`, `space`, `⏎` and **paste**. Opening it dismisses the system keyboard so
-  two are not stacked; tapping the terminal brings it back.
+  two are not stacked, and while it is open the terminal does not take the
+  focus, so tapping it does not bring the system keyboard back; **⌨ system**
+  closes it and brings up the system keyboard with the bar over it.
 - The file viewer's line numbers and highlighting are computed once per load and
   off the main thread, and a huge file is trimmed to the first 4,000 lines so the
   tab does not freeze.

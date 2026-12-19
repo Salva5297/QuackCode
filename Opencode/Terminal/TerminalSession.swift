@@ -55,10 +55,18 @@ final class TerminalSession: ObservableObject {
     private var lastFailure: Error?
     private var disconnectFailure: Error?
 
-    /// The app's own keyboard in view.
-    @Published var showsKeyboard = false
+    /// Which keyboards the terminal shows (the system one and the app's own).
+    @Published private(set) var keyboard = TerminalKeyboardState()
+
+    /// The app's full keyboard in view. Showing it dismisses the system
+    /// keyboard when it was in view; hiding it leaves the key bar.
+    var showsKeyboard: Bool {
+        get { keyboard.showsOwn }
+        set { update { $0.setOwnKeyboard(newValue) } }
+    }
+
     /// System keyboard in view (the terminal has the focus).
-    @Published var systemKeyboardVisible = false
+    var systemKeyboardVisible: Bool { keyboard.showsSystem }
 
     private(set) var cursor: Int?
 
@@ -124,30 +132,65 @@ final class TerminalSession: ObservableObject {
     /// `true` if any keyboard is visible in the terminal (the system one or the
     /// app's).
     var isKeyboardVisible: Bool {
-        showsKeyboard || systemKeyboardVisible
+        keyboard.isVisible
     }
 
-    /// Shows or hides the terminal's keyboard from the bar.
-    func toggleKeyboard() {
-        if isKeyboardVisible {
-            hideKeyboard()
-        } else {
-            showKeyboard()
+    /// Shows or hides the terminal's keyboard from the top bar, as the button
+    /// looked on screen when it was tapped: with a keyboard in view it hides
+    /// it, and with none it shows the system keyboard with the key bar over
+    /// it. The app's full keyboard opens only from the key bar.
+    func toggleKeyboard(visible: Bool) {
+        update { $0.toggleKeyboardButton(visible: visible) }
+    }
+
+    /// Closes the app's full keyboard and the system one, leaving the key bar.
+    func hideKeyboard() {
+        update { $0.hideAllKeyboards() }
+    }
+
+    /// Shows the system keyboard with the key bar over it: the app's full
+    /// keyboard steps aside and the terminal takes the focus.
+    func showSystemKeyboard() {
+        update { $0.showSystemKeyboard() }
+    }
+
+    /// The system keyboard came up (the terminal took the focus): the app's own
+    /// keyboard steps aside so the two are not stacked.
+    func systemKeyboardDidShow() {
+        update {
+            $0.systemKeyboardShowed()
+            return .none
         }
     }
 
-    /// Shows the app's own keyboard: it does not depend on the terminal's focus
-    /// and always works, also after closing the system one.
-    func showKeyboard() {
-        hideSystemKeyboard()
-        showsKeyboard = true
+    /// The system keyboard went away.
+    func systemKeyboardDidHide() {
+        update {
+            $0.systemKeyboardHid()
+            return .none
+        }
     }
 
-    /// Closes the app's own keyboard and the system one.
-    func hideKeyboard() {
-        showsKeyboard = false
-        systemKeyboardVisible = false
-        hideSystemKeyboard()
+    /// Applies a change of the keyboard state and what it asks of the
+    /// responder: give up the focus, take it, or nothing.
+    private func update(_ change: (inout TerminalKeyboardState) -> TerminalKeyboardAction) {
+        var next = keyboard
+        let action = change(&next)
+        if next != keyboard {
+            keyboard = next
+        }
+        // While the app's full keyboard is open, the terminal does not take
+        // the focus: a tap on it must not bring up the system keyboard.
+        terminalView?.allowsSystemKeyboard = keyboard.allowsSystemKeyboard
+
+        switch action {
+        case .none:
+            break
+        case .dismissSystem:
+            hideSystemKeyboard()
+        case .focusTerminal:
+            _ = terminalView?.becomeFirstResponder()
+        }
     }
 
     /// Forces the terminal to give up the focus. `endEditing` finishes the job
@@ -165,6 +208,7 @@ final class TerminalSession: ObservableObject {
         if let terminalView { return terminalView }
 
         let view = KeyCommandTerminalView(frame: .zero)
+        view.allowsSystemKeyboard = keyboard.allowsSystemKeyboard
         view.font = UIFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         view.nativeBackgroundColor = UIColor(red: 0.05, green: 0.06, blue: 0.08, alpha: 1)
         view.nativeForegroundColor = UIColor(red: 0.90, green: 0.91, blue: 0.93, alpha: 1)
