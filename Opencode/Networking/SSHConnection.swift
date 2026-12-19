@@ -75,6 +75,9 @@ final class SSHConnection {
                 let channel = try await bootstrap.connect(host: profile.host, port: profile.port).get()
                 guard let self, !self.isClosed else {
                     channel.close(promise: nil)
+                    // The waiter is let go here: it has to be answered, or
+                    // SwiftNIO treats its pending promise as a fatal error.
+                    waiter.fail(SSHError.connectionClosed)
                     return
                 }
 
@@ -102,6 +105,14 @@ final class SSHConnection {
                 self.onState?(.connected)
                 self.flushPendingInput()
             } catch {
+                // The connection could not be made (the name did not resolve,
+                // the port is closed or it timed out) or the handshake failed:
+                // the waiter answers its promise here so it is not let go
+                // pending. Without this, a saved SSH terminal to an
+                // unreachable server (Tailscale off at launch, say) crashed
+                // the app as soon as the workspace was restored.
+                waiter.fail(error)
+
                 guard let self, !self.isClosed else { return }
                 let failure = Self.message(for: error, profile: profile)
                 self.channel?.close(promise: nil)
@@ -422,32 +433,47 @@ private final class SSHAuthWaiter: ChannelInboundHandler, @unchecked Sendable {
     private let promise: EventLoopPromise<Void>
     private let lock = NSLock()
     private var completed = false
+    private var timeoutTask: Scheduled<Void>?
 
     init(eventLoop: EventLoop, timeout: TimeAmount) {
         promise = eventLoop.makePromise(of: Void.self)
-        eventLoop.scheduleTask(in: timeout) { [weak self] in
+        timeoutTask = eventLoop.scheduleTask(in: timeout) { [weak self] in
             self?.fail(SSHError.timeout)
         }
+    }
+
+    /// SwiftNIO treats a promise that is let go before it is answered as a
+    /// fatal error: whichever path leaves the waiter first answers it.
+    deinit {
+        answer { promise.fail(SSHError.connectionClosed) }
     }
 
     var authenticated: EventLoopFuture<Void> {
         promise.futureResult
     }
 
-    private func succeed() {
+    /// Answers the promise once; any later call does nothing.
+    private func answer(_ body: () -> Void) {
         lock.lock()
-        defer { lock.unlock() }
-        guard !completed else { return }
+        guard !completed else {
+            lock.unlock()
+            return
+        }
         completed = true
-        promise.succeed(())
+        let task = timeoutTask
+        timeoutTask = nil
+        lock.unlock()
+
+        body()
+        task?.cancel()
     }
 
-    private func fail(_ error: Error) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !completed else { return }
-        completed = true
-        promise.fail(error)
+    func succeed() {
+        answer { promise.succeed(()) }
+    }
+
+    func fail(_ error: Error) {
+        answer { promise.fail(error) }
     }
 
     func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {

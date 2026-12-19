@@ -551,7 +551,11 @@ The terminal is a real PTY on the server, in the folder you choose.
   `ED25519` host key no longer stops the connection). The password is kept in
   the Keychain under `ssh-<profile.id>` and the tab is saved with its profile
   (`usuario@equipo[:puerto]`), so the tab reconnects after the app is opened
-  again. With **Save SSH server** on, the server is also kept in
+  again. If the server cannot be reached when the app opens (Tailscale off, a
+  name that does not resolve, a closed port), the app still opens: the tab says
+  why it could not connect and offers **Reconnect**, and the connection
+  attempt is answered on every path so a pending handshake never stops the app
+  at launch. With **Save SSH server** on, the server is also kept in
   `SSHProfileStore` (`opencode.ssh.servers.v1`) next to the OpenCode servers
   and shown in Settings and in the sheet's saved list. Input, output and resize
   are independent of the OpenCode server; when the shell exits or the
