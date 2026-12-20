@@ -6,7 +6,7 @@ device format:
 
 | Folder | Device | Screen | Size (px) |
 | --- | --- | --- | --- |
-| `iphone/` | iPhone 18 Pro Max | main | 1320 × 2868 |
+| `iphone/` | iPhone 18 Pro (Dynamic Island, 6.3-inch) | main | 1206 × 2622 |
 | `ipad/` | iPad Pro 13-inch (M5), landscape | main | 2752 × 2064 |
 | `iphone-duo-open/` | iPhone Duo, open (inner display) | primary | 2853 × 2007 |
 | `iphone-duo-closed/` | iPhone Duo, closed (outer display) | primary | 1398 × 2034 |
