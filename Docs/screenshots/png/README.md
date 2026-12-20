@@ -21,3 +21,7 @@ Each folder has the same two screens:
 On iPad in landscape and the closed iPhone Duo the app fits the wide format
 with the two tabs in the strip; on the open iPhone Duo the inner display shows
 the active tab alone. The status bar is set to 9:41 for the captures.
+
+`appstore/` holds the creative assets for App Store Connect's product page
+header and search results, in Spanish and English, not device captures: see
+[appstore/README.md](appstore/README.md).

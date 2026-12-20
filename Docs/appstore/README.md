@@ -37,6 +37,13 @@ on the 6.9-inch Max. App Store Connect lists the required size for each
 screenshot slot when uploading; the PNGs here are the devices' native sizes, so
 if a slot asks for another size, resize them before uploading.
 
+## Creative assets
+
+The product page header and search results images for App Store Connect live in
+[`Docs/screenshots/png/appstore/`](../screenshots/png/appstore/README.md):
+3840 × 1646 (21:9) for the header and 3840 × 2560 (3:2) for search results,
+in Spanish and English, PNG with no alpha channel.
+
 ## Before submitting
 
 - Bundle id: `com.salva.QuackCode` (primary language Spanish; English
