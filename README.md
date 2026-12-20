@@ -70,7 +70,7 @@ With FreeMilk's install link: open it on the iPhone, confirm the installation
 and, if iOS asks, trust the developer in
 *Settings → General → VPN & Device Management*.
 
-From Xcode: open `Opencode.xcodeproj`, choose the **Opencode** scheme and an
+From Xcode: open `QuackCode.xcodeproj`, choose the **QuackCode** scheme and an
 iPhone or iPad simulator, and press Run. For a real iPhone select your team in
 *Signing & Capabilities* (the bundle id is `com.salva.Opencode`).
 
@@ -490,7 +490,7 @@ belongs to.
   so an already reviewed process does not appear again.
 - With two chats working at once the island follows the turn that started last,
   and it does not jump from one to the other on every step.
-- The widget extension (`OpencodeWidgets`) draws it and the type the app and the
+- The widget extension (`QuackCodeWidgets`) draws it and the type the app and the
   extension share lives in the `TurnActivityKit` package: `ActivityAttributes`
   has to be one definition both compile against, and a copy in each target
   fails silently in the widget.
@@ -735,7 +735,7 @@ Live Activity planner and same-origin matching for the server settings tab.
 ## Architecture
 
 ```
-Opencode/
+QuackCode/
   Models/       Tab, SSH profile, settings, servers, messages and turn activity
   Networking/   HTTP/SSE client, PTY WebSocket, direct SSH connection and Keychain
   Store/        AppModel (servers, tabs, events) and workspaces
@@ -913,7 +913,7 @@ conversations.
   decides whether the turn is idle or still running; a failed reply keeps the
   notification instead of clearing it.
 
-`Tests/OpencodeCoreTests/StreamTextTests.swift` covers what the turn adds up
+`Tests/QuackCodeCoreTests/StreamTextTests.swift` covers what the turn adds up
 (deltas are appended in place with the same rule as the merger) and that what
 the bar shows stays bounded.
 
@@ -925,7 +925,7 @@ parser and its blank-line event boundaries, subagent tracking, key table and own
 keyboard, browser URL validation, message parser, QR code reading, saved
 servers and the persistent terminal payload.
 
-The unit tests live in `Tests/OpencodeCoreTests` and run on the Mac with
+The unit tests live in `Tests/QuackCodeCoreTests` and run on the Mac with
 `swift test` from the repository root. `Package.swift` compiles only the pure
 logic (models, parsers, HTTP and WebSocket client, key table, file tree,
 Markdown, layout modes, addresses and pairing), so they need neither simulator
@@ -947,14 +947,14 @@ seven palettes saved and restored, with Paper as the only light one), the app's
 error text (network failures in the app's language and a kept failure
 following a change of language) and the app's internal self-checks.
 
-The app is built with Xcode (the **Opencode** scheme). The tests do not replace
+The app is built with Xcode (the **QuackCode** scheme). The tests do not replace
 checking the interface: the foldable, the Mac keyboard and the screens are only
 checked in a simulator or on a physical foldable iPhone.
 
 `.github/workflows/ci.yml` runs both `swift test` and the generic iOS Simulator
 build on the `xcode-27` runner (Xcode 27.1) with `CODE_SIGNING_ALLOWED=NO`.
 `AGENTS.md` records the commands and the rule that pure logic stays in
-`OpencodeCore`.
+`QuackCodeCore`.
 
 ## Known limitations
 

@@ -3,7 +3,7 @@ import PackageDescription
 
 /// Test suite for the app's pure logic.
 ///
-/// The app itself is built with `Opencode.xcodeproj`. This package does not
+/// The app itself is built with `QuackCode.xcodeproj`. This package does not
 /// bundle it: it compiles only the files without SwiftUI or UIKit so that
 /// `swift test` runs on the Mac, with no simulator and no server. A new pure
 /// logic file has to be added to `coreSources` too, and the Xcode project picks
@@ -50,14 +50,16 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(
-            name: "OpencodeCore",
-            path: "Opencode",
+            name: "QuackCodeCore",
+            path: "QuackCode",
             exclude: [
                 "Assets.xcassets",
                 "Info.plist",
-                // Views and everything that depends on SwiftUI or UIKit cannot
-                // be compiled for macOS: they are left out of the package.
-                "OpencodeApp.swift",
+                "QuackCode.entitlements",
+                // Views and everything that depends on SwiftUI, UIKit or the
+                // iOS frameworks around them cannot be compiled for macOS:
+                // they are left out of the package.
+                "QuackCodeApp.swift",
                 "Browser/BrowserPane.swift",
                 "Chat/AgentActivityBar.swift",
                 "Chat/ChatPane.swift",
@@ -68,19 +70,28 @@ let package = Package(
                 "Files/FilesPane.swift",
                 "Files/MarkdownPreview.swift",
                 "Networking/Keychain.swift",
+                "Networking/SSHConnection.swift",
                 "Store/AppModel.swift",
+                "Support/BackgroundPermissionCheck.swift",
+                "Support/ColorStyle.swift",
                 "Support/Haptics.swift",
                 "Support/Keyboard.swift",
                 "Support/OCTheme.swift",
+                "Support/PermissionNotifier.swift",
                 "Support/SyntaxHighlighter.swift",
+                "Support/TurnLiveActivity.swift",
+                "Support/TurnNotifier.swift",
                 "Terminal/TerminalKeyboard.swift",
                 "Terminal/TerminalPane.swift",
                 "Terminal/TerminalSession.swift",
+                "Views/HelpSheet.swift",
+                "Views/NewSSHSheet.swift",
                 "Views/PairServerSheet.swift",
                 "Views/QRScanner.swift",
                 "Views/RootView.swift",
                 "Views/ServerPane.swift",
                 "Views/ServerQRSheet.swift",
+                "Views/ServersSheet.swift",
                 "Views/SessionsSheet.swift",
                 "Views/SettingsView.swift",
                 "Views/TabStripView.swift",
@@ -90,9 +101,9 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(
-            name: "OpencodeCoreTests",
-            dependencies: ["OpencodeCore"],
-            path: "Tests/OpencodeCoreTests",
+            name: "QuackCodeCoreTests",
+            dependencies: ["QuackCodeCore"],
+            path: "Tests/QuackCodeCoreTests",
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

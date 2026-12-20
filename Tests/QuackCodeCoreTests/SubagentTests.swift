@@ -1,0 +1,170 @@
+import XCTest
+@testable import QuackCodeCore
+
+/// Subagents are child sessions that work in the background and wake their
+/// parent with a synthetic report when they go idle. The parent chat must not
+/// finish while one works, nor when it ends: it finishes when the main agent
+/// finishes its final round.
+final class SubagentTrackerTests: XCTestCase {
+    private func event(_ json: String) -> ServerEvent {
+        guard let event = ServerEvent(json: json) else {
+            XCTFail("evento inválido: \(json)")
+            return ServerEvent(json: #"{"type":"test.invalid"}"#)!
+        }
+        return event
+    }
+
+    private func created(_ child: String, parent: String) -> ServerEvent {
+        event("""
+        {"type":"session.created","data":{"sessionID":"\(child)","projectID":"prj_1",
+         "location":{"directory":"/tmp"},"slug":"child","version":"2", "parentID":"\(parent)"}}
+        """)
+    }
+
+    private func ended(_ session: String) -> ServerEvent {
+        event(#"{"type":"session.execution.succeeded","data":{"sessionID":"\#(session)"}}"#)
+    }
+
+    private func started(_ session: String) -> ServerEvent {
+        event(#"{"type":"session.execution.started","data":{"sessionID":"\#(session)"}}"#)
+    }
+
+    func testChildSessionStartsAndEndsItsSubagent() {
+        var tracker = SubagentTracker()
+
+        XCTAssertEqual(tracker.apply(created("ses_child", parent: "ses_parent")), .started("ses_child"))
+        XCTAssertEqual(tracker.parents["ses_child"], "ses_parent")
+        XCTAssertTrue(tracker.isSubagent("ses_child"))
+        XCTAssertEqual(tracker.runningDescendants(of: "ses_parent"), ["ses_child"])
+
+        // The parent's own execution does not touch the child's tracking.
+        XCTAssertNil(tracker.apply(ended("ses_parent")))
+        XCTAssertFalse(tracker.runningDescendants(of: "ses_parent").isEmpty)
+
+        // A second event of the same child execution does not start it twice.
+        XCTAssertNil(tracker.apply(event(#"{"type":"session.text.delta","data":{"sessionID":"ses_child","delta":"x"}}"#)))
+
+        XCTAssertEqual(tracker.apply(ended("ses_child")), .finished("ses_child"))
+        XCTAssertTrue(tracker.runningDescendants(of: "ses_parent").isEmpty)
+    }
+
+    func testChildCanBeWokenForAnotherRound() {
+        var tracker = SubagentTracker()
+        _ = tracker.apply(created("ses_child", parent: "ses_parent"))
+        _ = tracker.apply(ended("ses_child"))
+
+        XCTAssertEqual(tracker.apply(started("ses_child")), .started("ses_child"))
+        XCTAssertEqual(tracker.runningDescendants(of: "ses_parent"), ["ses_child"])
+        XCTAssertEqual(tracker.apply(ended("ses_child")), .finished("ses_child"))
+    }
+
+    func testStatusBusyAndIdle() {
+        var tracker = SubagentTracker()
+        _ = tracker.apply(created("ses_child", parent: "ses_parent"))
+        _ = tracker.apply(ended("ses_child"))
+
+        let busy = event(#"{"type":"session.status","data":{"sessionID":"ses_child","status":{"type":"busy"}}}"#)
+        XCTAssertEqual(tracker.apply(busy), .started("ses_child"))
+
+        let idle = event(#"{"type":"session.status","data":{"sessionID":"ses_child","status":{"type":"idle"}}}"#)
+        XCTAssertEqual(tracker.apply(idle), .finished("ses_child"))
+    }
+
+    func testNestedSubagentsKeepEveryAncestorWorking() {
+        var tracker = SubagentTracker()
+        _ = tracker.apply(created("ses_child", parent: "ses_parent"))
+        _ = tracker.apply(created("ses_grandchild", parent: "ses_child"))
+
+        XCTAssertEqual(tracker.ancestors(of: "ses_grandchild"), ["ses_child", "ses_parent"])
+        XCTAssertEqual(tracker.runningDescendants(of: "ses_child"), ["ses_grandchild"])
+        XCTAssertEqual(tracker.runningDescendants(of: "ses_parent"), ["ses_child", "ses_grandchild"])
+
+        XCTAssertEqual(tracker.apply(ended("ses_grandchild")), .finished("ses_grandchild"))
+        XCTAssertEqual(tracker.runningDescendants(of: "ses_parent"), ["ses_child"])
+
+        XCTAssertEqual(tracker.apply(ended("ses_child")), .finished("ses_child"))
+        XCTAssertTrue(tracker.runningDescendants(of: "ses_parent").isEmpty)
+    }
+
+    func testForkIsAChildButNotASubagent() {
+        var tracker = SubagentTracker()
+        let fork = event("""
+        {"type":"session.forked","data":{"sessionID":"ses_fork","parentID":"ses_parent",
+         "boundary":{"type":"through","messageID":"msg_1"}}}
+        """)
+        XCTAssertNil(tracker.apply(fork))
+        XCTAssertEqual(tracker.parents["ses_fork"], "ses_parent")
+        XCTAssertFalse(tracker.isSubagent("ses_fork"))
+        XCTAssertTrue(tracker.runningDescendants(of: "ses_parent").isEmpty)
+
+        XCTAssertNil(tracker.apply(started("ses_fork")))
+        XCTAssertTrue(tracker.runningDescendants(of: "ses_parent").isEmpty)
+    }
+
+    func testSessionDeletedAndInboxEvents() {
+        var tracker = SubagentTracker()
+        _ = tracker.apply(created("ses_child", parent: "ses_parent"))
+        _ = tracker.apply(ended("ses_child"))
+
+        // A synthetic report to the child wakes it for another round.
+        let synthetic = event(#"{"type":"session.synthetic","data":{"sessionID":"ses_child","text":"report"}}"#)
+        XCTAssertEqual(tracker.apply(synthetic), .started("ses_child"))
+        XCTAssertEqual(tracker.runningDescendants(of: "ses_parent"), ["ses_child"])
+
+        // Delivering another report keeps it working.
+        let delivered = event(#"{"type":"session.inbox.delivered","data":{"sessionID":"ses_child","inboxID":"inb_1"}}"#)
+        XCTAssertNil(tracker.apply(delivered))
+
+        // Deleting the child ends its work.
+        let deleted = event(#"{"type":"session.deleted","data":{"sessionID":"ses_child"}}"#)
+        XCTAssertEqual(tracker.apply(deleted), .finished("ses_child"))
+        XCTAssertTrue(tracker.runningDescendants(of: "ses_parent").isEmpty)
+    }
+
+    func testSyncWithActiveSessions() {
+        var tracker = SubagentTracker()
+        tracker.link(child: "ses_child", parent: "ses_parent")
+        tracker.link(child: "ses_grandchild", parent: "ses_child")
+        tracker.setRunning(["ses_parent", "ses_child", "ses_grandchild", "otra"])
+
+        XCTAssertEqual(tracker.runningDescendants(of: "ses_parent"), ["ses_child", "ses_grandchild"])
+        XCTAssertEqual(tracker.runningDescendants(of: "ses_child"), ["ses_grandchild"])
+    }
+}
+
+final class SubagentMessageIDTests: XCTestCase {
+    private func apply(
+        _ json: String,
+        _ activity: inout AgentActivity,
+        _ parts: inout [LivePart]
+    ) {
+        guard let event = ServerEvent(json: json) else {
+            return XCTFail("evento inválido: \(json)")
+        }
+        AgentActivityReducer.apply(event, to: &activity, parts: &parts)
+    }
+
+    /// The real server calls the message identifier `assistantMessageID`.
+    func testAssistantMessageIDIsCaptured() {
+        var activity = AgentActivity()
+        var parts: [LivePart] = []
+
+        apply(
+            #"{"type":"session.text.delta","data":{"sessionID":"s","assistantMessageID":"m1","ordinal":0,"delta":"hola"}}"#,
+            &activity,
+            &parts
+        )
+
+        XCTAssertEqual(activity.messageID, "m1")
+        XCTAssertEqual(parts.first?.text, "hola")
+    }
+
+    func testWaitingForSubagentsPhase() {
+        var activity = AgentActivity()
+        activity.signals = AgentActivity.Signals(waitingSubagents: true)
+
+        XCTAssertEqual(activity.phase, .waitingSubagents)
+        XCTAssertTrue(activity.isActive)
+        XCTAssertEqual(activity.title, "Esperando a los subagentes")
+    }
+}

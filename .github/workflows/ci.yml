@@ -24,7 +24,7 @@ jobs:
 
       - name: Build the iOS app
         run: >
-          xcodebuild -project Opencode.xcodeproj -scheme Opencode
+          xcodebuild -project QuackCode.xcodeproj -scheme QuackCode
           -configuration Debug
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build/DerivedData
