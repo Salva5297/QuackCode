@@ -13,7 +13,7 @@ import Foundation
 /// The identifier has to be declared in Info.plist
 /// (`BGTaskSchedulerPermittedIdentifiers`) and the `fetch` background mode.
 enum BackgroundPermissionCheck {
-    static let identifier = "com.salva.Opencode.permissions"
+    static let identifier = "com.salva.QuackCode.permissions"
 
     /// Registers the task. It has to be called before the app finishes
     /// launching: the launch itself does it.

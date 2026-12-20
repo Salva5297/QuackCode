@@ -4,7 +4,7 @@ import Security
 /// Server passwords are never stored in plain text or in UserDefaults: only
 /// in the device's Keychain, one entry per server.
 enum Keychain {
-    private static let service = "com.salva.Opencode"
+    private static let service = "com.salva.QuackCode"
 
     /// Account of the previous version, when there was only one server.
     static let legacyAccount = "server-password"

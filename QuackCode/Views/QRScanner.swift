@@ -17,7 +17,7 @@ final class QRScanner: NSObject, ObservableObject {
     var onCode: ((String) -> Void)?
 
     private let output = AVCaptureMetadataOutput()
-    private let queue = DispatchQueue(label: "com.salva.Opencode.qr")
+    private let queue = DispatchQueue(label: "com.salva.QuackCode.qr")
     private var device: AVCaptureDevice?
     private var configured = false
     private var lastCode: String?

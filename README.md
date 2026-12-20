@@ -72,7 +72,7 @@ and, if iOS asks, trust the developer in
 
 From Xcode: open `QuackCode.xcodeproj`, choose the **QuackCode** scheme and an
 iPhone or iPad simulator, and press Run. For a real iPhone select your team in
-*Signing & Capabilities* (the bundle id is `com.salva.Opencode`).
+*Signing & Capabilities* (the bundle id is `com.salva.QuackCode`).
 
 When you open the app for the first time:
 

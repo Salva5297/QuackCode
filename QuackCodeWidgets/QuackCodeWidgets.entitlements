@@ -4,7 +4,7 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.salva.Opencode.shared</string>
+		<string>group.com.salva.QuackCode.shared</string>
 	</array>
 </dict>
 </plist>
