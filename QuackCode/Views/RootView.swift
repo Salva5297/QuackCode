@@ -136,7 +136,7 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(OCTheme.canvas)
-            .navigationTitle("opencode")
+            .navigationTitle("QuackCode")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // The Duo's vertical bar places these items below the status
@@ -435,7 +435,7 @@ struct RootView: View {
     /// First use: there is no saved server, so the first thing is to pair one.
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 16) {
-            OCEyebrow(text: "opencode for iOS")
+            OCEyebrow(text: "QuackCode for iOS")
 
             Text(model.t("Conecta tu QuackCode", "Connect your QuackCode"))
                 .font(OCTheme.mono(24, weight: .medium))
@@ -507,7 +507,7 @@ struct RootView: View {
     /// Server ready and no tabs open: a starting point to work.
     private var readyState: some View {
         VStack(alignment: .leading, spacing: 16) {
-            OCEyebrow(text: "opencode")
+            OCEyebrow(text: "QuackCode")
 
             Text(model.t("Sin pestañas", "No tabs"))
                 .font(OCTheme.mono(24, weight: .medium))
