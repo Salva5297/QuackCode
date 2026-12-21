@@ -146,6 +146,52 @@ enum SelfCheck {
                 return tracker.ancestors(of: "ses_hijo") == ["ses_padre"]
                     && tracker.runningDescendants(of: "ses_padre").isEmpty
             },
+            check(L("Subagente: al acabar no acaba el turno del agente", "Subagent: ending it does not end the agent's turn")) {
+                var gate = TurnGate()
+                gate.parentStarted()
+                gate.subagentStarted("ses_hijo")
+                gate.subagentFinished("ses_hijo")
+                guard gate.held, gate.awaitingWake, !gate.parentEnded() else { return false }
+
+                gate.reportArrived()
+                guard !gate.held else { return false }
+
+                gate.parentStarted()
+                return gate.parentEnded()
+            },
+            check(L("Subagente: su informe no cierra el turno antes de la respuesta final", "Subagent: its report does not close the turn before the final answer")) {
+                let messages = ChatMessageParser.messages(from: [
+                    JSONValue.parse(Data(#"{"id":"u","type":"user","text":"revisa","time":{"created":1}}"#.utf8)),
+                    JSONValue.parse(Data(#"{"id":"a1","type":"assistant","time":{"created":2,"completed":3},"content":[{"type":"text","text":"voy"}]}"#.utf8)),
+                    JSONValue.parse(Data(#"{"id":"s","type":"synthetic","time":{"created":4},"text":"<background-result kind=\"subagent\">listo</background-result>"}"#.utf8))
+                ].compactMap { $0 })
+                guard let last = messages.last else { return false }
+                return last.isSynthetic
+                    && ChatRunState.hasSubagentReport(messages)
+                    && !ChatRunState.isFinished(messages)
+                    && !ChatRunState.hasFinalAnswerAfterReport(messages)
+            },
+            check(L("Demo: servidor integrado con proyecto y chat de ejemplo", "Demo: built-in server with a sample project and chat")) {
+                guard let root = DemoServer.listing(folder: "", in: DemoServer.projectDirectory),
+                      let source = DemoServer.file(path: "QuackCode/Files/FilePane.swift", in: DemoServer.projectDirectory),
+                      let readme = DemoServer.file(path: "README.md", in: DemoServer.projectDirectory)
+                else {
+                    return false
+                }
+
+                let messages = DemoServer.seedMessages(for: DemoServer.welcomeSessionID)
+                let data = try JSONSerialization.data(withJSONObject: ["data": messages])
+                let parsed = ChatMessageParser.messages(from: data)
+
+                return root.contains { $0.name == "README.md" && !$0.isDirectory }
+                    && root.contains { $0.name == "QuackCode" && $0.isDirectory }
+                    && source.contains("UIPasteboard.general.string = document.text")
+                    && !readme.isEmpty
+                    && ChatRunState.isFinished(parsed)
+                    && ChatRunState.hasResult(parsed)
+                    && parsed.last?.blocks.contains { $0.kind == .tool } == true
+                    && DemoWebSocket.acceptKey(for: "dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+            },
             check(L("Tecla Ctrl+C", "Ctrl+C key")) {
                 TerminalKeyTable.sequence(for: TerminalKeyChord(key: "c", control: true)) == "\u{03}"
             },

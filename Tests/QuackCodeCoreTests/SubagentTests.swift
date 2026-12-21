@@ -132,6 +132,116 @@ final class SubagentTrackerTests: XCTestCase {
     }
 }
 
+/// A subagent finishing never finishes the turn: even while the main agent
+/// is still executing a round, its report has to wake it for the final one.
+final class TurnGateTests: XCTestCase {
+    func testSubagentFinishingNeverEndsTheTurn() {
+        var gate = TurnGate()
+        gate.parentStarted()
+        gate.subagentStarted("child")
+
+        XCTAssertTrue(gate.held)
+
+        // The subagent ends while the main agent is still executing its
+        // round: that round is not the final one.
+        gate.subagentFinished("child")
+        XCTAssertTrue(gate.held)
+        XCTAssertTrue(gate.awaitingWake)
+        XCTAssertFalse(gate.parentEnded())
+
+        // The report wakes the main agent for its final round.
+        gate.parentStarted()
+        XCTAssertFalse(gate.held)
+
+        // Only when that final round ends does the turn finish.
+        XCTAssertTrue(gate.parentEnded())
+    }
+
+    func testSubagentFinishingAfterTheMainRoundStillWaits() {
+        var gate = TurnGate()
+        gate.parentStarted()
+        gate.subagentStarted("child")
+
+        // The main agent ended its first round while the subagent worked.
+        XCTAssertFalse(gate.parentEnded())
+        XCTAssertTrue(gate.held)
+
+        gate.subagentFinished("child")
+        XCTAssertTrue(gate.held)
+        XCTAssertTrue(gate.awaitingWake)
+
+        // A new message in the thread is not the wake by itself.
+        XCTAssertTrue(gate.held)
+
+        // The report wakes the main agent.
+        gate.parentStarted()
+        XCTAssertFalse(gate.held)
+        XCTAssertTrue(gate.parentEnded())
+    }
+
+    func testSeveralSubagentsHoldUntilTheLastReport() {
+        var gate = TurnGate()
+        gate.parentStarted()
+        gate.subagentStarted("a")
+        gate.subagentStarted("b")
+
+        gate.subagentFinished("a")
+        XCTAssertTrue(gate.held)
+        gate.subagentStarted("a")
+        gate.subagentFinished("a")
+        gate.subagentFinished("b")
+        XCTAssertTrue(gate.held)
+        XCTAssertTrue(gate.awaitingWake)
+
+        gate.parentStarted()
+        XCTAssertTrue(gate.parentEnded())
+    }
+
+    func testSyncDroppingTheLastSubagentStillWaitsForItsReport() {
+        var gate = TurnGate()
+        gate.parentStarted()
+        gate.subagentStarted("child")
+
+        // While disconnected the subagent ended: the server no longer lists
+        // it, but its report has not woken the main agent.
+        gate.replaceActive([])
+        XCTAssertTrue(gate.held)
+        XCTAssertTrue(gate.awaitingWake)
+        XCTAssertFalse(gate.parentEnded())
+
+        gate.reportArrived()
+        XCTAssertFalse(gate.held)
+    }
+
+    func testThreadReportDoesNotFinishBeforeTheFinalAnswer() {
+        let report = Fixture.json("""
+        {"id":"u","type":"user","text":"revisa","time":{"created":1}}
+        """)
+        let firstRound = Fixture.json("""
+        {"id":"a1","type":"assistant","time":{"created":2,"completed":3},"content":[
+          {"type":"text","text":"He lanzado un subagente."}
+        ]}
+        """)
+        let synthetic = Fixture.json(#"{"id":"s","type":"synthetic","time":{"created":4},"text":"<background-result kind=\"subagent\" state=\"completed\">listo</background-result>"}"#)
+        let finalAnswer = Fixture.json("""
+        {"id":"a2","type":"assistant","time":{"created":5,"completed":6},"content":[
+          {"type":"text","text":"Terminado."}
+        ]}
+        """)
+
+        let reported = ChatMessageParser.messages(from: [report, firstRound, synthetic])
+        XCTAssertEqual(reported.last?.role, .user)
+        XCTAssertTrue(reported.last?.isSynthetic == true)
+        XCTAssertTrue(ChatRunState.hasSubagentReport(reported))
+        XCTAssertFalse(ChatRunState.isFinished(reported))
+        XCTAssertFalse(ChatRunState.hasFinalAnswerAfterReport(reported))
+
+        let answered = ChatMessageParser.messages(from: [report, firstRound, synthetic, finalAnswer])
+        XCTAssertTrue(ChatRunState.hasFinalAnswerAfterReport(answered))
+        XCTAssertTrue(ChatRunState.isFinished(answered))
+    }
+}
+
 final class SubagentMessageIDTests: XCTestCase {
     private func apply(
         _ json: String,

@@ -77,6 +77,14 @@ struct PairServerSheet: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
+                        if pairing == nil {
+                            Button(model.t("Probar la demo sin servidor", "Try the demo with no server")) {
+                                dismiss()
+                                Task { await model.startDemo() }
+                            }
+                            .buttonStyle(OCSecondaryButtonStyle())
+                        }
+
                         HStack {
                             Button(model.t("Cerrar", "Close")) { dismiss() }
                                 .buttonStyle(OCGhostButtonStyle())

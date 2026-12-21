@@ -3,8 +3,24 @@ import WebKit
 
 /// The app's browser: a native WKWebView, with no proxy and no injected
 /// credentials. It only loads http/https reachable from the iPhone.
+/// The web view of a browser tab. A page only starts loading once the view is
+/// in a window, so a tab restored in the background (or whose address was
+/// moved when the demo server changed its port) is drawn at once instead of
+/// staying blank.
+final class BrowserWebView: WKWebView {
+    var onWindow: (() -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { onWindow?() }
+    }
+}
+
 @MainActor
 final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
+    /// Identity of this browser: the view is made again when the model of a
+    /// tab changes (another server's workspace, say), with its own web view.
+    let id = UUID()
     @Published var currentURL: String
     @Published var pageTitle: String = ""
     @Published var canGoBack = false
@@ -19,7 +35,9 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
         failure.map { ErrorText.localized($0) }
     }
 
-    let webView: WKWebView
+    let webView: BrowserWebView
+    /// The page waiting to load until the web view is in a window.
+    private var pendingURL: URL?
 
     init(url: String) {
         self.currentURL = url
@@ -27,12 +45,15 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
 
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
-        self.webView = WKWebView(frame: .zero, configuration: configuration)
+        self.webView = BrowserWebView(frame: .zero, configuration: configuration)
 
         super.init()
 
         webView.navigationDelegate = self
         webView.allowsBackForwardNavigationGestures = true
+        webView.onWindow = { [weak self] in
+            self?.webViewDidAppear()
+        }
 
         if let url = BrowserURL.normalize(url) {
             load(url)
@@ -42,6 +63,15 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
                 english: "The address is not valid. Use http:// or https://."
             )
         }
+    }
+
+    /// The web view came into a window: a page that was waiting for it is
+    /// loaded now, so it is drawn the first time the tab is seen.
+    private func webViewDidAppear() {
+        guard let url = pendingURL else { return }
+        pendingURL = nil
+        failure = nil
+        webView.load(URLRequest(url: url))
     }
 
     func submitAddress() {
@@ -59,6 +89,12 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
         failure = nil
         currentURL = url.absoluteString
         address = url.absoluteString
+
+        guard webView.window != nil else {
+            pendingURL = url
+            return
+        }
+        pendingURL = nil
         webView.load(URLRequest(url: url))
     }
 
@@ -74,6 +110,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
 
     func reload() {
         if webView.isLoading {
+            pendingURL = nil
             webView.stopLoading()
         } else if webView.url != nil {
             webView.reload()
@@ -162,7 +199,11 @@ struct BrowserPane: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
+            // The model's identity is the view's: when a tab gets another
+            // browser (switching server or restarting the demo), a new web
+            // view is installed instead of keeping the old one.
             BrowserWebViewContainer(webView: browser.webView)
+                .id(browser.id)
 
             if let error = browser.errorText {
                 Text(error)

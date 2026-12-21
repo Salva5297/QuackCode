@@ -494,6 +494,9 @@ struct ServerBookmark: Identifiable, Codable, Equatable {
     var serverVersion: String?
     /// Root of this server's file tree (see `ConnectionSettings`).
     var filesDirectory: String
+    /// `true` for the built-in demo server: the app runs it on the device,
+    /// so switching to it starts it and the address is its own loopback one.
+    var isDemo: Bool = false
 
     init(
         id: UUID = UUID(),
@@ -503,7 +506,8 @@ struct ServerBookmark: Identifiable, Codable, Equatable {
         defaultDirectory: String = "",
         lastUsed: Date? = nil,
         serverVersion: String? = nil,
-        filesDirectory: String = ""
+        filesDirectory: String = "",
+        isDemo: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -513,6 +517,7 @@ struct ServerBookmark: Identifiable, Codable, Equatable {
         self.lastUsed = lastUsed
         self.serverVersion = serverVersion
         self.filesDirectory = filesDirectory
+        self.isDemo = isDemo
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -524,6 +529,7 @@ struct ServerBookmark: Identifiable, Codable, Equatable {
         case lastUsed
         case serverVersion
         case filesDirectory
+        case isDemo
     }
 
     /// Servers saved before the configurable tree existed have no
@@ -538,6 +544,7 @@ struct ServerBookmark: Identifiable, Codable, Equatable {
         lastUsed = try container.decodeIfPresent(Date.self, forKey: .lastUsed)
         serverVersion = try container.decodeIfPresent(String.self, forKey: .serverVersion)
         filesDirectory = try container.decodeIfPresent(String.self, forKey: .filesDirectory) ?? ""
+        isDemo = try container.decodeIfPresent(Bool.self, forKey: .isDemo) ?? false
     }
 
     var connectionSettings: ConnectionSettings {

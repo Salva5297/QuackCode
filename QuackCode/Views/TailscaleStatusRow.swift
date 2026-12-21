@@ -44,8 +44,8 @@ struct TailscaleStatusRow: View {
             )
         }
         return model.t(
-            "Tailscale: no conectado. Activa la VPN de Tailscale en el iPhone.",
-            "Tailscale: not connected. Turn on the Tailscale VPN on the iPhone."
+            "Tailscale: sin conexión. Es opcional: activa la VPN de Tailscale solo si tu servidor está en esa red.",
+            "Tailscale: not connected. It is optional: turn on the Tailscale VPN only if your server is on that network."
         )
     }
 }

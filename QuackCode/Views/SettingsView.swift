@@ -71,6 +71,28 @@ struct SettingsView: View {
                             "Explains the server, the tabs, the agent, the context and the permissions."
                         ))
 
+                        OCFormSection(title: model.t("Demo integrada", "Built-in demo")) {
+                            Text(model.t(
+                                "La demo corre dentro del iPhone, con un proyecto de ejemplo en /Demo: el chat, la terminal, los archivos y el navegador se prueban sin ordenador y nada sale del dispositivo.",
+                                "The demo runs inside the iPhone, with a sample project in /Demo: the chat, the terminal, the files and the browser can be tried with no computer and nothing leaves the device."
+                            ))
+                                .font(OCTheme.mono(10))
+                                .foregroundStyle(OCTheme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            if model.isDemoServer {
+                                Button(model.t("Salir de la demo", "Exit the demo")) {
+                                    Task { await model.exitDemo() }
+                                }
+                                .buttonStyle(OCSecondaryButtonStyle())
+                            } else {
+                                Button(model.t("Probar la demo", "Try the demo")) {
+                                    Task { await model.startDemo() }
+                                }
+                                .buttonStyle(OCPrimaryButtonStyle())
+                            }
+                        }
+
                         OCFormSection(title: model.t("Idioma", "Language")) {
                             Picker(model.t("Idioma", "Language"), selection: Binding(
                                 get: { model.language },
@@ -128,7 +150,7 @@ struct SettingsView: View {
                                 Button(model.t("Añadir con QR", "Add with QR")) { showPair = true }
                                     .buttonStyle(OCSecondaryButtonStyle())
 
-                                if model.activeServerID != nil {
+                                if model.activeServerID != nil, !model.isDemoServer {
                                     Button(model.t("Compartir QR", "Share QR")) { showQR = true }
                                         .buttonStyle(OCGhostButtonStyle())
                                 }
@@ -170,6 +192,16 @@ struct SettingsView: View {
                         OCFormSection(title: model.activeServerID == nil
                             ? model.t("Nuevo servidor", "New server")
                             : model.t("Servidor activo", "Active server")) {
+                            if model.isDemoServer {
+                                Text(model.t(
+                                    "Estás en la demo: la dirección y la carpeta las pone la app. Para conectar tu ordenador, añade un servidor con «Añadir con QR» o pega su enlace de conexión.",
+                                    "You are in the demo: the app sets its address and folder. To connect your computer, add a server with “Add with QR” or paste its connect link."
+                                ))
+                                    .font(OCTheme.mono(10))
+                                    .foregroundStyle(OCTheme.textMuted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+
                             OCTextField(
                                 placeholder: "http://0.0.0.0:4096",
                                 text: $draft.baseURL,

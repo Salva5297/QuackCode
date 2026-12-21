@@ -9,6 +9,12 @@ App Store Connect copy and references for publishing QuackCode, in Spanish
 - [`resultados-de-busqueda.md`](resultados-de-busqueda.md): what the App Store
   search results show (icon, name, subtitle, developer), the keyword list and
   the search terms the copy is built around.
+- [`notas-de-revision.md`](notas-de-revision.md): the App Review notes for
+  App Store Connect — what the built-in demo is, how to test every feature
+  with no computer, the permissions and their reason, the reply for Guideline
+  5.6 — in English with a Spanish translation.
+- [`../../PRIVACY.md`](../../PRIVACY.md): the privacy policy (no data is
+  collected; no account, ads, analytics or tracking).
 
 ## Limits
 
@@ -16,7 +22,7 @@ App Store Connect copy and references for publishing QuackCode, in Spanish
 | --- | --- | --- | --- |
 | App name | 30 | 9 | 9 |
 | Subtitle | 30 | 28 | 26 |
-| Promotional text | 170 | 169 | 146 |
+| Promotional text | 170 | 141 | 129 |
 | Keywords | 100 | 93 | 78 |
 | Description | 4000 | see file | see file |
 
@@ -52,7 +58,12 @@ in Spanish and English, PNG with no alpha channel.
 - Support URL and marketing URL: the repository is
   `https://github.com/Salva5297/QuackCode`; confirm it is reachable without an
   account or replace it with your own page.
-- Privacy policy URL is required to submit: add a policy page and link it here.
+- Privacy policy URL (required to submit):
+  `https://github.com/Salva5297/QuackCode/blob/main/PRIVACY.md`.
+- App Review notes: paste the English text of
+  [`notas-de-revision.md`](notas-de-revision.md) in App Review Information.
+  For Guideline 5.6 it starts with what changed (the built-in demo on the
+  first screen) and how to test every feature with no computer.
 - Privacy and age rating questionnaires are answered in App Store Connect. The
   app has a built-in web browser, which its age rating questionnaire counts as
   unrestricted web access; the final rating is the one App Store Connect assigns.

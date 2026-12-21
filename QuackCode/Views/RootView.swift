@@ -79,7 +79,7 @@ struct RootView: View {
             } onCancel: {
                 showBrowserPrompt = false
             }
-            .presentationDetents([.height(230)])
+            .presentationDetents([.height(model.isDemoServer ? 370 : 230)])
             .presentationBackground(OCTheme.canvas)
         }
         .sheet(isPresented: $showSSHPrompt) {
@@ -109,6 +109,10 @@ struct RootView: View {
     private func sessionSection(mode: LayoutMode) -> some View {
         NavigationStack {
             VStack(spacing: 0) {
+                if model.isDemoServer {
+                    demoBanner
+                }
+
                 if mode != .folded {
                     TabStripView(
                         onNewBrowser: { showBrowserPrompt = true },
@@ -168,6 +172,36 @@ struct RootView: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(OCTheme.isDark ? .dark : .light, for: .navigationBar)
         }
+    }
+
+    /// A slim notice while the built-in demo is active: the data is sample
+    /// data and the way back to a real server is one tap away.
+    private var demoBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(OCTheme.accent)
+
+            Text(model.t(
+                "Demo local · datos de ejemplo en tu iPhone",
+                "Local demo · sample data on your iPhone"
+            ))
+            .font(OCTheme.mono(10, weight: .medium))
+            .foregroundStyle(OCTheme.textSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+
+            Spacer(minLength: 0)
+
+            Button(model.t("Salir", "Exit")) {
+                Task { await model.exitDemo() }
+            }
+            .buttonStyle(OCGhostButtonStyle())
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .background(OCTheme.surface)
+        .overlay(alignment: .bottom) { OCDivider() }
     }
 
     @ViewBuilder
@@ -373,6 +407,20 @@ struct RootView: View {
             } label: {
                 Label(model.t("Ajustes del servidor", "Server settings"), systemImage: "slider.horizontal.3")
             }
+
+            if model.isDemoServer {
+                Button {
+                    Task { await model.exitDemo() }
+                } label: {
+                    Label(model.t("Salir de la demo", "Exit the demo"), systemImage: "arrow.uturn.backward")
+                }
+            } else {
+                Button {
+                    Task { await model.startDemo() }
+                } label: {
+                    Label(model.t("Probar la demo", "Try the demo"), systemImage: "sparkles")
+                }
+            }
         } label: {
             Label(
                 model.activeBookmark?.displayName ?? model.t("Sin servidor", "No server"),
@@ -446,12 +494,25 @@ struct RootView: View {
                 .foregroundStyle(OCTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            TailscaleStatusRow()
+            Text(model.t(
+                "Chat con el agente, terminales, archivos y navegador. La demo integrada te deja probarlo todo sin ordenador.",
+                "Chat with the agent, terminals, files and browser. The built-in demo lets you try everything with no computer."
+            ))
+            .font(OCTheme.mono(11))
+            .foregroundStyle(OCTheme.textMuted)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Button(model.t("Probar la demo", "Try the demo")) {
+                Task { await model.startDemo() }
+            }
+            .buttonStyle(OCPrimaryButtonStyle(fullWidth: true))
 
             Button(model.t("Escanear QR del servidor", "Scan server QR")) {
                 showPair = true
             }
-            .buttonStyle(OCPrimaryButtonStyle(fullWidth: true))
+            .buttonStyle(OCSecondaryButtonStyle())
+
+            TailscaleStatusRow()
 
             VStack(alignment: .leading, spacing: 8) {
                 OCEyebrow(text: model.t("En tu ordenador", "On your computer"))
@@ -655,6 +716,35 @@ private struct NewBrowserSheet: View {
                 .foregroundStyle(OCTheme.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
 
+            if let demo = model.demoWebAddress {
+                VStack(alignment: .leading, spacing: 6) {
+                    OCEyebrow(text: model.t("Demo integrada", "Built-in demo"))
+
+                    Text(model.t(
+                        "La demo sirve su propia página en \(demo). Ábrela para probar el navegador sin ordenador.",
+                        "The demo serves its own page at \(demo). Open it to try the browser with no computer."
+                    ))
+                    .font(OCTheme.mono(10))
+                    .foregroundStyle(OCTheme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                    Button(model.t("Usar la página de la demo", "Use the demo page")) {
+                        url = demo
+                    }
+                    .buttonStyle(OCGhostButtonStyle())
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                        .fill(OCTheme.surfaceRaised)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                        .stroke(OCTheme.borderSoft, lineWidth: 1)
+                )
+            }
+
             HStack(spacing: 8) {
                 Button(model.t("Cancelar", "Cancel"), action: onCancel)
                     .buttonStyle(OCGhostButtonStyle())
@@ -670,6 +760,10 @@ private struct NewBrowserSheet: View {
         .background(OCTheme.canvas)
         .onAppear {
             tailscale = TailscaleStatus.current()
+            if url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               let demo = model.demoWebAddress {
+                url = demo
+            }
         }
     }
 

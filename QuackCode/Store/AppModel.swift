@@ -148,6 +148,9 @@ final class AppModel: ObservableObject {
     private static let lastModelKey = "opencode.lastModel.v1"
 
     private var eventStream: EventStream?
+    /// Server that runs inside the app to try every feature with no computer.
+    private var demoServer: DemoServer?
+    private var demoBaseURL: URL?
     private var refreshTasks: [String: Task<Void, Never>] = [:]
     /// Child sessions (subagents) by their parent session.
     private var subagents = SubagentTracker()
@@ -268,9 +271,18 @@ final class AppModel: ObservableObject {
         servers.first { $0.id == activeServerID }
     }
 
-    /// What is needed to pair another device with the active server.
+    /// Whether the active server is the built-in demo: the app runs it on the
+    /// device, with example data, so every feature can be tried with no
+    /// computer.
+    var isDemoServer: Bool {
+        activeBookmark?.isDemo == true
+    }
+
+    /// What is needed to pair another device with the active server. The demo
+    /// lives on this iPhone, so its address is not shared with another one.
     var activePairing: ServerPairing? {
-        guard let bookmark = activeBookmark,
+        guard !isDemoServer,
+              let bookmark = activeBookmark,
               let base = ServerPairing.normalizedBaseURL(settings.baseURL)
         else {
             return nil
@@ -417,18 +429,9 @@ final class AppModel: ObservableObject {
         // same server, and the app was reading everything twice.
         guard !isConnecting else { return }
 
-        guard activeServerID != nil, let client else {
-            if activeServerID == nil {
-                connectionFailure = nil
-                connection = .unknown
-            } else {
-                let failure = MessageError(
-                    spanish: "La dirección del servidor no es válida. Revísala en Ajustes.",
-                    english: "The server address is not valid. Check it in Settings."
-                )
-                connectionFailure = failure
-                connection = .failed(ErrorText.localized(failure))
-            }
+        guard activeServerID != nil else {
+            connectionFailure = nil
+            connection = .unknown
             return
         }
 
@@ -437,8 +440,64 @@ final class AppModel: ObservableObject {
 
         connection = .connecting
 
+        if isDemoServer {
+            guard let url = await ensureDemoServer() else {
+                let failure = MessageError(
+                    spanish: "No se pudo iniciar la demo integrada.",
+                    english: "Could not start the built-in demo."
+                )
+                connectionFailure = failure
+                connection = .failed(ErrorText.localized(failure))
+                return
+            }
+
+            let base = url.absoluteString
+            let directory = DemoServer.projectDirectory
+            if settings.baseURL != base
+                || settings.username != "demo"
+                || settings.defaultDirectory != directory
+                || settings.filesDirectory != directory {
+                let previous = settings.baseURL
+                settings.baseURL = base
+                settings.username = "demo"
+                settings.defaultDirectory = directory
+                settings.filesDirectory = directory
+                SettingsStorage.save(settings)
+                updateActiveBookmark { bookmark in
+                    bookmark.baseURL = base
+                    bookmark.username = "demo"
+                    bookmark.defaultDirectory = directory
+                    bookmark.filesDirectory = directory
+                    bookmark.isDemo = true
+                }
+                moveDemoBrowserTabs(from: previous, to: base)
+            }
+
+            // The demo needs no password: a leftover from editing the form
+            // is cleared, so no unencrypted-password notice is shown for it.
+            if !password.isEmpty {
+                password = ""
+                if let bookmark = activeBookmark {
+                    Keychain.delete(account: bookmark.keychainAccount)
+                }
+            }
+        }
+
+        // The demo server has updated its address with a free port (or it
+        // starts even if the saved one was cleared): the client is built
+        // after that.
+        guard let active = client else {
+            let failure = MessageError(
+                spanish: "La dirección del servidor no es válida. Revísala en Ajustes.",
+                english: "The server address is not valid. Check it in Settings."
+            )
+            connectionFailure = failure
+            connection = .failed(ErrorText.localized(failure))
+            return
+        }
+
         do {
-            let info = try await client.serverInfo()
+            let info = try await active.serverInfo()
             apply(serverInfo: info)
             connectionFailure = nil
             connection = .connected
@@ -456,7 +515,7 @@ final class AppModel: ObservableObject {
             return
         }
 
-        startEvents(client)
+        startEvents(active)
         await loadCatalog(force: true)
         await refreshAll()
         scheduleCatalogRefresh()
@@ -2509,6 +2568,9 @@ final class AppModel: ObservableObject {
         WorkspaceStorage.remove(for: id)
         servers.removeAll { $0.id == id }
         ServerBookmarksStorage.save(servers)
+        if bookmark.isDemo {
+            stopDemoServer()
+        }
 
         guard activeServerID == id else { return }
 
@@ -2540,6 +2602,14 @@ final class AppModel: ObservableObject {
             TurnNotifier.shared.clear(sessionID: sessionID)
 
             Task { await openSession(sessionID) }
+            return
+        }
+
+        // `opencode://demo` opens the built-in demo, the same as its button
+        // on the first screen: a link from Notes or a Shortcut can bring it
+        // up without looking for the button.
+        if url.scheme == "opencode", url.host == "demo" {
+            await startDemo()
             return
         }
 
@@ -2629,6 +2699,132 @@ final class AppModel: ObservableObject {
     private func existingTabID(_ id: UUID?) -> UUID? {
         guard let id, tabs.contains(where: { $0.id == id }) else { return nil }
         return id
+    }
+
+    // MARK: - Built-in demo
+
+    /// Uses the built-in demo: starts its server on the device, saves it as a
+    /// server marked as the demo and connects to it. The first time it opens
+    /// the sample chat, so every feature is seen at once with no computer.
+    func startDemo() async {
+        guard let url = await ensureDemoServer() else { return }
+
+        let base = url.absoluteString
+        let name = t("Demo local", "Local demo")
+        let directory = DemoServer.projectDirectory
+
+        let id: UUID
+        if let existing = servers.first(where: { $0.isDemo }) {
+            id = existing.id
+            updateBookmark(id) { bookmark in
+                bookmark.name = name
+                bookmark.baseURL = base
+                bookmark.username = "demo"
+                bookmark.defaultDirectory = directory
+                bookmark.filesDirectory = directory
+                bookmark.isDemo = true
+            }
+        } else {
+            let bookmark = ServerBookmark(
+                name: name,
+                baseURL: base,
+                username: "demo",
+                defaultDirectory: directory,
+                filesDirectory: directory,
+                isDemo: true
+            )
+            servers.append(bookmark)
+            ServerBookmarksStorage.save(servers)
+            id = bookmark.id
+        }
+
+        await switchServer(to: id)
+
+        if tabs.isEmpty, case .connected = connection {
+            await openSession(DemoServer.welcomeSessionID)
+        }
+    }
+
+    /// The demo server gets a free loopback port each launch: a browser tab
+    /// saved for the demo is moved to the new port so it is not left blank.
+    private func moveDemoBrowserTabs(from oldBase: String, to newBase: String) {
+        guard let old = URL(string: oldBase), let new = URL(string: newBase),
+              let newPort = new.port, old.port != newPort
+        else {
+            return
+        }
+
+        var changed = false
+        for index in tabs.indices {
+            guard case .browser(let address, let title) = tabs[index].tab,
+                  let current = URL(string: address),
+                  current.host == "127.0.0.1" || current.host == "localhost"
+            else {
+                continue
+            }
+
+            var components = URLComponents(url: current, resolvingAgainstBaseURL: false)
+            components?.host = new.host
+            components?.port = newPort
+            components?.scheme = new.scheme
+            guard let updated = components?.url else { continue }
+
+            tabs[index].tab = .browser(url: updated.absoluteString, title: title)
+            browsers[tabs[index].id]?.load(updated)
+            changed = true
+        }
+
+        if changed { persist() }
+    }
+
+    /// Address of the demo's page for the browser: the demo server serves a
+    /// small page explaining what can be tried.
+    var demoWebAddress: String? {
+        guard isDemoServer, let base = settings.normalizedBaseURL else { return nil }
+        return base.absoluteString
+    }
+
+    /// Leaves the demo: switches to another saved server or, if there is none,
+    /// forgets it and goes back to the first screen. The real servers and
+    /// their passwords are not touched.
+    func exitDemo() async {
+        if let next = servers.first(where: { !$0.isDemo }) {
+            await switchServer(to: next.id)
+            return
+        }
+
+        if let demo = servers.first(where: { $0.isDemo }) {
+            await removeServer(demo.id)
+        }
+        activeSection = .work
+    }
+
+    /// Starts the demo server on the loopback interface (or reuses the one
+    /// already running) and returns its address.
+    private func ensureDemoServer() async -> URL? {
+        let server = demoServer ?? DemoServer()
+        demoServer = server
+
+        do {
+            let url = try await server.start()
+            demoBaseURL = url
+            return url
+        } catch {
+            let message = ErrorText.localized(error)
+            setLastError {
+                L(
+                    "No se pudo iniciar la demo integrada: \(message)",
+                    "Could not start the built-in demo: \(message)"
+                )
+            }
+            return nil
+        }
+    }
+
+    private func stopDemoServer() {
+        demoServer?.stop()
+        demoServer = nil
+        demoBaseURL = nil
     }
 
     // MARK: - Persistence

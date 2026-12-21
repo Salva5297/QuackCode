@@ -21,7 +21,10 @@ Spanish and English immediately, including the errors already on screen.
 > chat or on your iPhone with the install link.
 >
 > The pairing and sessions screens are representations of the design, not device
-> screenshots.
+> screenshots. The real captures in
+> [`Docs/screenshots/png/`](Docs/screenshots/png/README.md) show the same
+> sample chat and file viewer that the built-in demo opens: tap **Try the
+> demo** on the first screen and they are there with no server.
 
 | Pair with QR | Server sessions |
 | --- | --- |
@@ -55,14 +58,18 @@ states:
 - iOS 18.0 or later. The app adapts to foldables: the outer screen is
   compact and shows a single tab, the inner display in portrait also shows a
   single tab, and only the wide inner display can pin a second tab beside it.
-- An OpenCode v2 server reachable from the iPhone:
+- An OpenCode v2 server reachable from the iPhone, for a real server:
 
   ```sh
   opencode serve --hostname 0.0.0.0 --port 4096
   ```
 
+  It is optional: the built-in demo runs a sample server inside the app, so
+  every feature can be tried with no computer (see [Built-in demo](#built-in-demo)).
+
 - To try the browser, a service listening on a reachable interface (for example
-  `0.0.0.0:3000`). `localhost` on the iPhone is the iPhone itself.
+  `0.0.0.0:3000`). `localhost` on the iPhone is the iPhone itself; the demo
+  serves its own page for the browser.
 
 ## Installation and first launch
 
@@ -169,6 +176,45 @@ this change, record the exact URL and add a scoped exception instead of
 restoring the global key.
 
 ## Usage guide
+
+### Built-in demo
+
+The first screen offers **Try the demo** next to the pairing options: it starts
+a small sample OpenCode server inside the app, on the loopback interface, and
+opens the sample chat **Prepare the 1.0 release**. No computer, account or
+network is needed, and nothing leaves the iPhone.
+
+- **Chat**: the sample chat shows a finished turn with an **EDIT** step and a
+  Markdown answer with a Swift code block and **Copy**. Send any message and
+  the demo asks permission to run `swift test` (**Once**, **Always**,
+  **Reject**), shows the running step and answers with Markdown; background
+  the app to see the end-of-turn notification and the Dynamic Island (always
+  after the main agent's final round, not when a subagent ends).
+- **Terminal**: **+ → New terminal** opens the demo terminal in `/Demo`; it
+  answers `help`, `ls`, `cat README.md`, `pwd`, `whoami`, `echo`, `swift test`,
+  `date`, `clear` and `exit` (Ctrl+C interrupts the line, Ctrl+D closes it).
+- **Files**: the **Files** section shows the sample project in `/Demo`, with
+  `QuackCode/Files/FilePane.swift` in the code viewer (line numbers, syntax
+  highlighting, **Copy**) and `README.md` in the Markdown preview. **Go to**
+  also switches to the server root, where `/Demo` is listed.
+- **Browser**: **+ → New browser** comes prefilled with the demo page; the
+  page explains what can be tried and has a button that answers. **Open the
+  server's web UI** (Settings or Server) opens the same page.
+- **Sessions** (list icon in the top bar): three sample sessions are there,
+  with copying the identifier, selecting several and deleting.
+- **Server** and **Settings** show **Local demo** and **Exit the demo**; the
+  demo banner in the Session section also has **Exit**. Exiting switches to
+  another saved server or returns to the first screen, without touching real
+  servers or their passwords.
+- The chat, model, agent, command, permission, files, terminal, Dynamic
+  Island and notification paths are the same as a real server's: the demo
+  speaks the same OpenCode v2 endpoints on `http://127.0.0.1:<free port>`, and
+  the saved server is marked as the demo so the app starts it again and moves
+  saved demo browser tabs to its new port after a relaunch.
+- `opencode://demo` opens the demo as well, for a link from Notes or a
+  Shortcut.
+- The demo's texts follow the app's language; its project, chats and terminal
+  output are sample data.
 
 ### Sections
 
@@ -358,13 +404,18 @@ Each chat tab is an OpenCode session.
   round while they work, and each child sends its reply to the parent as a
   synthetic `<background-result kind="subagent">` message and wakes it when it
   goes idle. The chat stays in progress while a subagent works —the bar says
-  **Esperando a los subagentes**— and does not finish when the subagent ends:
-  it finishes when the main agent that launched it finishes its final round.
-  The parent relation comes from `session.created` (`parentID`) and from
-  `GET /api/session?parentID=…`; `GET /api/session/active` rebuilds which
-  subagents are working on reconnect or when a chat opens, and
-  `session.synthetic` / `session.inbox.delivered` bring the report into the
-  thread. Forks are child sessions too, but they are not subagents.
+  **Esperando a los subagentes**— and does not finish when the subagent ends,
+  not even if the main agent is still executing a round: the report has to
+  wake it for one last round, and the turn ends only when that final round
+  ends (or when its answer is already in the thread after the report). The
+  end-of-turn notification follows the same rule: a subagent ending never
+  sends it. `TurnGate` holds that decision and `ChatRunState` reads the
+  report and final answer from the thread. The parent relation comes from
+  `session.created` (`parentID`) and from `GET /api/session?parentID=…`;
+  `GET /api/session/active` rebuilds which subagents are working on reconnect
+  or when a chat opens, and `session.synthetic` / `session.inbox.delivered`
+  bring the report into the thread. Forks are child sessions too, but they
+  are not subagents.
 - If the server sends nothing for more than 20 s, the bar says so —"no news 25 s"
   — instead of pretending the agent is still working.
 - When it ends, the steps fold on their own to leave the conversation clean.
@@ -437,6 +488,12 @@ scheduling—, a notification says so with the chat's name: that the agent has
 finished, that it failed or that it was stopped, and tapping it opens that
 conversation. The chat on screen is not announced, because its end is already
 seen there.
+
+A turn with subagents is announced only when the main agent has finished its
+final round after their report: a subagent ending does not send the
+notification, even if the main agent is still executing a round (see
+[subagents](#chat)). The thread must carry the report and its final answer,
+and a reading of the old answer arriving late does not count as the wake.
 
 - **Settings → Agent permissions** turns these notifications on or off (on by
   default, with its own switch next to the permissions'); turning them on asks
@@ -737,7 +794,8 @@ Live Activity planner and same-origin matching for the server settings tab.
 ```
 QuackCode/
   Models/       Tab, SSH profile, settings, servers, messages and turn activity
-  Networking/   HTTP/SSE client, PTY WebSocket, direct SSH connection and Keychain
+  Networking/   HTTP/SSE client, PTY WebSocket, direct SSH connection, Keychain
+                and the built-in demo server (DemoServer.swift)
   Store/        AppModel (servers, tabs, events) and workspaces
   Chat/         Model, activity bar, chat tab view and dictation
   Terminal/     Key table, own keyboard, PTY session and SwiftTerm view
@@ -853,9 +911,10 @@ corners and one blue accent used sparingly.
   rounded card with a coloured left border) and a lock that beats while it
   waits for an answer, because answering it is the only thing that moves the
   turn.
-- **First screen**: with no server saved, it shows the pairing QR and the
-  `opencode serve` command with a copy button, so the command is not typed by
-  hand.
+- **First screen**: with no server saved, it shows what the app does, the
+  **Try the demo** button (the built-in demo, with no computer), the pairing
+  QR and the `opencode serve` command with a copy button, so the command is
+  not typed by hand.
 
 ## Performance and stability
 
@@ -917,6 +976,20 @@ conversations.
 (deltas are appended in place with the same rule as the merger) and that what
 the bar shows stays bounded.
 
+## Privacy and App Store review
+
+The app collects no data: there is no account, no ads, no in-app purchases, no
+analytics and no tracking. The policy is in [`PRIVACY.md`](PRIVACY.md).
+
+The App Review notes are in
+[`Docs/appstore/notas-de-revision.md`](Docs/appstore/notas-de-revision.md):
+they start with what changed for Guideline 5.6 (the built-in demo is visible
+on the first screen and every feature can be tried with no computer), list
+the permissions and their reason, and explain that there are no feature
+flags, remote configuration, debug menus or review detection. The metadata
+and the privacy policy URL are listed in
+[`Docs/appstore/README.md`](Docs/appstore/README.md).
+
 ## Checks
 
 In **Settings → Self-checks** the pure-logic tests run: tab and workspace
@@ -932,10 +1005,15 @@ Markdown, layout modes, addresses and pairing), so they need neither simulator
 nor server. They cover tabs and workspace, the layout modes across outer,
 portrait and wide screens, connect links and QR, saved servers, message parser,
 the turn activity (from the event to the phase, with duplicates and out-of-order
-events), the mixing of the thread and the stream, the scroll policy (touch
+events), the subagent gate (a subagent ending never finishes the turn, not
+even while the main agent executes; the report and the final answer close it),
+the mixing of the thread and the stream, the scroll policy (touch
 pauses, letting go at the end or **New steps** returns, sending follows), the
 SSH profile (IP, user, port and validation), the saved SSH server store
-(save, upsert, removal), the SSE stream parser
+(save, upsert, removal), the built-in demo server (HTTP request parsing,
+WebSocket framing and accept key, the sample project and chat, the catalogue,
+and the app API over the loopback interface, including a turn with a
+permission), the SSE stream parser
 (blank-line boundaries, chunk sizes, CRLF/CR, comments, UTF-8 split, event
 names and final flush), the subagent tree (child sessions, nested subagents,
 forks, status changes and active-session sync), Markdown in blocks, models,
@@ -975,5 +1053,7 @@ build on the `xcode-27` runner (Xcode 27.1) with `CODE_SIGNING_ALLOWED=NO`.
   a wide landscape window.
 - The pairing QR is generated by the computer (`Docs/scripts/pair-qr.sh`) or by
   another iPhone with the app; `opencode serve` does not print it by itself.
+- The built-in demo is sample data on the device: it is not the OpenCode server
+  and does not run the user's code. A real server is still needed for real work.
 - The simulator camera does not read QR codes: in the simulator use **Manual**,
   **Paste link** or **From photo**.

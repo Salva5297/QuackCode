@@ -136,6 +136,10 @@ struct ChatMessage: Identifiable, Hashable {
     var isFinished: Bool = true
     /// Only on compactions: their state on the server.
     var compaction: Compaction?
+    /// `true` for the synthetic message a subagent sends to its parent
+    /// (`<background-result kind="subagent">`): it wakes the main agent,
+    /// but it is not its answer and does not finish the turn by itself.
+    var isSynthetic: Bool = false
 
     /// The answer: only the text, without the process that produced it.
     var answer: String {
@@ -228,6 +232,21 @@ enum ChatRunState {
         return assistant.isFinished && !assistant.hasRunningStep && hasResult(messages)
     }
 
+    /// The thread carries the report of a finished subagent. While the report
+    /// is the last message the turn is alive: the main agent still has to
+    /// answer after it.
+    static func hasSubagentReport(_ messages: [ChatMessage]) -> Bool {
+        messages.last?.isSynthetic == true
+    }
+
+    /// The main agent already answered in its final round after the subagent's
+    /// report: its answer comes after the report and closes the thread.
+    static func hasFinalAnswerAfterReport(_ messages: [ChatMessage]) -> Bool {
+        guard let report = messages.lastIndex(where: \.isSynthetic) else { return false }
+        guard isFinished(messages) else { return false }
+        return messages[(report + 1)...].contains { $0.role == .assistant }
+    }
+
     /// The thread itself shows the agent still working: its message is open
     /// or keeps a step in progress, with no later user prompt. It is what
     /// starts the polling again when a chat is opened with the turn already
@@ -256,6 +275,81 @@ enum ChatRunState {
         return assistant.blocks.contains { block in
             block.kind != .text && block.kind != .reasoning
         }
+    }
+}
+
+/// When a chat's turn can end while it has subagents.
+///
+/// A subagent never ends the turn on its own, not even while the main agent
+/// is still executing a round: the subagent's report has to wake the main
+/// agent for one last round, and the turn ends only when that round ends
+/// (or when its final answer is already in the thread after the report).
+struct TurnGate: Equatable {
+    /// Subagent sessions whose execution is still working.
+    private(set) var active: Set<String> = []
+    /// A subagent ended and its report has not woken the main agent yet.
+    private(set) var awaitingWake = false
+
+    /// The chat cannot finish while a subagent works or while the main agent
+    /// is about to be woken by its report.
+    var held: Bool { !active.isEmpty || awaitingWake }
+
+    var hasPending: Bool { held }
+
+    mutating func reset() {
+        active.removeAll()
+        awaitingWake = false
+    }
+
+    /// The main agent started or resumed its own execution: its report has
+    /// woken it.
+    mutating func parentStarted() {
+        awaitingWake = false
+    }
+
+    /// A subagent started or was woken for another round. Returns `true`
+    /// when it was not already working.
+    @discardableResult
+    mutating func subagentStarted(_ id: String) -> Bool {
+        let inserted = active.insert(id).inserted
+        awaitingWake = false
+        return inserted
+    }
+
+    /// A subagent ended its execution. The turn never ends here, also when
+    /// the main agent is still executing its round: its report still has to
+    /// wake it for the final round.
+    mutating func subagentFinished(_ id: String) {
+        active.remove(id)
+        if active.isEmpty {
+            awaitingWake = true
+        }
+    }
+
+    /// The thread carries the subagent's report: the wake was delivered.
+    /// The turn still waits for the main agent's final answer, because the
+    /// report is the last message and does not close the thread.
+    mutating func reportArrived() {
+        awaitingWake = false
+    }
+
+    /// Replaces the working subagents with the server's active sessions.
+    /// When the sync drops the last one —it ended while the app was away—
+    /// its report is still pending: the turn does not end here.
+    mutating func replaceActive(_ ids: Set<String>) {
+        let removed = !active.subtracting(ids).isEmpty
+        active = ids
+        if !active.isEmpty {
+            awaitingWake = false
+        } else if removed {
+            awaitingWake = true
+        }
+    }
+
+    /// The main agent ended a round: the turn finishes only when no subagent
+    /// is working and no report is waiting to wake it.
+    func parentEnded() -> Bool {
+        !held
     }
 }
 
@@ -575,7 +669,13 @@ enum ChatMessageParser {
         switch type {
         case "user", "synthetic":
             guard let text = value["text"]?.stringValue, !text.isEmpty else { return nil }
-            return ChatMessage(id: id, role: .user, text: text, timestamp: time)
+            return ChatMessage(
+                id: id,
+                role: .user,
+                text: text,
+                timestamp: time,
+                isSynthetic: type == "synthetic"
+            )
 
         case "assistant":
             let blocks = assistantBlocks(value["content"], messageID: id, finished: finished)

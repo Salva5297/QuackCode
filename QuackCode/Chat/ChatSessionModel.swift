@@ -73,17 +73,12 @@ final class ChatSessionModel: ObservableObject {
     /// The end of the turn being waited for, so its notice arriving twice
     /// does not wait for it twice.
     private var settlingToken: Int?
-    /// Child sessions (subagents) launched by this chat that are still working.
-    private var activeSubagents: Set<String> = []
-    /// The main agent ended its round while subagents worked, or the last
-    /// subagent ended and its report has not woken the main agent yet.
-    private var awaitingSubagentWake = false
+    /// Subagents working for this chat and whether their report has already
+    /// woken the main agent. A subagent ending never finishes the turn: the
+    /// main agent still has to finish its final round after the report.
+    private var turnGate = TurnGate()
     /// The main session itself is executing its own steps (not only children).
     private var parentExecuting = false
-    /// Thread when the last subagent ended: a new message (the report or the
-    /// main agent's reply) means the wake already arrived.
-    private var wakeBaselineCount = 0
-    private var wakeBaselineLastID: String?
     /// Thread when the main agent's current execution started: an old
     /// finished reading cannot close the new round before its answer arrives.
     private var executionBaselineCount = 0
@@ -98,7 +93,7 @@ final class ChatSessionModel: ObservableObject {
     /// The chat cannot finish while a subagent works or while the main agent
     /// is about to be woken by its report.
     private var heldBySubagents: Bool {
-        !activeSubagents.isEmpty || awaitingSubagentWake
+        turnGate.held
     }
 
     /// The thread moved since the main agent's current execution started.
@@ -280,11 +275,16 @@ final class ChatSessionModel: ObservableObject {
             if !loaded { loaded = true }
             if lastError != nil { clearError() }
 
-            // El subagente terminó y su informe ya está en el hilo (o el
-            // agente principal ya respondió): la espera del despertar terminó.
-            if awaitingSubagentWake,
-               messages.count > wakeBaselineCount || messages.last?.id != wakeBaselineLastID {
-                awaitingSubagentWake = false
+            // El informe del subagente ya está en el hilo: la espera del
+            // despertar terminó. Mientras el informe sea el último mensaje el
+            // hilo no está terminado, así que el turno no acaba hasta la
+            // respuesta final del agente principal. Un cambio cualquiera del
+            // hilo (la respuesta anterior completándose, por ejemplo) no
+            // basta: con eso la notificación llegaba al acabar el subagente.
+            if turnGate.awaitingWake,
+               ChatRunState.hasSubagentReport(messages)
+                || ChatRunState.hasFinalAnswerAfterReport(messages) {
+                turnGate.reportArrived()
             }
 
             settleCompaction()
@@ -564,7 +564,7 @@ final class ChatSessionModel: ObservableObject {
     func parentStarted() {
         if !parentExecuting { snapshotExecution() }
         parentExecuting = true
-        awaitingSubagentWake = false
+        turnGate.parentStarted()
         if activityState.signals.waitingSubagents {
             activityState.signals.waitingSubagents = false
             publishActivity()
@@ -576,9 +576,8 @@ final class ChatSessionModel: ObservableObject {
     /// stays running while it works.
     func subagentStarted(_ id: String) {
         guard id != sessionID else { return }
-        let inserted = activeSubagents.insert(id).inserted
+        let inserted = turnGate.subagentStarted(id)
         if !parentExecuting {
-            awaitingSubagentWake = false
             holdForSubagents()
         }
         if !status.isRunning && !status.isAwaitingPermission {
@@ -589,14 +588,11 @@ final class ChatSessionModel: ObservableObject {
 
     /// A child session ended its execution. Its report wakes the main agent:
     /// the chat stays running here and is not finished until the main agent
-    /// finishes its next round.
+    /// finishes its next round. Even if the main agent is still executing a
+    /// round right now, this one is not the final one: it still has to be
+    /// woken by the report.
     func subagentFinished(_ id: String) {
-        activeSubagents.remove(id)
-        if !parentExecuting && activeSubagents.isEmpty && !awaitingSubagentWake {
-            awaitingSubagentWake = true
-            wakeBaselineCount = messages.count
-            wakeBaselineLastID = messages.last?.id
-        }
+        turnGate.subagentFinished(id)
         if !status.isRunning && !status.isAwaitingPermission {
             markRunning()
         }
@@ -608,7 +604,7 @@ final class ChatSessionModel: ObservableObject {
     /// does not end.
     func parentEnded() -> Bool {
         parentExecuting = false
-        return !heldBySubagents
+        return turnGate.parentEnded()
     }
 
     /// Keeps the activity bar saying that the main agent waits for its
@@ -636,14 +632,13 @@ final class ChatSessionModel: ObservableObject {
     /// Reconciles the subagent state with the server's active sessions when
     /// a chat is opened or the stream reconnects.
     func syncSubagents(active: Set<String>, parentRunning: Bool) {
-        let changed = active != activeSubagents
-        if changed { activeSubagents = active }
+        let changed = active != turnGate.active
+        if changed { turnGate.replaceActive(active) }
 
         if parentRunning {
             parentStarted()
         } else if !active.isEmpty {
             parentExecuting = false
-            awaitingSubagentWake = false
             markRunning()
             holdForSubagents()
         } else if changed {
@@ -668,7 +663,7 @@ final class ChatSessionModel: ObservableObject {
         turnBaselineLastID = messages.last?.id
         snapshotExecution()
         parentExecuting = true
-        awaitingSubagentWake = false
+        turnGate.reset()
 
         var fresh = AgentActivity()
         fresh.startedAt = Date()
@@ -689,7 +684,7 @@ final class ChatSessionModel: ObservableObject {
         turnSettled = true
         settlingToken = nil
         parentExecuting = false
-        awaitingSubagentWake = false
+        turnGate.reset()
         isCompacting = false
         compactionBaseline = nil
         flushTask?.cancel()
@@ -724,8 +719,7 @@ final class ChatSessionModel: ObservableObject {
         isCompacting = false
         compactionBaseline = nil
         parentExecuting = false
-        awaitingSubagentWake = false
-        activeSubagents.removeAll()
+        turnGate.reset()
 
         if resultInThread {
             turnSettled = true

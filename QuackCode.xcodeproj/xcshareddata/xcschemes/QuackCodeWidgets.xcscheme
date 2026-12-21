@@ -31,6 +31,7 @@
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "0B0000000000000000000006"
                BuildableName = "QuackCode.app"
+               BlueprintName = "QuackCode"
                ReferencedContainer = "container:QuackCode.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -62,6 +63,7 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "0B0000000000000000000006"
             BuildableName = "QuackCode.app"
+            BlueprintName = "QuackCode"
             ReferencedContainer = "container:QuackCode.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -97,6 +99,7 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "0B0000000000000000000006"
             BuildableName = "QuackCode.app"
+            BlueprintName = "QuackCode"
             ReferencedContainer = "container:QuackCode.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

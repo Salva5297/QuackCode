@@ -305,6 +305,28 @@ final class ServerBookmarkTests: XCTestCase {
         XCTAssertEqual(bookmark.displayName, "mac.ts.net")
     }
 
+    func testDemoFlagDefaultsToFalseAndRoundTrips() throws {
+        let id = UUID()
+        let legacy = try JSONDecoder().decode(
+            ServerBookmark.self,
+            from: Data(#"{"id":"\#(id.uuidString)","baseURL":"http://10.0.0.2:4096"}"#.utf8)
+        )
+        XCTAssertFalse(legacy.isDemo)
+
+        let demo = ServerBookmark(
+            name: "Demo local",
+            baseURL: "http://127.0.0.1:51234",
+            username: "demo",
+            defaultDirectory: DemoServer.projectDirectory,
+            filesDirectory: DemoServer.projectDirectory,
+            isDemo: true
+        )
+        let data = try JSONEncoder().encode(demo)
+        let decoded = try JSONDecoder().decode(ServerBookmark.self, from: data)
+        XCTAssertTrue(decoded.isDemo)
+        XCTAssertEqual(decoded, demo)
+    }
+
     func testConnectionSettingsCarryFilesRoot() {
         let bookmark = ServerBookmark(baseURL: "http://x:1", username: "ana", filesDirectory: "/repo")
         XCTAssertEqual(bookmark.connectionSettings.filesDirectory, "/repo")

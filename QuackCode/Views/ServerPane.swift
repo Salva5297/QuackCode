@@ -97,6 +97,16 @@ struct ServerPane: View {
             }
             .buttonStyle(OCSecondaryButtonStyle())
             .disabled(model.activeServerID == nil)
+
+            if model.isDemoServer {
+                Text(model.t(
+                    "Estás en la demo integrada: los datos son de ejemplo y viven en el iPhone.",
+                    "You are in the built-in demo: the data is sample data and lives on the iPhone."
+                ))
+                    .font(OCTheme.mono(10))
+                    .foregroundStyle(OCTheme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -133,6 +143,18 @@ struct ServerPane: View {
 
     private var actionsSection: some View {
         OCFormSection(title: model.t("Acciones", "Actions")) {
+            if model.isDemoServer {
+                Button(model.t("Salir de la demo", "Exit the demo")) {
+                    Task { await model.exitDemo() }
+                }
+                .buttonStyle(OCSecondaryButtonStyle())
+            } else {
+                Button(model.t("Probar la demo", "Try the demo")) {
+                    Task { await model.startDemo() }
+                }
+                .buttonStyle(OCPrimaryButtonStyle())
+            }
+
             Button(model.t("Ajustes de la app", "App settings")) {
                 onSettings()
             }

@@ -19,6 +19,7 @@ let coreSources = [
     "Models/ServerPairing.swift",
     "Models/SSHProfile.swift",
     "Models/Tab.swift",
+    "Networking/DemoServer.swift",
     "Networking/EventStream.swift",
     "Networking/OpenCodeClient.swift",
     "Networking/PairingHandshake.swift",
@@ -55,7 +56,10 @@ let package = Package(
             exclude: [
                 "Assets.xcassets",
                 "Info.plist",
+                "PrivacyInfo.xcprivacy",
                 "QuackCode.entitlements",
+                "en.lproj",
+                "es.lproj",
                 // Views and everything that depends on SwiftUI, UIKit or the
                 // iOS frameworks around them cannot be compiled for macOS:
                 // they are left out of the package.

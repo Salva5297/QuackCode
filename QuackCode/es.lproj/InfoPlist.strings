@@ -1,0 +1,4 @@
+"NSCameraUsageDescription" = "Para leer el código QR de tu servidor de OpenCode y conectarte sin escribir la dirección.";
+"NSLocalNetworkUsageDescription" = "Para conectar con tu servidor de OpenCode y con los servicios que corren en tu red local.";
+"NSMicrophoneUsageDescription" = "Para pedirle al agente lo que quieres hacer, dictándolo en voz alta en el compositor.";
+"NSSpeechRecognitionUsageDescription" = "Para escribir en el compositor lo que dictas. El dictado se reconoce en el iPhone cuando el idioma lo permite.";
