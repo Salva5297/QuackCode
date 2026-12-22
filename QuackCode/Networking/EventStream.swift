@@ -217,7 +217,7 @@ final class EventStream {
     /// One session for every stream: the cookies live in the shared storage
     /// and the connection waits for connectivity instead of failing while the
     /// phone changes networks or wakes from the background.
-    private nonisolated(unsafe) static let session: URLSession = {
+    private static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.waitsForConnectivity = true
         configuration.httpCookieStorage = .shared

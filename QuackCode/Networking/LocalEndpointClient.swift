@@ -85,7 +85,7 @@ struct URLSessionLocalTransport: LocalHTTPTransport {
                     continuation.finish(throwing: LocalEndpointError.cancelled)
                 } catch let error as URLError where error.code == .cancelled {
                     continuation.finish(throwing: LocalEndpointError.cancelled)
-                } catch let error as URLError {
+                } catch is URLError {
                     continuation.finish(throwing: LocalEndpointError.unreachable)
                 } catch let error as LocalEndpointError {
                     continuation.finish(throwing: error)

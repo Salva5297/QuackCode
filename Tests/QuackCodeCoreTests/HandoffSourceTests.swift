@@ -104,7 +104,7 @@ final class HandoffSourceTests: XCTestCase {
         XCTAssertTrue(options.contains("HandoffSessionSummary(id: $0.id, title: $0.title ?? \"\")"))
         XCTAssertTrue(options.contains("name: activeBookmark?.displayName ?? t(\"Servidor\", \"Server\")"))
         XCTAssertTrue(options.contains("isActive: true"))
-        XCTAssertTrue(options.contains("for bookmark in servers.filter { $0.id != activeServerID } {"))
+        XCTAssertTrue(options.contains("for bookmark in servers where bookmark.id != activeServerID {"))
         XCTAssertTrue(options.contains("name: bookmark.displayName"))
         XCTAssertTrue(options.contains("isActive: false"))
         XCTAssertTrue(options.contains("sessions: []"))

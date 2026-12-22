@@ -28,7 +28,7 @@ extension AppModel {
                 sessions: sessions
             ))
         }
-        for bookmark in servers.filter { $0.id != activeServerID } {
+        for bookmark in servers where bookmark.id != activeServerID {
             serverSummaries.append(HandoffServerSummary(
                 id: bookmark.id,
                 name: bookmark.displayName,

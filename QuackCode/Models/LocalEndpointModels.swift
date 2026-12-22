@@ -39,7 +39,7 @@ enum LocalEndpointURL {
             candidate = "http://" + raw
         }
 
-        guard var components = URLComponents(string: candidate),
+        guard let components = URLComponents(string: candidate),
               components.user == nil,
               components.password == nil,
               let host = components.host,
