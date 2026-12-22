@@ -25,6 +25,7 @@ struct SettingsView: View {
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
     @State private var showHelp = false
     @State private var showLocalServers = false
+    @State private var showLocalActivity = false
     @State private var copiedDiagnostics = false
 
     private enum TestOutcome {
@@ -176,16 +177,30 @@ struct SettingsView: View {
                                     .foregroundStyle(OCTheme.textMuted)
                                     .fixedSize(horizontal: false, vertical: true)
                             } else {
-                                ForEach(model.localEndpoints) { endpoint in
+                                ForEach(Array(model.localEndpoints.prefix(3))) { endpoint in
                                     localEndpointRow(endpoint)
                                 }
                             }
 
-                            Button(model.t("Añadir servidor local", "Add local server")) {
-                                showLocalServers = true
+                            HStack(spacing: 8) {
+                                Button {
+                                    showLocalServers = true
+                                } label: {
+                                    Text(model.t("Añadir servidor local", "Add local server"))
+                                        .frame(minHeight: OCTheme.tapTarget)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(OCSecondaryButtonStyle())
+
+                                Button {
+                                    showLocalActivity = true
+                                } label: {
+                                    Text(model.t("Actividad local", "Local activity"))
+                                        .frame(minHeight: OCTheme.tapTarget)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(OCGhostButtonStyle())
                             }
-                            .buttonStyle(OCSecondaryButtonStyle())
-                            .frame(minHeight: OCTheme.tapTarget)
                         }
 
                         OCFormSection(title: model.t("Servidores SSH", "SSH servers")) {
@@ -616,6 +631,9 @@ struct SettingsView: View {
             .sheet(isPresented: $showLocalServers) {
                 LocalServersSheet()
             }
+            .sheet(isPresented: $showLocalActivity) {
+                LocalActivitySheet()
+            }
             .alert(model.t("Ajustes", "Settings"), isPresented: $showSaveAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -794,6 +812,13 @@ struct SettingsView: View {
                         .foregroundStyle(OCTheme.textMuted)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
+
+                    if endpoint.isDemo {
+                        Text(model.t("Demo local", "Local demo"))
+                            .font(OCTheme.mono(10, weight: .semibold))
+                            .foregroundStyle(OCTheme.textMuted)
+                            .accessibilityHidden(true)
+                    }
                 }
 
                 Spacer()
@@ -804,13 +829,18 @@ struct SettingsView: View {
             }
             .frame(minHeight: OCTheme.tapTarget)
             .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(model.t(
-                "\(endpoint.displayName), \(endpoint.kind.displayName), \(localEndpointStatusText(endpoint))",
-                "\(endpoint.displayName), \(endpoint.kind.displayName), \(localEndpointStatusText(endpoint))"
-            ))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(localEndpointAccessibilityLabel(endpoint))
         }
         .buttonStyle(.plain)
+    }
+
+    private func localEndpointAccessibilityLabel(_ endpoint: LocalEndpoint) -> String {
+        var parts = [endpoint.displayName, endpoint.kind.displayName, localEndpointStatusText(endpoint)]
+        if endpoint.isDemo {
+            parts.append(model.t("Demo local", "Local demo"))
+        }
+        return parts.joined(separator: ", ")
     }
 
     private func localEndpointTint(_ endpoint: LocalEndpoint) -> Color {

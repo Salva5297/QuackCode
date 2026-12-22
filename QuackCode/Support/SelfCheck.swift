@@ -22,6 +22,49 @@ enum SelfCheck {
                     && ComposerTextEditing.canSend("hola\n")
                     && !ComposerTextEditing.canSend("  \n\t")
             },
+            check(L("Chat local: decodificador SSE", "Local chat: SSE decoder")) {
+                let body = Data("""
+                data: {"choices":[{"delta":{"content":"hola"},"finish_reason":null}]}
+
+                data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
+
+                """.utf8)
+                var decoder = LocalChatStreamDecoder()
+                let events = decoder.consume(body) + decoder.finish()
+                return events == [.delta("hola"), .finish(reason: "stop")]
+            },
+            check(L("Chat local: métricas y tok/s", "Local chat: metrics and tok/s")) {
+                var tracker = LocalMetricsTracker()
+                let start = Date(timeIntervalSince1970: 0)
+                tracker.start(at: start)
+                tracker.recordDelta(at: start.addingTimeInterval(0.41))
+                tracker.recordUsage(promptTokens: 58, completionTokens: 58, totalTokens: 116)
+                tracker.finish(at: start.addingTimeInterval(3.4), reason: "stop", failed: false)
+                let metrics = tracker.metrics
+                return metrics.firstTokenSeconds == 0.41
+                    && metrics.elapsedSeconds == 3.4
+                    && abs((metrics.generationTokensPerSecond ?? 0) - (58.0 / 2.99)) < 0.001
+            },
+            check(L("Chat local: motor, no leídos y recuperación", "Local chat: engine, unread and recovery")) {
+                var conversation = DemoLocalFixtures.sampleConversation()
+                conversation.messages = [conversation.messages[0]]
+                var engine = LocalChatEngine(conversation: conversation)
+                guard engine.needsRecovery, engine.retryPending(now: Date()) else { return false }
+                engine.apply(.delta("listo"), now: Date())
+                engine.finishTurn(now: Date(), active: false)
+                return !engine.needsRecovery && engine.unreadCount == 1
+            },
+            check(L("Chat local: lectura y formato", "Local chat: readout and formatting")) {
+                var tracker = LocalMetricsTracker()
+                let start = Date(timeIntervalSince1970: 0)
+                tracker.start(at: start)
+                tracker.recordDelta(at: start.addingTimeInterval(0.41))
+                tracker.recordUsage(promptTokens: 1150, completionTokens: 54, totalTokens: 1204)
+                tracker.finish(at: start.addingTimeInterval(3.4), reason: "stop", failed: false)
+                let readout = LocalReadout.make(metrics: tracker.metrics, contextLength: 32768, now: start)
+                return readout.rate != nil && readout.context?.contains("1.2k / 32k") == true
+                    && LocalFormat.contextDetail(32768) == "32768 (32k)"
+            },
             check(L("Endpoint local: normaliza la dirección", "Local endpoint: normalizes the address")) {
                 LocalEndpointURL.normalize("0.0.0.0:11434/") == "http://0.0.0.0:11434"
                     && LocalEndpointURL.normalize("http://127.0.0.1:11434/v1/?x=1#f") == "http://127.0.0.1:11434/v1"

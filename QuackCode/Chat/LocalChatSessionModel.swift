@@ -1,0 +1,261 @@
+import Foundation
+
+/// State and streaming lifecycle of one local chat tab.
+@MainActor
+final class LocalChatSessionModel: ObservableObject {
+    private(set) var engine: LocalChatEngine
+    @Published private(set) var conversation: LocalConversation
+    @Published private(set) var endpoint: LocalEndpoint?
+    @Published private(set) var model: LocalModel?
+    @Published var draft = ""
+    @Published private(set) var isGenerating = false
+    @Published private(set) var streamingText = ""
+    @Published private(set) var streamingReasoning = ""
+    @Published private(set) var currentMetrics: LocalTurnMetrics?
+    @Published private(set) var failure: LocalChatFailure?
+    @Published private(set) var needsRecovery = false
+    @Published private(set) var unreadCount = 0
+
+    /// Persists conversations at turn boundaries, never per delta.
+    var onChange: ((LocalConversation) -> Void)?
+    /// Fires once after finish/fail/cancel; S6 relays hook here later.
+    var onTurnEnd: ((LocalTurnEnd) -> Void)?
+
+    private let catalogueProvider: (LocalEndpoint) -> LocalProbeOutcome?
+    private let clientProvider: (LocalEndpoint) -> LocalEndpointClient
+    private let isActive: () -> Bool
+    private var streamTask: Task<Void, Never>?
+    private var turnToken = 0
+    private var terminalHandled = false
+
+    init(
+        conversation: LocalConversation,
+        endpoint: LocalEndpoint?,
+        model: LocalModel?,
+        catalogueProvider: @escaping (LocalEndpoint) -> LocalProbeOutcome?,
+        clientProvider: @escaping (LocalEndpoint) -> LocalEndpointClient,
+        isActive: @escaping () -> Bool
+    ) {
+        self.engine = LocalChatEngine(conversation: conversation)
+        self.conversation = conversation
+        self.endpoint = endpoint
+        self.model = model
+        self.catalogueProvider = catalogueProvider
+        self.clientProvider = clientProvider
+        self.isActive = isActive
+        self.currentMetrics = engine.currentMetrics
+        self.needsRecovery = engine.needsRecovery
+    }
+
+    func updateEndpoint(_ endpoint: LocalEndpoint?) {
+        self.endpoint = endpoint
+    }
+
+    func updateModel(_ model: LocalModel?) {
+        self.model = model
+    }
+
+    func setModel(id: String, displayName: String?) {
+        engine.setModel(id: id, displayName: displayName)
+        syncFromEngine()
+        onChange?(engine.conversation)
+    }
+
+    func markRead() {
+        engine.markRead()
+        syncFromEngine()
+    }
+
+    func send() {
+        guard ComposerTextEditing.canSend(draft), !engine.isGenerating else { return }
+        let prompt = draft
+        if let failure = preflightFailure() {
+            syncFromEngine()
+            self.failure = failure
+            isGenerating = false
+            return
+        }
+        guard engine.beginTurn(prompt: prompt, now: Date()) else { return }
+        draft = ""
+        syncFromEngine()
+        onChange?(engine.conversation)
+        startStreaming()
+    }
+
+    func retry() {
+        guard engine.needsRecovery, !engine.isGenerating else { return }
+        if let failure = preflightFailure() {
+            syncFromEngine()
+            self.failure = failure
+            isGenerating = false
+            return
+        }
+        guard engine.retryPending(now: Date()) else { return }
+        syncFromEngine()
+        onChange?(engine.conversation)
+        startStreaming()
+    }
+
+    func stop() {
+        guard engine.isGenerating else { return }
+        terminalHandled = true
+        turnToken += 1
+        streamTask?.cancel()
+        streamTask = nil
+        engine.cancelTurn(now: Date(), active: isActive())
+        syncFromEngine()
+        notifyTerminal(outcome: .stopped)
+    }
+
+    /// S5 handoff hook: starts a turn from another harness.
+    func receiveHandoff(text: String, origin: LocalMessageOrigin, now: Date = Date()) {
+        guard !engine.isGenerating else { return }
+        if let failure = preflightFailure() {
+            syncFromEngine()
+            self.failure = failure
+            isGenerating = false
+            return
+        }
+        guard engine.beginTurn(prompt: text, now: now, origin: origin) else { return }
+        syncFromEngine()
+        onChange?(engine.conversation)
+        startStreaming()
+    }
+
+    private func preflightFailure() -> LocalChatFailure? {
+        LocalChatPreflight.failure(
+            endpoint: endpoint,
+            modelID: conversation.modelID,
+            catalogue: endpoint.flatMap { catalogueProvider($0) }
+        )
+    }
+
+    private func startStreaming() {
+        guard let endpoint else {
+            finalizeFailure(.endpointMissing, token: turnToken)
+            return
+        }
+        let client = clientProvider(endpoint)
+        guard let request = LocalChatRequestBuilder.request(
+            baseURL: endpoint.baseURL,
+            model: conversation.modelID,
+            messages: engine.requestMessages(),
+            apiKey: client.apiKey
+        ) else {
+            finalizeFailure(.malformedResponse, token: turnToken)
+            return
+        }
+
+        turnToken += 1
+        let token = turnToken
+        terminalHandled = false
+        isGenerating = true
+        streamTask?.cancel()
+
+        streamTask = Task { [weak self] in
+            guard let self else { return }
+            var decoder = LocalChatStreamDecoder()
+            var sawDone = false
+            var receivedContent = false
+
+            do {
+                for try await chunk in client.transport.stream(request) {
+                    if Task.isCancelled || self.turnToken != token || self.terminalHandled { return }
+                    for event in decoder.consume(chunk) {
+                        if case .done = event {
+                            sawDone = true
+                            break
+                        }
+                        if case .delta = event { receivedContent = true }
+                        if case .reasoningDelta = event { receivedContent = true }
+                        self.engine.apply(event, now: Date())
+                    }
+                    self.syncFromEngine()
+                    if sawDone { break }
+                }
+                if Task.isCancelled || self.turnToken != token || self.terminalHandled { return }
+                if !sawDone {
+                    for event in decoder.finish() {
+                        if case .done = event {
+                            sawDone = true
+                            break
+                        }
+                        if case .delta = event { receivedContent = true }
+                        if case .reasoningDelta = event { receivedContent = true }
+                        self.engine.apply(event, now: Date())
+                    }
+                    self.syncFromEngine()
+                }
+                self.finalizeCompleted(token: token)
+                if sawDone {
+                    self.streamTask?.cancel()
+                }
+            } catch is CancellationError {
+                return
+            } catch let error as URLError where error.code == .cancelled {
+                return
+            } catch let error as LocalEndpointError {
+                if error == .cancelled {
+                    self.finalizeCancelled(token: token)
+                } else if let mapped = LocalChatFailure(endpointError: error) {
+                    self.finalizeFailure(mapped, token: token)
+                } else {
+                    self.finalizeCancelled(token: token)
+                }
+            } catch {
+                let mapped: LocalChatFailure = receivedContent ? .streamInterrupted : .endpointUnreachable
+                self.finalizeFailure(mapped, token: token)
+            }
+        }
+    }
+
+    private func finalizeCompleted(token: Int) {
+        guard token == turnToken, !terminalHandled, engine.isGenerating else { return }
+        terminalHandled = true
+        engine.finishTurn(now: Date(), active: isActive())
+        let last = engine.conversation.messages.last
+        let outcome: LocalTurnOutcome = (last?.role == .assistant && last?.failure != nil)
+            ? .failed
+            : .completed
+        syncFromEngine()
+        notifyTerminal(outcome: outcome)
+    }
+
+    private func finalizeFailure(_ failure: LocalChatFailure, token: Int) {
+        guard token == turnToken, !terminalHandled, engine.isGenerating else { return }
+        terminalHandled = true
+        engine.failTurn(failure, now: Date(), active: isActive())
+        syncFromEngine()
+        notifyTerminal(outcome: .failed)
+    }
+
+    private func finalizeCancelled(token: Int) {
+        guard token == turnToken, !terminalHandled, engine.isGenerating else { return }
+        terminalHandled = true
+        engine.cancelTurn(now: Date(), active: isActive())
+        syncFromEngine()
+        notifyTerminal(outcome: .stopped)
+    }
+
+    private func syncFromEngine() {
+        conversation = engine.conversation
+        isGenerating = engine.isGenerating
+        streamingText = engine.streamingText
+        streamingReasoning = engine.streamingReasoning
+        currentMetrics = engine.currentMetrics
+        failure = engine.failure
+        needsRecovery = engine.needsRecovery
+        unreadCount = engine.unreadCount
+    }
+
+    private func notifyTerminal(outcome: LocalTurnOutcome) {
+        onChange?(engine.conversation)
+        guard let metrics = engine.currentMetrics else { return }
+        let end = LocalTurnEnd.make(
+            conversation: engine.conversation,
+            outcome: outcome,
+            metrics: metrics
+        )
+        onTurnEnd?(end)
+    }
+}

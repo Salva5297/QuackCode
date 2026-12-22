@@ -71,6 +71,56 @@ final class SelfCheckTests: XCTestCase {
             )
         }
     }
+
+    func testLocalChatChecksArePresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Chat local: decodificador SSE" }?.passed,
+                true,
+                "Falta la comprobación del decodificador SSE"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Chat local: métricas y tok/s" }?.passed,
+                true,
+                "Falta la comprobación de métricas"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Chat local: motor, no leídos y recuperación" }?.passed,
+                true,
+                "Falta la comprobación del motor"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Chat local: lectura y formato" }?.passed,
+                true,
+                "Falta la comprobación de lectura"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Local chat: SSE decoder" }?.passed,
+                true,
+                "Missing SSE decoder check"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Local chat: metrics and tok/s" }?.passed,
+                true,
+                "Missing metrics check"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Local chat: engine, unread and recovery" }?.passed,
+                true,
+                "Missing engine check"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Local chat: readout and formatting" }?.passed,
+                true,
+                "Missing readout check"
+            )
+        }
+    }
 }
 #endif
 

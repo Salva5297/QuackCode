@@ -1424,7 +1424,7 @@ struct ChatAnswerBlock: View, Equatable {
 
 /// The answer interpreted as Markdown. It is analysed once per text: the
 /// thread is polled every 1.5 s and cannot be re-split on every refresh.
-private struct ChatAnswerMarkdown: View, Equatable {
+struct ChatAnswerMarkdown: View, Equatable {
     let text: String
     /// The answer is already closed: its Markdown is split at once, also if it
     /// has not just been written. While the agent writes, the text changes

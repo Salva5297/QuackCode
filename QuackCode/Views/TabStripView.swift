@@ -7,6 +7,7 @@ struct TabStripView: View {
     var onNewBrowser: (() -> Void)?
     var onNewSSH: (() -> Void)?
     var onServers: (() -> Void)?
+    var onNewLocalChat: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -23,7 +24,8 @@ struct TabStripView: View {
                 compact: compact,
                 onNewBrowser: onNewBrowser,
                 onNewSSH: onNewSSH,
-                onServers: onServers
+                onServers: onServers,
+                onNewLocalChat: onNewLocalChat
             )
                 .padding(.horizontal, 8)
         }
@@ -173,6 +175,7 @@ struct NewTabMenu: View {
     var onNewBrowser: (() -> Void)?
     var onNewSSH: (() -> Void)?
     var onServers: (() -> Void)?
+    var onNewLocalChat: (() -> Void)?
 
     var body: some View {
         Menu {
@@ -180,6 +183,16 @@ struct NewTabMenu: View {
                 Task { await model.newChat() }
             } label: {
                 Label(model.t("Nueva sesión", "New session"), systemImage: "bubble.left.and.text.bubble.right")
+            }
+
+            Button {
+                if let onNewLocalChat {
+                    onNewLocalChat()
+                } else {
+                    _ = model.newLocalChat()
+                }
+            } label: {
+                Label(model.t("Chat con modelo local", "Local model chat"), systemImage: "cpu")
             }
 
             Button {

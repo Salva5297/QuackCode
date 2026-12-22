@@ -340,4 +340,29 @@ final class LocalEndpointClientTests: XCTestCase {
         let urlCancellation = await client(stub: urlCancellationStub).check(forcedKind: .ollama)
         XCTAssertEqual(urlCancellation, .failure(.cancelled))
     }
+
+    func testStreamFailureMapsHTTPStatusAndLoading() {
+        XCTAssertNil(LocalEndpointError.streamFailure(status: 200, body: Data()))
+        XCTAssertEqual(LocalEndpointError.streamFailure(status: 201, body: Data()), nil)
+        XCTAssertEqual(LocalEndpointError.streamFailure(status: 401, body: Data()), .unauthorized)
+        XCTAssertEqual(LocalEndpointError.streamFailure(status: 403, body: Data()), .unauthorized)
+        XCTAssertEqual(
+            LocalEndpointError.streamFailure(status: 503, body: Data(loadingBody.utf8)),
+            .loading
+        )
+        XCTAssertEqual(
+            LocalEndpointError.streamFailure(status: 503, body: Data("busy".utf8)),
+            .http(503)
+        )
+        XCTAssertEqual(LocalEndpointError.streamFailure(status: 500, body: Data()), .http(500))
+        XCTAssertEqual(LocalEndpointError.streamFailure(status: 404, body: Data()), .http(404))
+    }
+
+    func testStreamFailureBadPayloadAndTransport() {
+        XCTAssertEqual(LocalEndpointError.streamFailure(status: 400, body: Data("{}".utf8)), .http(400))
+        XCTAssertEqual(LocalEndpointError.streamFailure(status: 503, body: Data("loading model".utf8)), .loading)
+        XCTAssertEqual(LocalChatFailure(endpointError: .http(404)), .modelMissing)
+        XCTAssertEqual(LocalChatFailure(endpointError: .malformed), .malformedResponse)
+        XCTAssertNil(LocalChatFailure(endpointError: .cancelled))
+    }
 }

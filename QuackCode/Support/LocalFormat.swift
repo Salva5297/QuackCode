@@ -59,6 +59,15 @@ enum LocalFormat {
         return ChatContextUsage.short(tokens)
     }
 
+    static func contextDetail(_ value: Int?) -> String {
+        guard let value, value > 0 else { return "—" }
+        let plain = tokens(value)
+        if value >= 1000 {
+            return "\(plain) (\(contextShort(value)))"
+        }
+        return plain
+    }
+
     static func modelSummary(_ model: LocalModel) -> String? {
         var parts: [String] = []
         if let quantization = model.quantization?.trimmingCharacters(in: .whitespacesAndNewlines),

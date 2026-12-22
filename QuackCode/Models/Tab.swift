@@ -8,6 +8,7 @@ enum Tab: Hashable {
     case ssh(profile: SSHProfile)
     case browser(url: String, title: String)
     case file(path: String, directory: String)
+    case localChat(conversationID: UUID, endpointID: UUID)
 }
 
 enum TabKind: String, Codable {
@@ -16,6 +17,7 @@ enum TabKind: String, Codable {
     case ssh
     case browser
     case file
+    case localChat
 
     var label: String {
         switch self {
@@ -29,6 +31,8 @@ enum TabKind: String, Codable {
             return L("Navegador", "Browser")
         case .file:
             return L("Archivo", "File")
+        case .localChat:
+            return L("Local", "Local")
         }
     }
 }
@@ -46,6 +50,8 @@ extension Tab {
             return .browser
         case .file:
             return .file
+        case .localChat:
+            return .localChat
         }
     }
 
@@ -61,6 +67,8 @@ extension Tab {
             return "globe"
         case .file:
             return "doc.text"
+        case .localChat:
+            return "cpu"
         }
     }
 
@@ -83,6 +91,16 @@ extension Tab {
         if case .ssh(let profile) = self { return profile }
         return nil
     }
+
+    var localChatConversationID: UUID? {
+        if case .localChat(let conversationID, _) = self { return conversationID }
+        return nil
+    }
+
+    var localEndpointID: UUID? {
+        if case .localChat(_, let endpointID) = self { return endpointID }
+        return nil
+    }
 }
 
 extension Tab: Codable {
@@ -96,6 +114,8 @@ extension Tab: Codable {
         case title
         case path
         case directory
+        case conversationID
+        case endpointID
     }
 
     private enum Kind: String, Codable {
@@ -104,6 +124,7 @@ extension Tab: Codable {
         case ssh
         case browser
         case file
+        case localChat
     }
 
     init(from decoder: Decoder) throws {
@@ -127,6 +148,11 @@ extension Tab: Codable {
             self = .file(
                 path: try container.decode(String.self, forKey: .path),
                 directory: try container.decodeIfPresent(String.self, forKey: .directory) ?? ""
+            )
+        case .localChat:
+            self = .localChat(
+                conversationID: try container.decode(UUID.self, forKey: .conversationID),
+                endpointID: try container.decode(UUID.self, forKey: .endpointID)
             )
         }
     }
@@ -152,6 +178,10 @@ extension Tab: Codable {
             try container.encode(Kind.file, forKey: .kind)
             try container.encode(path, forKey: .path)
             try container.encode(directory, forKey: .directory)
+        case .localChat(let conversationID, let endpointID):
+            try container.encode(Kind.localChat, forKey: .kind)
+            try container.encode(conversationID, forKey: .conversationID)
+            try container.encode(endpointID, forKey: .endpointID)
         }
     }
 }

@@ -298,4 +298,45 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(WorkspaceStorage.load(for: one, defaults: defaults)?.tabs.first?.tab, .chat(sessionID: "uno"))
         XCTAssertEqual(WorkspaceStorage.load(for: two, defaults: defaults)?.tabs.first?.tab, .chat(sessionID: "dos"))
     }
+
+    func testLocalChatTabRoundTripKindIconAndHelpers() throws {
+        let conversationID = UUID()
+        let endpointID = UUID()
+        let tab = Tab.localChat(conversationID: conversationID, endpointID: endpointID)
+
+        let data = try JSONEncoder().encode(tab)
+        XCTAssertEqual(try JSONDecoder().decode(Tab.self, from: data), tab)
+        XCTAssertEqual(tab.kind, .localChat)
+        XCTAssertEqual(tab.kind.rawValue, "localChat")
+        XCTAssertEqual(tab.iconName, "cpu")
+        XCTAssertEqual(tab.localChatConversationID, conversationID)
+        XCTAssertEqual(tab.localEndpointID, endpointID)
+        XCTAssertNil(Tab.chat(sessionID: "s").localChatConversationID)
+        XCTAssertNil(Tab.chat(sessionID: "s").localEndpointID)
+
+        withLanguage(.spanish) { XCTAssertEqual(TabKind.localChat.label, "Local") }
+        withLanguage(.english) { XCTAssertEqual(TabKind.localChat.label, "Local") }
+
+        let legacyChat = try JSONDecoder().decode(
+            Tab.self,
+            from: Data(#"{"kind":"chat","sessionID":"ses_1"}"#.utf8)
+        )
+        XCTAssertEqual(legacyChat, .chat(sessionID: "ses_1"))
+        let legacyBrowser = try JSONDecoder().decode(
+            Tab.self,
+            from: Data(#"{"kind":"browser","url":"http://x"}"#.utf8)
+        )
+        XCTAssertEqual(legacyBrowser, .browser(url: "http://x", title: ""))
+    }
+
+    func testWorkspaceStateWithLocalTabRoundTrips() throws {
+        let conversationID = UUID()
+        let endpointID = UUID()
+        let item = TabItem(tab: .localChat(conversationID: conversationID, endpointID: endpointID))
+        let state = WorkspaceState(tabs: [item], activeTabID: item.id, splitTabID: nil)
+        let data = try JSONEncoder().encode(state)
+        let decoded = try JSONDecoder().decode(WorkspaceState.self, from: data)
+        XCTAssertEqual(decoded.tabs.map(\.tab), [.localChat(conversationID: conversationID, endpointID: endpointID)])
+        XCTAssertEqual(decoded.activeTabID, item.id)
+    }
 }

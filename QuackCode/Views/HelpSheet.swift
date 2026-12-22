@@ -181,6 +181,14 @@ struct HelpTopic: Identifiable {
             titleEN: "Language and colour style",
             textES: "Ajustes cambia toda la app de español a inglés —y al revés— al momento: los textos, los errores que ya estaban en pantalla y los avisos de conexión, las terminales y las sesiones. «Estilo de color» ofrece siete paletas: OpenCode, QuackCode, Terminal, Nord, Drácula, Gruvbox y Papel; Papel es la única clara y también pone claros los controles del sistema. El cambio se ve al instante y se recuerda al volver a abrir la app.",
             textEN: "Settings switches the whole app between Spanish and English —and back— at once: the texts, the errors already on screen and the connection notices, the terminals and the sessions. “Color style” offers seven palettes: OpenCode, QuackCode, Terminal, Nord, Dracula, Gruvbox and Paper; Paper is the only light one and also makes the system controls light. The change is seen at once and is remembered when the app opens again."
+        ),
+        HelpTopic(
+            id: 10,
+            symbol: "cpu",
+            titleES: "Modelos locales",
+            titleEN: "Local models",
+            textES: "En Ajustes → Modelos locales puedes guardar servidores locales como Ollama, LM Studio, llama.cpp o cualquier servidor compatible con OpenAI. La clave API vive en el Llavero y la dirección se comprueba antes de añadirla. El chat local transmite la respuesta, enseña tok/s, tokens y contexto, y guarda las conversaciones y la actividad local en el dispositivo. La demo integrada incluye un modelo local de ejemplo para probarlo todo sin ordenador.",
+            textEN: "In Settings → Local models you can store local servers such as Ollama, LM Studio, llama.cpp or any OpenAI-compatible server. The API key lives in the Keychain and the address is checked before adding it. Local chat streams the answer, shows tok/s, tokens and context, and keeps conversations and local activity on the device. The built-in demo includes a sample local model so you can try everything with no computer."
         )
     ]
 }

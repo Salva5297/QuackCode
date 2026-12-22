@@ -234,6 +234,58 @@ final class DemoServerTests: XCTestCase {
         XCTAssertTrue(finished, "the demo turn did not finish")
     }
 
+    func testDemoServerLocalModelRoutes() async throws {
+        let server = DemoServer()
+        let url = try await server.start()
+        defer { server.stop() }
+
+        let (modelsData, modelsResponse) = try await URLSession.shared.data(
+            from: url.appendingPathComponent("v1/models")
+        )
+        XCTAssertEqual((modelsResponse as? HTTPURLResponse)?.statusCode, 200)
+        let modelsJSON = try XCTUnwrap(JSONValue.parse(modelsData))
+        let first = try XCTUnwrap(modelsJSON["data"]?.arrayValue?.first)
+        XCTAssertEqual(first["id"]?.stringValue, DemoLocalFixtures.modelID)
+        XCTAssertNil(first["meta"])
+        XCTAssertNil(first["architecture"])
+
+        var chat = URLRequest(url: url.appendingPathComponent("v1/chat/completions"))
+        chat.httpMethod = "POST"
+        chat.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        chat.httpBody = try JSONSerialization.data(withJSONObject: [
+            "model": DemoLocalFixtures.modelID,
+            "messages": [["role": "user", "content": "hola"]],
+            "stream": true
+        ])
+        let (sseData, sseResponse) = try await URLSession.shared.data(for: chat)
+        XCTAssertEqual((sseResponse as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertTrue(
+            ((sseResponse as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? "")
+                .contains("text/event-stream")
+        )
+        let sseText = String(decoding: sseData, as: UTF8.self)
+        XCTAssertTrue(sseText.contains("data: [DONE]"))
+        var decoder = LocalChatStreamDecoder()
+        let events = decoder.consume(sseData) + decoder.finish()
+        XCTAssertTrue(events.contains { if case .delta = $0 { return true } else { return false } })
+        XCTAssertTrue(events.contains { if case .timings = $0 { return true } else { return false } })
+        XCTAssertTrue(events.contains { if case .usage = $0 { return true } else { return false } })
+        XCTAssertEqual(events.last, .done)
+
+        var bad = chat
+        bad.httpBody = Data("not json".utf8)
+        let (_, badResponse) = try await URLSession.shared.data(for: bad)
+        XCTAssertEqual((badResponse as? HTTPURLResponse)?.statusCode, 400)
+
+        var unknown = chat
+        unknown.httpBody = try JSONSerialization.data(withJSONObject: [
+            "model": "missing-model",
+            "messages": [["role": "user", "content": "hola"]]
+        ])
+        let (_, unknownResponse) = try await URLSession.shared.data(for: unknown)
+        XCTAssertEqual((unknownResponse as? HTTPURLResponse)?.statusCode, 404)
+    }
+
     func testDemoTerminalAnswersOverItsWebSocket() async throws {
         let server = DemoServer()
         let url = try await server.start()

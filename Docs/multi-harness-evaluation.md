@@ -288,6 +288,105 @@ Sprint 2 verification results (2026-12-22):
 - Final fix run: `swift test` exit 0, **401 tests, 0 failures**; manual parse of
   42 changed/new Swift files exit 0; `ChangedSwiftParseTests` passes.
 
+### Sprint 3 — local chat with streaming, readout, model info, activity and demo parity (F3)
+
+Research assumptions remain those in the matrix above; local chat uses the
+OpenAI-compatible streaming protocol already validated for S2 probes, with
+llama.cpp `timings` and usage preferred over any estimate. The S2 note that
+Sprint 2 hid `Actividad local` and the demo badge is superseded: Sprint 3 shows
+both in Settings and `LocalServersSheet`.
+
+New Linux pure tests:
+
+- `LocalChatStreamDecoderTests`: byte-by-byte feed incl. multi-byte UTF-8 splits,
+  CRLF/LF, comments, event lines; multiple events/chunk; reasoning fields; llama
+  timings; `[DONE]`; error objects/strings; non-stream completion; empty stream;
+  null `finish_reason` emits no finish; realistic chunk order.
+- `LocalChatRequestBuilderTests`: trimmed pending dedupe/append once, failure/
+  empty exclusion, newest 40 cap, no-pending conversation, URL join with/without
+  `/v1`, POST/headers/body/newlines, invalid URL, API key never in URL/body,
+  Authorization only non-empty.
+- `LocalMetricsTrackerTests`: first token latency/elapsed, usage-only, server
+  timings fill/override, client formulas `58/(3.4−0.41)` and prompt/first token,
+  nil without usage/timings, failed finish, cancel.
+- `LocalReadoutTests` (`withLanguage`): pinned used 1204 tokens (`1.2k / 32k` EN,
+  `1,2k / 32k` ES), full EN/ES rate/first/prompt/output/elapsed, missing metrics,
+  live elapsed, context without limit, loaded sample values, `contextDetail`.
+- `LocalChatEngineTests`: begin rejections, success text/reasoning/metrics,
+  emptyResponse (`failed == true`, outcome failed, assistant row), pending stream
+  error, fail/cancel partial & no-partial recovery, usage-only completed row,
+  unread/markRead, requestMessages dedupe/cap/no-pending, recovery/retry, title/
+  setModel, seed/live metrics with `finish→timings/usage→done` not finalizing,
+  `LocalTurnEnd` fields/turnKey/outcomes incl. stopped-without-partial after an
+  earlier assistant turn, preflight catalogue rules, all error mappings, copy.
+- `LocalConversationStoreTests`, `LocalRunLogTests`, `DemoLocalFixturesTests`
+  (fixtures, SSE chunks, sample metrics, install port change, cleanup preserving
+  real data), `TabTests` extensions (`.localChat` round trip/helpers/workspace).
+- `LocalEndpointClientTests` additions: `streamFailure(status:body:)` statuses,
+  loading, malformed/bad payload, ChatFailure 404 mapping/cancel path.
+
+Source checks in `LocalChatSourceTests` (Linux) and updated
+`LocalModelsSourceTests`: pane composer/key-bar/identifiers/copy/tap targets,
+session state machine (preflight, draft clear, single terminal token, retry,
+stop/cancel), model info/activity sheets, AppModel/AppModel+Local wiring
+(catalogue unknown preflight, non-blocking refresh, demo hooks/cleanup order,
+Keychain only `local-<uuid>`, missing-conversation tab removal, run/turnEnd),
+RootView/TabStrip settings/menus/callbacks, Settings/LocalServersSheet S3
+controls and demo badge, HelpSheet topic, ChatPane Markdown visibility only,
+Package.swift 10 pure / 4 app-only, DemoServer route order/fixtures/400/404,
+Linux/Apple transport branches, no-print/no-secret checks. S2 obsolete absence
+assertions (`Actividad local`, demo badge, old tapTarget slices) were replaced
+in `LocalModelsSourceTests`.
+
+Parsed files for Sprint 3: 71 changed/new Swift files against base `9d6d2f3`
+(the 44 Sprint 3 files below plus 27 files from S1/S2 already in the branch
+diff) were parsed by `ChangedSwiftParseTests` and manual
+`swiftc -frontend -parse`. Sprint 3 new files (23): `QuackCode/Models/LocalChatModels.swift`,
+`QuackCode/Support/LocalChatStreamDecoder.swift`, `LocalMetricsTracker.swift`,
+`LocalReadout.swift`, `LocalChatEngine.swift`, `LocalConversationStore.swift`,
+`LocalRunLog.swift`, `LocalDemo.swift`,
+`QuackCode/Networking/LocalChatRequestBuilder.swift`, `DemoLocalFixtures.swift`,
+`QuackCode/Chat/LocalChatSessionModel.swift`, `LocalChatPane.swift`,
+`LocalModelInfoSheet.swift`, `LocalActivitySheet.swift`,
+`Tests/QuackCodeCoreTests/LocalChatStreamDecoderTests.swift`,
+`LocalChatRequestBuilderTests.swift`, `LocalMetricsTrackerTests.swift`,
+`LocalReadoutTests.swift`, `LocalChatEngineTests.swift`,
+`LocalConversationStoreTests.swift`, `LocalRunLogTests.swift`,
+`DemoLocalFixturesTests.swift`, `LocalChatSourceTests.swift`.
+Sprint 3 changed files (21): `Package.swift`, `README.md`,
+`Docs/multi-harness-evaluation.md`, `QuackCode/Models/Tab.swift`,
+`QuackCode/Networking/LocalEndpointClient.swift`, `DemoServer.swift`,
+`QuackCode/Store/AppModel.swift`, `AppModel+Local.swift`,
+`QuackCode/Chat/ChatPane.swift`, `QuackCode/Support/LocalFormat.swift`,
+`SelfCheck.swift`, `QuackCode/Views/SettingsView.swift`,
+`LocalServersSheet.swift`, `RootView.swift`, `TabStripView.swift`,
+`HelpSheet.swift`, `Tests/QuackCodeCoreTests/TabTests.swift`,
+`SelfCheckTests.swift`, `DemoServerTests.swift`,
+`LocalEndpointClientTests.swift`, `LocalModelsSourceTests.swift`.
+Exclusions/guards are unchanged from Sprint 1/2 (no new Linux exclusions; 10
+pure files in shared `coreSources`, 4 app-only files in shared exclude,
+`DemoServer` still Apple-only; `DemoServerTests` excluded Linux).
+
+Sprint 3 verification results (2026-12-22):
+
+- `swift test`: **exit 0, 451 tests, 0 failures** (prior 401 intact + 50 new
+  Linux tests). `LocalChatStreamDecoderTests` 6, `LocalChatRequestBuilderTests`
+  4, `LocalMetricsTrackerTests` 4, `LocalReadoutTests` 5, `LocalChatEngineTests`
+  10, `LocalConversationStoreTests` 3, `LocalRunLogTests` 3,
+  `DemoLocalFixturesTests` 4, `LocalChatSourceTests` 7, `LocalEndpointClientTests`
+  16 (2 new streamFailure tests), `TabTests` +2, `SelfCheckTests` updated,
+  `LocalModelsSourceTests` 7 (S2 obsolete assertions replaced).
+- `ChangedSwiftParseTests` both tests passed; manual `swiftc -frontend -parse`
+  on all 71 files: exit 0.
+- Source checks: `LocalChatSourceTests` 7/7 passed (pane/session/sheets/
+  AppModel/Root/TabStrip/Settings/LocalServersSheet/HelpSheet/ChatPane/
+  Package.swift/DemoServer route order/transport branches/no-print) and
+  `LocalModelsSourceTests` 7/7 passed after S3 presence/badge updates.
+- Apple-only/unverified on Linux: SwiftUI/AppModel/session/pane/sheets
+  typecheck/runtime, Keychain, VoiceOver, rendered tap targets/readout/timeline,
+  live URLSession streaming, DemoServer routes (`DemoServerTests` excluded;
+  covered in macOS CI), SelfCheck runtime.
+
 ### What cannot be verified here
 
 - `xcodebuild` / iOS compile and typecheck of SwiftUI and `AppModel` files.
@@ -320,3 +419,8 @@ Sprint 2 verification results (2026-12-22):
   `LocalModelsSourceTests` cover UI, AppModel/Keychain, SelfCheck and
   Package.swift source rules. No S3 chat/demo, download, scanning or
   LM Studio/llama.cpp load/unload was added.
+- Sprint 3 (2026-12-22): F3 local chat with streaming, readout, model info,
+  activity, persistence and demo parity. 451 tests pass on Linux (50 new);
+  parse check exit 0 on 71 files; `LocalChatSourceTests` and updated
+  `LocalModelsSourceTests` cover UI/session/AppModel/demo/transport/server
+  source rules. No S4 board, S5 handoff, S6 relay or listed non-goals added.

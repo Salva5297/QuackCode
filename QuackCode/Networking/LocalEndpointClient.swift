@@ -38,10 +38,19 @@ struct URLSessionLocalTransport: LocalHTTPTransport {
                 do {
                     #if canImport(Darwin)
                     let (bytes, response) = try await URLSession.shared.bytes(for: request)
-                    if let http = response as? HTTPURLResponse,
-                       !(200..<300).contains(http.statusCode)
-                    {
-                        continuation.finish(throwing: URLError(.badServerResponse))
+                    guard let http = response as? HTTPURLResponse else {
+                        continuation.finish(throwing: LocalEndpointError.malformed)
+                        return
+                    }
+                    if !(200..<300).contains(http.statusCode) {
+                        var body = Data()
+                        for try await byte in bytes {
+                            body.append(byte)
+                            if body.count >= 2048 { break }
+                        }
+                        let failure = LocalEndpointError.streamFailure(status: http.statusCode, body: body)
+                            ?? .http(http.statusCode)
+                        continuation.finish(throwing: failure)
                         return
                     }
                     var buffer = Data()
@@ -57,10 +66,14 @@ struct URLSessionLocalTransport: LocalHTTPTransport {
                     }
                     #else
                     let (data, response) = try await URLSession.shared.data(for: request)
-                    if let http = response as? HTTPURLResponse,
-                       !(200..<300).contains(http.statusCode)
-                    {
-                        continuation.finish(throwing: URLError(.badServerResponse))
+                    guard let http = response as? HTTPURLResponse else {
+                        continuation.finish(throwing: LocalEndpointError.malformed)
+                        return
+                    }
+                    if !(200..<300).contains(http.statusCode) {
+                        let failure = LocalEndpointError.streamFailure(status: http.statusCode, body: data)
+                            ?? .http(http.statusCode)
+                        continuation.finish(throwing: failure)
                         return
                     }
                     if !data.isEmpty {
@@ -68,12 +81,34 @@ struct URLSessionLocalTransport: LocalHTTPTransport {
                     }
                     #endif
                     continuation.finish()
-                } catch {
+                } catch is CancellationError {
+                    continuation.finish(throwing: LocalEndpointError.cancelled)
+                } catch let error as URLError where error.code == .cancelled {
+                    continuation.finish(throwing: LocalEndpointError.cancelled)
+                } catch let error as URLError {
+                    continuation.finish(throwing: LocalEndpointError.unreachable)
+                } catch let error as LocalEndpointError {
                     continuation.finish(throwing: error)
+                } catch {
+                    continuation.finish(throwing: LocalEndpointError.malformed)
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+}
+
+extension LocalEndpointError {
+    /// Maps a non-2xx stream response to the status-bearing error used by
+    /// local chat; nil for 2xx. Probes keep using `send`.
+    static func streamFailure(status: Int, body: Data) -> LocalEndpointError? {
+        if (200..<300).contains(status) { return nil }
+        if status == 401 || status == 403 { return .unauthorized }
+        if status == 503 {
+            let text = String(decoding: body.prefix(2048), as: UTF8.self).lowercased()
+            if text.contains("loading") { return .loading }
+        }
+        return .http(status)
     }
 }
 

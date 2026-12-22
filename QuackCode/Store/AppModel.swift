@@ -86,6 +86,10 @@ final class AppModel: ObservableObject {
     @Published var localEndpoints: [LocalEndpoint] = []
     @Published var localCatalogs: [UUID: LocalProbeOutcome] = [:]
     @Published var localEndpointErrors: [UUID: LocalEndpointError] = [:]
+    @Published var localChats: [UUID: LocalChatSessionModel] = [:]
+    @Published var localConversations: [LocalConversation] = []
+    @Published var localRuns: [LocalRunRecord] = []
+    var lastLocalSelection: LocalSelection?
     @Published var browsers: [UUID: BrowserModel] = [:]
     @Published var files: [UUID: FileDocument] = [:]
 
@@ -220,6 +224,15 @@ final class AppModel: ObservableObject {
         PermissionNotifier.shared.configure(serverName: active?.displayName)
         self.sshServers = SSHProfileStore.load()
         self.localEndpoints = LocalEndpointStore.load()
+        self.localConversations = LocalConversationStore.load()
+        self.localRuns = LocalRunLog.load()
+        self.lastLocalSelection = LocalSelectionStore.load()
+        Task { [weak self] in
+            guard let self else { return }
+            for endpoint in self.localEndpoints where !endpoint.isDemo {
+                await self.refreshLocalModels(endpointID: endpoint.id)
+            }
+        }
 
         // Una notificación de un turno terminado que se pulsa abre su chat.
         NotificationCenter.default.addObserver(
@@ -1258,6 +1271,8 @@ final class AppModel: ObservableObject {
                 ensureReady(item)
             case .browser:
                 continue
+            case .localChat:
+                ensureReady(item)
             }
         }
 
@@ -1441,6 +1456,12 @@ final class AppModel: ObservableObject {
         case .file(let path, _):
             let name = (path as NSString).lastPathComponent
             return name.isEmpty ? t("Archivo", "File") : name
+        case .localChat(let conversationID, _):
+            let title = localConversations.first { $0.id == conversationID }?.title
+                ?? localChats[conversationID]?.conversation.title
+                ?? ""
+            let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? t("Chat local", "Local chat") : title
         }
     }
 
@@ -1453,6 +1474,11 @@ final class AppModel: ObservableObject {
         case .ssh(let profile):
             return sshSessions[profile.id]?.status.label
         case .browser, .file:
+            return nil
+        case .localChat(let conversationID, _):
+            guard let chat = localChats[conversationID] else { return nil }
+            if chat.isGenerating { return t("generando", "generating") }
+            if chat.failure != nil { return t("error", "error") }
             return nil
         }
     }
@@ -1499,12 +1525,24 @@ final class AppModel: ObservableObject {
             }
         case .browser, .file:
             return .none
+        case .localChat(let conversationID, _):
+            guard let chat = localChats[conversationID] else { return .none }
+            if chat.isGenerating { return .running }
+            if chat.failure != nil { return .offline }
+            if chat.unreadCount > 0 { return .idle }
+            return .none
         }
     }
 
     func unread(for item: TabItem) -> Int {
-        guard case .chat(let sessionID) = item.tab else { return 0 }
-        return chats[sessionID]?.unreadCount ?? 0
+        switch item.tab {
+        case .chat(let sessionID):
+            return chats[sessionID]?.unreadCount ?? 0
+        case .localChat(let conversationID, _):
+            return localChats[conversationID]?.unreadCount ?? 0
+        default:
+            return 0
+        }
     }
 
     func isActiveChat(_ sessionID: String) -> Bool {
@@ -1561,8 +1599,13 @@ final class AppModel: ObservableObject {
     }
 
     private func markRead(_ item: TabItem) {
-        if case .chat(let sessionID) = item.tab {
+        switch item.tab {
+        case .chat(let sessionID):
             chats[sessionID]?.unreadCount = 0
+        case .localChat(let conversationID, _):
+            markLocalChatRead(conversationID)
+        default:
+            break
         }
     }
 
@@ -1654,6 +1697,22 @@ final class AppModel: ObservableObject {
                 files[item.id] = document
             }
             Task { await document.load(client: client) }
+
+        case .localChat(let conversationID, _):
+            if localConversations.contains(where: { $0.id == conversationID }) {
+                _ = localChatModel(for: conversationID)
+            } else {
+                localChats.removeValue(forKey: conversationID)
+                let removedIDs = tabs.filter { $0.tab.localChatConversationID == conversationID }.map(\.id)
+                tabs.removeAll { removedIDs.contains($0.id) }
+                if let active = activeTabID, removedIDs.contains(active) {
+                    activeTabID = tabs.first?.id
+                }
+                if let split = splitTabID, removedIDs.contains(split) {
+                    splitTabID = nil
+                }
+                persist()
+            }
         }
     }
 
@@ -2567,6 +2626,9 @@ final class AppModel: ObservableObject {
     /// Forgets a server: deletes its password, its session cookies and its workspace.
     func removeServer(_ id: UUID) async {
         guard let bookmark = servers.first(where: { $0.id == id }) else { return }
+        if bookmark.isDemo {
+            cleanupLocalDemo()
+        }
 
         if let base = bookmark.connectionSettings.normalizedBaseURL {
             PairingHandshake.clearSessionCookies(for: base)
@@ -2796,11 +2858,13 @@ final class AppModel: ObservableObject {
     /// their passwords are not touched.
     func exitDemo() async {
         if let next = servers.first(where: { !$0.isDemo }) {
+            cleanupLocalDemo()
             await switchServer(to: next.id)
             return
         }
 
         if let demo = servers.first(where: { $0.isDemo }) {
+            cleanupLocalDemo()
             await removeServer(demo.id)
         }
         activeSection = .work
@@ -2815,6 +2879,7 @@ final class AppModel: ObservableObject {
         do {
             let url = try await server.start()
             demoBaseURL = url
+            installLocalDemo(baseURL: url.absoluteString)
             return url
         } catch {
             let message = ErrorText.localized(error)

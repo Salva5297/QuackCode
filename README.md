@@ -789,7 +789,7 @@ In terminal tabs the control shortcuts go to the PTY; in chat and browser
   classification, the file's transient-error retry classification, the one-card
 Live Activity planner and same-origin matching for the server settings tab.
 
-### Local models
+### Modelos locales / Local models
 
 Settings → Local models stores local model servers: Ollama, LM Studio, llama.cpp
 and any OpenAI-compatible server. Add an address such as `0.0.0.0:11434`,
@@ -798,8 +798,31 @@ the chosen kind) and lists its models with context, quantization and size. The
 API key lives in the Keychain under `local-<uuid>` and travels only as a Bearer
 header; it never enters UserDefaults, URLs or logs. Saved endpoints show their
 status and catalogue; Ollama models can be loaded or unloaded, and llama.cpp
-`/props` supplies its effective context. Model download, host scanning,
-LM Studio/llama.cpp load/unload and local chat are later sprints.
+`/props` supplies its effective context.
+
+### Chat local / Local chat
+
+`+` → **Chat con modelo local** / **Local model chat** opens a local chat tab
+(also available below **Try the demo** on the first screen and from the built-in
+demo, which seeds a sample local endpoint and conversation). The composer keeps
+Return as a newline and only the arrow sends. Answers stream from
+`POST /v1/chat/completions` with `stream: true` and
+`stream_options.include_usage: true`; the readout strip shows tok/s, first-token
+latency, prompt/output tokens, context usage and elapsed time, and the model
+info sheet merges fresh Ollama `/api/show` details over the catalogue. Up to 30
+conversations and 100 local run records stay on the device; Activity summarises
+turns, tokens and average speed.
+
+API assumptions and known limitations: OpenAI-compatible SSE uses
+`choices[0].delta.content`, `reasoning`/`reasoning_content`, `finish_reason`,
+`usage`, optional llama.cpp `timings` and `[DONE]`; token counts come only from
+server usage/timings (never estimated from characters), and HTTP 404 from the
+chat endpoint means the model is missing. Local chat does not support tool
+calling, attachments, a system prompt editor, temperature/max-token controls,
+model comparison, peak tok/s bar, GPU/memory sensors, cloud-cost estimates,
+model download, encrypted storage, local-turn notifications or Live Activity,
+nor host scanning. Model download, host scanning and LM Studio/llama.cpp
+load/unload are not included.
 
 ## Architecture
 

@@ -10,6 +10,7 @@ struct LocalServersSheet: View {
     @State private var address = ""
     @State private var apiKey = ""
     @State private var checking = false
+    @State private var showLocalActivity = false
     @State private var refreshing: Set<UUID> = []
     @State private var lastOutcome: LocalProbeOutcome?
     @State private var lastError: LocalEndpointError?
@@ -57,6 +58,7 @@ struct LocalServersSheet: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 11, weight: .semibold))
                             .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel(model.t("Cerrar", "Close"))
                 }
@@ -86,6 +88,9 @@ struct LocalServersSheet: View {
         }
         .presentationBackground(OCTheme.canvas)
         .accessibilityIdentifier("localServers.sheet")
+        .sheet(isPresented: $showLocalActivity) {
+            LocalActivitySheet()
+        }
     }
 
     private var savedSection: some View {
@@ -103,6 +108,15 @@ struct LocalServersSheet: View {
                     savedEndpointPanel(endpoint)
                 }
             }
+
+            Button {
+                showLocalActivity = true
+            } label: {
+                Text(model.t("Actividad local", "Local activity"))
+                    .frame(minHeight: OCTheme.tapTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(OCGhostButtonStyle())
         }
     }
 
@@ -122,20 +136,28 @@ struct LocalServersSheet: View {
                         .font(OCTheme.mono(10))
                         .foregroundStyle(OCTheme.textMuted)
                         .lineLimit(1)
+
+                    if endpoint.isDemo {
+                        Text(model.t("Demo local", "Local demo"))
+                            .font(OCTheme.mono(10, weight: .semibold))
+                            .foregroundStyle(OCTheme.textMuted)
+                            .accessibilityHidden(true)
+                    }
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(model.t(
-                    "\(endpoint.displayName), \(endpoint.kind.displayName), \(endpointStatusText(endpoint))",
-                    "\(endpoint.displayName), \(endpoint.kind.displayName), \(endpointStatusText(endpoint))"
-                ))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(endpointAccessibilityLabel(endpoint))
 
                 Spacer()
 
-                Button(model.t("Comprobar", "Check")) {
+                Button {
                     refresh(endpoint.id)
+                } label: {
+                    Text(model.t("Comprobar", "Check"))
+                        .font(OCTheme.mono(11, weight: .semibold))
+                        .frame(minHeight: OCTheme.tapTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(OCGhostButtonStyle())
-                .frame(minHeight: OCTheme.tapTarget)
                 .disabled(refreshing.contains(endpoint.id))
 
                 Button {
@@ -145,6 +167,7 @@ struct LocalServersSheet: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(OCTheme.textMuted)
                         .frame(minWidth: OCTheme.tapTarget, minHeight: OCTheme.tapTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(model.t("Olvidar servidor local", "Forget local server"))
@@ -223,6 +246,7 @@ struct LocalServersSheet: View {
                             RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
                                 .fill(OCTheme.chip)
                         )
+                        .accessibilityHidden(true)
                 }
             }
 
@@ -233,10 +257,7 @@ struct LocalServersSheet: View {
             }
 
             if endpoint.kind == .ollama {
-                Button(item.isLoaded == true
-                    ? model.t("Descargar de memoria", "Unload")
-                    : model.t("Cargar", "Load")
-                ) {
+                Button {
                     Task {
                         await model.setOllamaModelLoaded(
                             endpointID: endpoint.id,
@@ -244,9 +265,15 @@ struct LocalServersSheet: View {
                             loaded: !(item.isLoaded ?? false)
                         )
                     }
+                } label: {
+                    Text(item.isLoaded == true
+                        ? model.t("Descargar de memoria", "Unload")
+                        : model.t("Cargar", "Load")
+                    )
+                    .frame(minHeight: OCTheme.tapTarget)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(OCGhostButtonStyle())
-                .frame(minHeight: OCTheme.tapTarget)
             }
         }
         .padding(.vertical, 4)
@@ -316,12 +343,15 @@ struct LocalServersSheet: View {
             }
 
             HStack(spacing: 8) {
-                Button(model.t("Comprobar", "Check")) {
+                Button {
                     checkLocal()
+                } label: {
+                    Text(model.t("Comprobar", "Check"))
+                        .frame(minHeight: OCTheme.tapTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(OCSecondaryButtonStyle())
                 .accessibilityIdentifier("localServers.check")
-                .frame(minHeight: OCTheme.tapTarget)
                 .disabled(checking)
 
                 if checking {
@@ -343,12 +373,15 @@ struct LocalServersSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Button(model.t("Añadir", "Add")) {
+            Button {
                 addLocal()
+            } label: {
+                Text(model.t("Añadir", "Add"))
+                    .frame(minHeight: OCTheme.tapTarget)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(OCPrimaryButtonStyle())
             .accessibilityIdentifier("localServers.add")
-            .frame(minHeight: OCTheme.tapTarget)
             .disabled(!canAdd)
         }
         .onChange(of: address) { _, _ in invalidateCheck() }
@@ -480,5 +513,13 @@ struct LocalServersSheet: View {
             return model.t("conectado, \(count)", "reachable, \(count)")
         }
         return model.t("sin comprobar", "not checked")
+    }
+
+    private func endpointAccessibilityLabel(_ endpoint: LocalEndpoint) -> String {
+        var parts = [endpoint.displayName, endpoint.kind.displayName, endpointStatusText(endpoint)]
+        if endpoint.isDemo {
+            parts.append(model.t("Demo local", "Local demo"))
+        }
+        return parts.joined(separator: ", ")
     }
 }

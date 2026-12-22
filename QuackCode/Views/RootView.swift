@@ -23,6 +23,7 @@ struct RootView: View {
     @State private var showBrowserPrompt = false
     @State private var showSSHPrompt = false
     @State private var showServers = false
+    @State private var showLocalServers = false
     @State private var newBrowserURL = ""
 
     var body: some View {
@@ -95,6 +96,9 @@ struct RootView: View {
         .sheet(isPresented: $showServers) {
             ServersSheet()
         }
+        .sheet(isPresented: $showLocalServers) {
+            LocalServersSheet()
+        }
         .background(alignment: .topLeading) {
             ShortcutLayer()
                 .frame(width: 1, height: 1)
@@ -117,7 +121,8 @@ struct RootView: View {
                     TabStripView(
                         onNewBrowser: { showBrowserPrompt = true },
                         onNewSSH: { showSSHPrompt = true },
-                        onServers: { showServers = true }
+                        onServers: { showServers = true },
+                        onNewLocalChat: { openLocalChatEntry() }
                     )
                         .dismissAllKeyboardsOnTap()
                 }
@@ -133,7 +138,8 @@ struct RootView: View {
                         compact: true,
                         onNewBrowser: { showBrowserPrompt = true },
                         onNewSSH: { showSSHPrompt = true },
-                        onServers: { showServers = true }
+                        onServers: { showServers = true },
+                        onNewLocalChat: { openLocalChatEntry() }
                     )
                         .dismissAllKeyboardsOnTap()
                 }
@@ -283,6 +289,25 @@ struct RootView: View {
                 loading
                     .onAppear { model.ensureReady(item) }
             }
+
+        case .localChat(let conversationID, _):
+            if let chat = model.localChatModel(for: conversationID) {
+                LocalChatPane(chat: chat)
+                    .onAppear { model.ensureReady(item) }
+            } else {
+                loading
+                    .onAppear { model.ensureReady(item) }
+            }
+        }
+    }
+
+    private func openLocalChatEntry() {
+        if model.localEndpoints.isEmpty, !model.isDemoServer {
+            showLocalServers = true
+            return
+        }
+        if model.newLocalChat() == nil {
+            showLocalServers = true
         }
     }
 
@@ -506,6 +531,11 @@ struct RootView: View {
                 Task { await model.startDemo() }
             }
             .buttonStyle(OCPrimaryButtonStyle(fullWidth: true))
+
+            Button(model.t("Chat con un modelo local", "Chat with a local model")) {
+                openLocalChatEntry()
+            }
+            .buttonStyle(OCSecondaryButtonStyle())
 
             Button(model.t("Escanear QR del servidor", "Scan server QR")) {
                 showPair = true

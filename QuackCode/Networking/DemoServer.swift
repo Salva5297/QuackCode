@@ -248,6 +248,24 @@ final class DemoServer: @unchecked Sendable {
             return
         }
 
+        if method == "GET", path == "/v1/models" {
+            sendJSON(client, value: [
+                "object": "list",
+                "data": [[
+                    "id": DemoLocalFixtures.modelID,
+                    "object": "model",
+                    "created": 1_700_000_000,
+                    "owned_by": "quackcode"
+                ]]
+            ])
+            return
+        }
+
+        if method == "POST", path == "/v1/chat/completions" {
+            handleLocalChatCompletion(request: request, client: client)
+            return
+        }
+
         guard segments.first == "api" else {
             sendText(client, status: 404, text: L("No encontrado", "Not found"))
             return
@@ -289,6 +307,54 @@ final class DemoServer: @unchecked Sendable {
             routeExperimental(method: method, parts: Array(parts.dropFirst()), request: request, client: client)
         default:
             sendJSON(client, status: 404, value: ["error": "not found"])
+        }
+    }
+
+    private func handleLocalChatCompletion(request: DemoHTTPRequest, client: Client) {
+        guard let root = JSONValue.parse(request.body),
+              let object = root.objectValue,
+              let messages = object["messages"]?.arrayValue,
+              !messages.isEmpty,
+              let lastUser = messages.last(where: { $0["role"]?.stringValue == "user" }),
+              let prompt = lastUser["content"]?.stringValue
+        else {
+            sendJSON(client, status: 400, value: [
+                "error": ["message": L("Faltan los mensajes.", "Messages are required.")]
+            ])
+            return
+        }
+
+        let model = object["model"]?.stringValue ?? DemoLocalFixtures.modelID
+        guard model == DemoLocalFixtures.modelID else {
+            sendJSON(client, status: 404, value: [
+                "error": ["message": L("Modelo no encontrado.", "Model not found.")]
+            ])
+            return
+        }
+
+        let chunks = DemoLocalFixtures.sseChunks(for: prompt)
+        let headers = "HTTP/1.1 200 OK\r\n" +
+            "Content-Type: text/event-stream\r\n" +
+            "Cache-Control: no-cache\r\n" +
+            "Connection: close\r\n\r\n"
+        client.connection.send(
+            content: Data(headers.utf8),
+            isComplete: false,
+            completion: .contentProcessed { _ in }
+        )
+
+        for (index, chunk) in chunks.enumerated() {
+            queue.asyncAfter(deadline: .now() + 0.08 * Double(index + 1)) { [weak self] in
+                guard let self, !client.closed else { return }
+                client.connection.send(
+                    content: Data(chunk.utf8),
+                    isComplete: false,
+                    completion: .contentProcessed { [weak self] _ in
+                        guard index == chunks.count - 1 else { return }
+                        self?.queue.async { self?.close(client) }
+                    }
+                )
+            }
         }
     }
 
