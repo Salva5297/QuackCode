@@ -1,4 +1,5 @@
 import XCTest
+@testable import QuackCodeCore
 
 /// Source-level checks for Sprint 3 local chat UI, session, wiring, docs and
 /// transport/server plumbing that cannot run on Linux.
@@ -113,6 +114,22 @@ final class LocalChatSourceTests: XCTestCase {
         ] {
             XCTAssertTrue(pane.contains(text), "Falta copy en LocalChatPane: \(text)")
         }
+        XCTAssertTrue(pane.contains("OCEyebrow(text: app.t(\"LOCAL\", \"LOCAL\"))"))
+        XCTAssertTrue(pane.contains("LocalFormat.modelSummary(model)"))
+        XCTAssertTrue(pane.contains("Image(systemName: \"checkmark\")"))
+        XCTAssertTrue(pane.contains(".disabled(chat.model == nil)"))
+        XCTAssertTrue(pane.contains("if chat.failure != nil { return OCTheme.red }"))
+        XCTAssertTrue(pane.contains("if chat.failure != nil {"))
+        XCTAssertTrue(pane.contains("return app.t(\"error\", \"error\")"))
+        XCTAssertTrue(pane.contains("if let failure = chat.failure {"))
+        let infoIndex = try! XCTUnwrap(pane.range(of: "local.modelInfo"))
+        let activityIndex = try! XCTUnwrap(pane.range(of: "local.activity"))
+        let infoButtonIndex = try! XCTUnwrap(pane.range(of: "Image(systemName: \"info.circle\")"))
+        let activityButtonIndex = try! XCTUnwrap(pane.range(of: "Image(systemName: \"chart.bar\")"))
+        XCTAssertLessThan(infoButtonIndex.lowerBound, activityButtonIndex.lowerBound)
+        XCTAssertNotNil(infoIndex)
+        XCTAssertNotNil(activityIndex)
+        XCTAssertTrue(pane.contains("foregroundStyle(OCTheme.accent)"))
         XCTAssertTrue(pane.contains("LocalReadout.make"))
         XCTAssertTrue(pane.contains("TimelineView(.periodic(from: .now, by: 0.5))"))
         XCTAssertGreaterThanOrEqual(occurrences(of: "TimelineView(.periodic(from: .now, by: 0.5))", in: pane), 2)
@@ -165,7 +182,35 @@ final class LocalChatSourceTests: XCTestCase {
         XCTAssertTrue(session.contains("turnToken"))
         XCTAssertTrue(session.contains("isGenerating = false"))
         XCTAssertTrue(session.contains("streamTask?.cancel()"))
+        XCTAssertTrue(session.contains("self.failure = endpoint == nil ? .endpointMissing : nil"))
+        XCTAssertTrue(session.contains("failure = engine.failure ?? (endpoint == nil ? .endpointMissing : nil)"))
+        XCTAssertTrue(session.contains("isDemo: endpoint?.isDemo ?? false"))
+        XCTAssertTrue(session.contains("if error == .cancelled {"))
+        XCTAssertTrue(session.contains("finalizeCancelled(token: token)"))
+        XCTAssertTrue(session.contains("catch is CancellationError"))
+        XCTAssertTrue(session.contains("(receivedContent && mapped == .endpointUnreachable)"))
+        XCTAssertTrue(session.contains("? .streamInterrupted"))
+        XCTAssertTrue(session.contains(".completed"))
+        XCTAssertTrue(session.contains("let outcome: LocalTurnOutcome = (last?.role == .assistant && last?.failure != nil)"))
+        XCTAssertTrue(session.contains("? .failed"))
+        XCTAssertTrue(session.contains(": .completed"))
+        XCTAssertTrue(session.contains("notifyTerminal(outcome: outcome)"))
+        XCTAssertTrue(session.contains("notifyTerminal(outcome: .failed)"))
+        XCTAssertTrue(session.contains("notifyTerminal(outcome: .stopped)"))
+        XCTAssertTrue(session.contains("engine.failTurn(failure, now: Date(), active: isActive())"))
+        XCTAssertTrue(session.contains("engine.cancelTurn(now: Date(), active: isActive())"))
         XCTAssertFalse(session.contains("Keychain"))
+
+        let startStreaming = block(startingAt: "private func startStreaming() {", in: session)
+        let tokenReset = try! XCTUnwrap(startStreaming.range(of: "turnToken += 1"))
+        let handledReset = try! XCTUnwrap(startStreaming.range(of: "terminalHandled = false"))
+        let endpointGuard = try! XCTUnwrap(startStreaming.range(of: "guard let endpoint else"))
+        let requestGuard = try! XCTUnwrap(startStreaming.range(of: "guard let request = LocalChatRequestBuilder.request"))
+        XCTAssertLessThan(tokenReset.lowerBound, endpointGuard.lowerBound)
+        XCTAssertLessThan(handledReset.lowerBound, endpointGuard.lowerBound)
+        XCTAssertLessThan(tokenReset.lowerBound, requestGuard.lowerBound)
+        XCTAssertTrue(startStreaming.contains("finalizeFailure(.endpointMissing, token: token)"))
+        XCTAssertTrue(startStreaming.contains("finalizeFailure(.malformedResponse, token: token)"))
 
         let send = block(startingAt: "func send() {", in: session)
         XCTAssertTrue(send.contains("preflightFailure()"))
@@ -199,6 +244,11 @@ final class LocalChatSourceTests: XCTestCase {
     func testModelInfoAndActivitySheets() {
         let info = source("QuackCode/Chat/LocalModelInfoSheet.swift")
         XCTAssertTrue(info.contains("\"local.modelInfo.sheet\""))
+        XCTAssertTrue(info.contains("OCFormSection(title: app.t(\"MODELO\", \"MODEL\"))"))
+        XCTAssertFalse(info.contains("app.t(\"DATOS\", \"DETAILS\")"))
+        XCTAssertTrue(info.contains("capabilitiesRow"))
+        XCTAssertTrue(info.contains("ForEach(shownModel.capabilities, id: \\.self)"))
+        XCTAssertTrue(info.contains("OCTheme.radiusChip"))
         XCTAssertTrue(info.contains("LocalModelCatalog.applyOllamaShow"))
         XCTAssertTrue(info.contains("fetchLocalModelDetails"))
         XCTAssertTrue(info.contains("No se pudieron leer todos los datos."))
@@ -302,7 +352,25 @@ final class LocalChatSourceTests: XCTestCase {
         XCTAssertTrue(local.contains("LocalEndpointClient(endpoint: endpoint, apiKey: localAPIKey(for: endpoint))"))
         XCTAssertTrue(local.contains("localCatalogs[DemoLocalFixtures.demoEndpointID]"))
         XCTAssertTrue(local.contains("DemoLocalFixtures.models()"))
+        XCTAssertTrue(local.contains("func localProbeOutcome(for endpoint: LocalEndpoint) -> LocalProbeOutcome?"))
         XCTAssertTrue(local.contains("if endpoint.isDemo {"))
+        XCTAssertTrue(local.contains("let resolvedEndpointID = localEndpoints.contains(where: { $0.id == endpointID })"))
+        XCTAssertTrue(local.contains("await self?.refreshLocalModels(endpointID: resolvedEndpointID)"))
+        let open = block(startingAt: "func openLocalChat(conversationID: UUID, endpointID: UUID) {", in: local)
+        let openModel = try! XCTUnwrap(open.range(of: "_ = localChatModel(for: conversationID)"))
+        let openRefresh = try! XCTUnwrap(open.range(of: "Task { [weak self] in"))
+        XCTAssertLessThan(openModel.lowerBound, openRefresh.lowerBound, "openLocalChat refresca sin bloquear")
+        XCTAssertTrue(open.contains("await self?.refreshLocalModels(endpointID: resolvedEndpointID)"))
+        let modelBlock = block(startingAt: "func localChatModel(for conversationID: UUID) -> LocalChatSessionModel? {", in: local)
+        XCTAssertTrue(modelBlock.contains("if let endpoint {"))
+        XCTAssertTrue(modelBlock.contains("await self?.refreshLocalModels(endpointID: endpoint.id)"))
+        XCTAssertFalse(appModel.contains("for endpoint in self.localEndpoints where !endpoint.isDemo"))
+        XCTAssertTrue(appModel.contains("for endpoint in self.localEndpoints {"))
+        let initBlock = block(startingAt: "init() {", in: appModel)
+        XCTAssertTrue(initBlock.contains("for endpoint in self.localEndpoints {"))
+        XCTAssertTrue(initBlock.contains("await self.refreshLocalModels(endpointID: endpoint.id)"))
+        XCTAssertTrue(local.contains("app.localProbeOutcome(for: endpoint)") || source("QuackCode/Chat/LocalChatPane.swift").contains("app.localProbeOutcome(for: endpoint)"))
+        XCTAssertFalse(source("QuackCode/Chat/LocalChatPane.swift").contains("app.localCatalogs[endpoint.id]?.models"))
         XCTAssertTrue(local.contains("localEndpoints.count == 1"))
         XCTAssertTrue(local.contains("localConversations.contains(where: { $0.id == DemoLocalFixtures.sampleConversationID })"))
         XCTAssertTrue(local.contains("localEndpoints.first(where: { $0.id == last.endpointID })"))
@@ -423,6 +491,39 @@ final class LocalChatSourceTests: XCTestCase {
         ] {
             XCTAssertFalse(linuxGate.contains(file), "Linux no debe excluir \(file)")
         }
+    }
+
+    func testSelfCheckMetricsUseTolerance() {
+        let selfCheck = source("QuackCode/Support/SelfCheck.swift")
+        let metricsCheck = block(
+            startingAt: "check(L(\"Chat local: métricas y tok/s\", \"Local chat: metrics and tok/s\"))",
+            in: selfCheck
+        )
+        XCTAssertTrue(metricsCheck.contains("abs((metrics.firstTokenSeconds ?? -1) - 0.41) < 0.001"))
+        XCTAssertTrue(metricsCheck.contains("abs((metrics.elapsedSeconds ?? -1) - 3.4) < 0.001"))
+        XCTAssertFalse(metricsCheck.contains("firstTokenSeconds == 0.41"))
+        XCTAssertFalse(metricsCheck.contains("elapsedSeconds == 3.4"))
+
+        let readoutCheck = block(
+            startingAt: "check(L(\"Chat local: lectura y formato\", \"Local chat: readout and formatting\"))",
+            in: selfCheck
+        )
+        XCTAssertTrue(readoutCheck.contains("let expectedContext = L(\"1,2k / 32k\", \"1.2k / 32k\")"))
+        XCTAssertTrue(readoutCheck.contains("readout.context == expectedContext"))
+        XCTAssertFalse(readoutCheck.contains("readout.context?.contains(\"1.2k / 32k\")"))
+
+        var tracker = LocalMetricsTracker()
+        let start = Date(timeIntervalSince1970: 0)
+        tracker.start(at: start)
+        tracker.recordDelta(at: start.addingTimeInterval(0.41))
+        tracker.recordUsage(promptTokens: 58, completionTokens: 58, totalTokens: 116)
+        tracker.finish(at: start.addingTimeInterval(3.4), reason: "stop", failed: false)
+        let metrics = tracker.metrics
+        XCTAssertNotEqual(metrics.firstTokenSeconds, 0.41, "Date-derived 0.41 is 0.409999966621")
+        XCTAssertNotEqual(metrics.elapsedSeconds, 3.4, "Date-derived 3.4 is 3.399999976158")
+        XCTAssertTrue(abs((metrics.firstTokenSeconds ?? -1) - 0.41) < 0.001)
+        XCTAssertTrue(abs((metrics.elapsedSeconds ?? -1) - 3.4) < 0.001)
+        XCTAssertTrue(abs((metrics.generationTokensPerSecond ?? 0) - (58.0 / 2.99)) < 0.001)
     }
 
     func testSelfCheckDocsTransportAndDemoServerSource() {

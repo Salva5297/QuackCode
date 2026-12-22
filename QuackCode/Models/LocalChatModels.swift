@@ -248,12 +248,20 @@ enum LocalChatPreflight {
     static func failure(
         endpoint: LocalEndpoint?,
         modelID: String,
-        catalogue: LocalProbeOutcome?
+        catalogue: LocalProbeOutcome?,
+        isDemo: Bool
     ) -> LocalChatFailure? {
         guard endpoint != nil else { return .endpointMissing }
         let id = modelID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else { return .modelMissing }
-        if let catalogue, !catalogue.models.contains(where: { $0.id == id }) {
+        let effectiveCatalogue = catalogue ?? (isDemo
+            ? LocalProbeOutcome(
+                kind: .openAICompatible,
+                models: DemoLocalFixtures.models(),
+                contextLengthOverride: nil
+            )
+            : nil)
+        if let effectiveCatalogue, !effectiveCatalogue.models.contains(where: { $0.id == id }) {
             return .modelMissing
         }
         return nil

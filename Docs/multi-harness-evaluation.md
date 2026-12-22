@@ -369,19 +369,72 @@ pure files in shared `coreSources`, 4 app-only files in shared exclude,
 
 Sprint 3 verification results (2026-12-22):
 
-- `swift test`: **exit 0, 451 tests, 0 failures** (prior 401 intact + 50 new
-  Linux tests). `LocalChatStreamDecoderTests` 6, `LocalChatRequestBuilderTests`
-  4, `LocalMetricsTrackerTests` 4, `LocalReadoutTests` 5, `LocalChatEngineTests`
-  10, `LocalConversationStoreTests` 3, `LocalRunLogTests` 3,
-  `DemoLocalFixturesTests` 4, `LocalChatSourceTests` 7, `LocalEndpointClientTests`
-  16 (2 new streamFailure tests), `TabTests` +2, `SelfCheckTests` updated,
-  `LocalModelsSourceTests` 7 (S2 obsolete assertions replaced).
+- `swift test`: **exit 0, 453 tests, 0 failures** (prior 401 intact + 52 new
+  Linux tests after QA fixes). `LocalChatStreamDecoderTests` 6,
+  `LocalChatRequestBuilderTests` 4, `LocalMetricsTrackerTests` 4,
+  `LocalReadoutTests` 5, `LocalChatEngineTests` 11,
+  `LocalConversationStoreTests` 3, `LocalRunLogTests` 3,
+  `DemoLocalFixturesTests` 4, `LocalChatSourceTests` 8,
+  `LocalEndpointClientTests` 16 (2 new streamFailure tests), `TabTests` +2,
+  `SelfCheckTests` updated, `LocalModelsSourceTests` 7 (S2 obsolete assertions
+  replaced).
 - `ChangedSwiftParseTests` both tests passed; manual `swiftc -frontend -parse`
   on all 71 files: exit 0.
-- Source checks: `LocalChatSourceTests` 7/7 passed (pane/session/sheets/
+- Source checks: `LocalChatSourceTests` 8/8 passed (pane/session/sheets/
   AppModel/Root/TabStrip/Settings/LocalServersSheet/HelpSheet/ChatPane/
-  Package.swift/DemoServer route order/transport branches/no-print) and
-  `LocalModelsSourceTests` 7/7 passed after S3 presence/badge updates.
+  Package.swift/DemoServer route order/transport branches/no-print/tolerance)
+  and `LocalModelsSourceTests` 7/7 passed after S3 presence/badge updates.
+
+### Sprint 3 — QA fix verification (S3-E1..S3-E8)
+
+- **S3-E1 (MAJOR):** SelfCheck `"Chat local: métricas y tok/s"` now compares
+  seconds with tolerance (`abs((metrics.firstTokenSeconds ?? -1) - 0.41) < 0.001`
+  and similarly for elapsed 3.4) instead of exact equality. Arithmetic proof on
+  Linux: `Date(timeIntervalSince1970: 0).addingTimeInterval(0.41)` gives
+  `firstTokenSeconds = 0.409999966621`, finished +3.4 gives
+  `elapsedSeconds = 3.399999976158`; exact `==` fails, tolerance passes. Added
+  Linux test `LocalChatSourceTests.testSelfCheckMetricsUseTolerance` asserts the
+  source uses tolerance (no exact `== 0.41`/`== 3.4`) and exercises the same
+  tracker/Date arithmetic: the exact comparisons are unequal while the tolerance
+  comparisons pass; `SelfCheckTests` verifies the check passes in both languages.
+  The adjacent readout SelfCheck was also comparing the English context string
+  in Spanish; it now compares against `L("1,2k / 32k", "1.2k / 32k")` so all four
+  local-chat checks pass in both languages (source-checked).
+- **S3-E2:** `LocalChatSessionModel.startStreaming()` increments `turnToken`,
+  resets `terminalHandled = false` and sets `isGenerating = true` before the
+  endpoint/request guards, so nil endpoint/request after a prior turn finalizes
+  the turn and clears generating state; source-checked.
+- **S3-E3:** In the `LocalEndpointError` catch, when content already arrived and
+  the mapped failure is `.endpointUnreachable`, the session finalizes with
+  `.streamInterrupted`; cancel path unchanged; source-checked.
+- **S3-E4:** `LocalChatSessionModel` sets `.endpointMissing` on init when
+  `endpoint == nil`, preserves it in `syncFromEngine`, and updates/clears it on
+  `updateEndpoint`; header/pane shows error state instead of green ready;
+  source-checked.
+- **S3-E5:** AppModel init refresh now includes demo endpoints; `openLocalChat`
+  schedules a non-blocking refresh for the resolved endpoint and
+  `localChatModel` refreshes every endpoint (demo refresh restores fixture
+  catalogue); `LocalChatPane` model menu uses `app.localProbeOutcome(for:)`
+  instead of raw `localCatalogs`; source-checked.
+- **S3-E6:** `LocalChatPreflight.failure(endpoint:modelID:catalogue:isDemo:)`
+  now takes a required `isDemo:` and uses `DemoLocalFixtures.models()` when a
+  demo catalogue is absent; pure tests cover demo catalogue-absent allow/mismatch
+  and loaded demo mismatch; session passes `endpoint?.isDemo ?? false` and
+  existing preflight tests pass `isDemo: false`.
+- **S3-E7:** Localized `LOCAL` eyebrow (`app.t("LOCAL","LOCAL")`), model-menu
+  rows show caption summary + checkmark, config row order is model info then
+  activity, both the info button and its config-menu item are disabled when the
+  model is nil (sheet also guards `if let model`), model info uses a single
+  `MODELO` section with capability chips, `openLocalChat` uses the endpointID
+  parameter when present (resolving tab endpoint), and user eyebrow uses accent
+  colour; source checks updated.
+- **S3-E8:** Added `LocalChatEngineTests.testTurnEndPendingStreamErrorFailTurnAndDemoPreflight`
+  (pending `.error` and direct `failTurn(.stream)` turn-end assertions + demo
+  preflight) and source checks for endpointMissing init/update/pane state,
+  init/localChatModel/openLocalChat refresh triggers, session outcome mapping
+  and terminal engines, tolerance and UI alignment.
+- Fix run: `swift test` exit 0, **453 tests, 0 failures**; manual parse of 71
+  changed/new Swift files exit 0; `ChangedSwiftParseTests` passes.
 - Apple-only/unverified on Linux: SwiftUI/AppModel/session/pane/sheets
   typecheck/runtime, Keychain, VoiceOver, rendered tap targets/readout/timeline,
   live URLSession streaming, DemoServer routes (`DemoServerTests` excluded;
@@ -420,7 +473,7 @@ Sprint 3 verification results (2026-12-22):
   Package.swift source rules. No S3 chat/demo, download, scanning or
   LM Studio/llama.cpp load/unload was added.
 - Sprint 3 (2026-12-22): F3 local chat with streaming, readout, model info,
-  activity, persistence and demo parity. 451 tests pass on Linux (50 new);
-  parse check exit 0 on 71 files; `LocalChatSourceTests` and updated
+  activity, persistence and demo parity. 453 tests pass on Linux (52 new after
+  QA fixes); parse check exit 0 on 71 files; `LocalChatSourceTests` and updated
   `LocalModelsSourceTests` cover UI/session/AppModel/demo/transport/server
   source rules. No S4 board, S5 handoff, S6 relay or listed non-goals added.

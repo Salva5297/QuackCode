@@ -41,8 +41,8 @@ enum SelfCheck {
                 tracker.recordUsage(promptTokens: 58, completionTokens: 58, totalTokens: 116)
                 tracker.finish(at: start.addingTimeInterval(3.4), reason: "stop", failed: false)
                 let metrics = tracker.metrics
-                return metrics.firstTokenSeconds == 0.41
-                    && metrics.elapsedSeconds == 3.4
+                return abs((metrics.firstTokenSeconds ?? -1) - 0.41) < 0.001
+                    && abs((metrics.elapsedSeconds ?? -1) - 3.4) < 0.001
                     && abs((metrics.generationTokensPerSecond ?? 0) - (58.0 / 2.99)) < 0.001
             },
             check(L("Chat local: motor, no leídos y recuperación", "Local chat: engine, unread and recovery")) {
@@ -62,7 +62,8 @@ enum SelfCheck {
                 tracker.recordUsage(promptTokens: 1150, completionTokens: 54, totalTokens: 1204)
                 tracker.finish(at: start.addingTimeInterval(3.4), reason: "stop", failed: false)
                 let readout = LocalReadout.make(metrics: tracker.metrics, contextLength: 32768, now: start)
-                return readout.rate != nil && readout.context?.contains("1.2k / 32k") == true
+                let expectedContext = L("1,2k / 32k", "1.2k / 32k")
+                return readout.rate != nil && readout.context == expectedContext
                     && LocalFormat.contextDetail(32768) == "32768 (32k)"
             },
             check(L("Endpoint local: normaliza la dirección", "Local endpoint: normalizes the address")) {

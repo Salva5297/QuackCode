@@ -39,7 +39,7 @@ struct LocalChatPane: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                OCEyebrow(text: "LOCAL")
+                OCEyebrow(text: app.t("LOCAL", "LOCAL"))
                 if let endpoint = chat.endpoint {
                     Text(endpoint.kind.displayName)
                         .font(OCTheme.mono(10, weight: .semibold))
@@ -322,17 +322,6 @@ struct LocalChatPane: View {
         HStack(spacing: 8) {
             modelMenu
             Spacer()
-            Button {
-                showActivity = true
-            } label: {
-                Image(systemName: "chart.bar")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(OCGhostButtonStyle())
-            .accessibilityLabel(app.t("Actividad local", "Local activity"))
-            .accessibilityIdentifier("local.activity")
 
             Button {
                 showModelInfo = true
@@ -345,6 +334,19 @@ struct LocalChatPane: View {
             .buttonStyle(OCGhostButtonStyle())
             .accessibilityLabel(app.t("Información del modelo", "Model info"))
             .accessibilityIdentifier("local.modelInfo")
+            .disabled(chat.model == nil)
+
+            Button {
+                showActivity = true
+            } label: {
+                Image(systemName: "chart.bar")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(OCGhostButtonStyle())
+            .accessibilityLabel(app.t("Actividad local", "Local activity"))
+            .accessibilityIdentifier("local.activity")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
@@ -355,7 +357,7 @@ struct LocalChatPane: View {
     private var modelMenu: some View {
         Menu {
             ForEach(app.localEndpoints) { endpoint in
-                let models = app.localCatalogs[endpoint.id]?.models ?? []
+                let models = app.localProbeOutcome(for: endpoint)?.models ?? []
                 Section(endpoint.displayName) {
                     ForEach(models) { model in
                         Button {
@@ -367,10 +369,19 @@ struct LocalChatPane: View {
                         } label: {
                             let selected = chat.conversation.endpointID == endpoint.id
                                 && chat.conversation.modelID == model.id
-                            Label(
-                                model.displayName,
-                                systemImage: selected ? "checkmark" : "cpu"
-                            )
+                            HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(model.displayName)
+                                    if let summary = LocalFormat.modelSummary(model) {
+                                        Text(summary)
+                                            .font(OCTheme.mono(10))
+                                            .foregroundStyle(OCTheme.textMuted)
+                                    }
+                                }
+                                if selected {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
                         }
                     }
                 }
@@ -386,6 +397,7 @@ struct LocalChatPane: View {
             Button(app.t("Información del modelo", "Model info")) {
                 showModelInfo = true
             }
+            .disabled(chat.model == nil)
         } label: {
             configChip(
                 symbol: "cpu",
@@ -603,7 +615,11 @@ private struct LocalChatMessageRow: View {
     var body: some View {
         if message.role == .user {
             VStack(alignment: .leading, spacing: 4) {
-                OCEyebrow(text: app.t("usuario", "user"))
+                Text(app.t("usuario", "user"))
+                    .font(OCTheme.mono(10, weight: .semibold))
+                    .textCase(.uppercase)
+                    .tracking(1.3)
+                    .foregroundStyle(OCTheme.accent)
                 Text(message.text)
                     .font(OCTheme.mono(12))
                     .foregroundStyle(OCTheme.textPrimary)

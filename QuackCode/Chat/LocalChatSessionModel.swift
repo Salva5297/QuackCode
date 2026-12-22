@@ -45,10 +45,16 @@ final class LocalChatSessionModel: ObservableObject {
         self.isActive = isActive
         self.currentMetrics = engine.currentMetrics
         self.needsRecovery = engine.needsRecovery
+        self.failure = endpoint == nil ? .endpointMissing : nil
     }
 
     func updateEndpoint(_ endpoint: LocalEndpoint?) {
         self.endpoint = endpoint
+        if endpoint == nil {
+            failure = .endpointMissing
+        } else if failure == .endpointMissing {
+            failure = engine.failure
+        }
     }
 
     func updateModel(_ model: LocalModel?) {
@@ -126,13 +132,21 @@ final class LocalChatSessionModel: ObservableObject {
         LocalChatPreflight.failure(
             endpoint: endpoint,
             modelID: conversation.modelID,
-            catalogue: endpoint.flatMap { catalogueProvider($0) }
+            catalogue: endpoint.flatMap { catalogueProvider($0) },
+            isDemo: endpoint?.isDemo ?? false
         )
     }
 
     private func startStreaming() {
+        turnToken += 1
+        let token = turnToken
+        terminalHandled = false
+        isGenerating = true
+        streamTask?.cancel()
+        streamTask = nil
+
         guard let endpoint else {
-            finalizeFailure(.endpointMissing, token: turnToken)
+            finalizeFailure(.endpointMissing, token: token)
             return
         }
         let client = clientProvider(endpoint)
@@ -142,15 +156,9 @@ final class LocalChatSessionModel: ObservableObject {
             messages: engine.requestMessages(),
             apiKey: client.apiKey
         ) else {
-            finalizeFailure(.malformedResponse, token: turnToken)
+            finalizeFailure(.malformedResponse, token: token)
             return
         }
-
-        turnToken += 1
-        let token = turnToken
-        terminalHandled = false
-        isGenerating = true
-        streamTask?.cancel()
 
         streamTask = Task { [weak self] in
             guard let self else { return }
@@ -198,7 +206,10 @@ final class LocalChatSessionModel: ObservableObject {
                 if error == .cancelled {
                     self.finalizeCancelled(token: token)
                 } else if let mapped = LocalChatFailure(endpointError: error) {
-                    self.finalizeFailure(mapped, token: token)
+                    let finalFailure: LocalChatFailure = (receivedContent && mapped == .endpointUnreachable)
+                        ? .streamInterrupted
+                        : mapped
+                    self.finalizeFailure(finalFailure, token: token)
                 } else {
                     self.finalizeCancelled(token: token)
                 }
@@ -243,7 +254,7 @@ final class LocalChatSessionModel: ObservableObject {
         streamingText = engine.streamingText
         streamingReasoning = engine.streamingReasoning
         currentMetrics = engine.currentMetrics
-        failure = engine.failure
+        failure = engine.failure ?? (endpoint == nil ? .endpointMissing : nil)
         needsRecovery = engine.needsRecovery
         unreadCount = engine.unreadCount
     }

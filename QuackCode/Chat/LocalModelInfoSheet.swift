@@ -42,9 +42,7 @@ struct LocalModelInfoSheet: View {
                                 Spacer()
                             }
                             .accessibilityElement(children: .combine)
-                        }
 
-                        OCFormSection(title: app.t("DATOS", "DETAILS")) {
                             infoRow(
                                 label: app.t("Contexto", "Context"),
                                 value: LocalFormat.contextDetail(shownModel.contextLength)
@@ -69,10 +67,7 @@ struct LocalModelInfoSheet: View {
                                 label: app.t("Formato", "Format"),
                                 value: shownModel.format ?? "—"
                             )
-                            infoRow(
-                                label: app.t("Capacidades", "Capabilities"),
-                                value: capabilitiesText
-                            )
+                            capabilitiesRow
                             infoRow(
                                 label: app.t("Estado", "State"),
                                 value: stateText
@@ -161,6 +156,38 @@ struct LocalModelInfoSheet: View {
     private var serverText: String {
         guard let endpoint else { return "—" }
         return "\(endpoint.displayName) · \(LocalEndpointURL.displayHost(endpoint.baseURL))"
+    }
+
+    private var capabilitiesRow: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(app.t("Capacidades", "Capabilities"))
+                .font(OCTheme.mono(10, weight: .semibold))
+                .textCase(.uppercase)
+                .tracking(0.8)
+                .foregroundStyle(OCTheme.textMuted)
+            Spacer(minLength: 12)
+            if shownModel.capabilities.isEmpty {
+                Text("—")
+                    .font(OCTheme.mono(12))
+                    .foregroundStyle(OCTheme.textPrimary)
+            } else {
+                HStack(spacing: 4) {
+                    ForEach(shownModel.capabilities, id: \.self) { capability in
+                        Text(capability.rawValue)
+                            .font(OCTheme.mono(10, weight: .medium))
+                            .foregroundStyle(OCTheme.textSecondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(
+                                RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
+                                    .fill(OCTheme.chip)
+                            )
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(app.t("Capacidades", "Capabilities")), \(capabilitiesText)")
     }
 
     private func infoRow(label: String, value: String) -> some View {

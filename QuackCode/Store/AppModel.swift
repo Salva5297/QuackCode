@@ -229,7 +229,7 @@ final class AppModel: ObservableObject {
         self.lastLocalSelection = LocalSelectionStore.load()
         Task { [weak self] in
             guard let self else { return }
-            for endpoint in self.localEndpoints where !endpoint.isDemo {
+            for endpoint in self.localEndpoints {
                 await self.refreshLocalModels(endpointID: endpoint.id)
             }
         }

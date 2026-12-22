@@ -253,11 +253,11 @@ final class LocalChatEngineTests: XCTestCase {
             models: [LocalModel(id: "qwen2.5:7b", displayName: "Qwen")],
             contextLengthOverride: nil
         )
-        XCTAssertNil(LocalChatPreflight.failure(endpoint: endpoint, modelID: "qwen2.5:7b", catalogue: nil))
-        XCTAssertNil(LocalChatPreflight.failure(endpoint: endpoint, modelID: "qwen2.5:7b", catalogue: catalogue))
-        XCTAssertEqual(LocalChatPreflight.failure(endpoint: endpoint, modelID: "missing", catalogue: catalogue), .modelMissing)
-        XCTAssertEqual(LocalChatPreflight.failure(endpoint: nil, modelID: "qwen2.5:7b", catalogue: nil), .endpointMissing)
-        XCTAssertEqual(LocalChatPreflight.failure(endpoint: endpoint, modelID: "  ", catalogue: nil), .modelMissing)
+        XCTAssertNil(LocalChatPreflight.failure(endpoint: endpoint, modelID: "qwen2.5:7b", catalogue: nil, isDemo: false))
+        XCTAssertNil(LocalChatPreflight.failure(endpoint: endpoint, modelID: "qwen2.5:7b", catalogue: catalogue, isDemo: false))
+        XCTAssertEqual(LocalChatPreflight.failure(endpoint: endpoint, modelID: "missing", catalogue: catalogue, isDemo: false), .modelMissing)
+        XCTAssertEqual(LocalChatPreflight.failure(endpoint: nil, modelID: "qwen2.5:7b", catalogue: nil, isDemo: false), .endpointMissing)
+        XCTAssertEqual(LocalChatPreflight.failure(endpoint: endpoint, modelID: "  ", catalogue: nil, isDemo: false), .modelMissing)
 
         XCTAssertEqual(LocalChatFailure(endpointError: .unreachable), .endpointUnreachable)
         XCTAssertEqual(LocalChatFailure(endpointError: .unauthorized), .unauthorized)
@@ -269,6 +269,81 @@ final class LocalChatEngineTests: XCTestCase {
         XCTAssertEqual(LocalChatFailure(endpointError: .userInfoInURL), .malformedResponse)
         XCTAssertEqual(LocalChatFailure(endpointError: .invalidURL), .endpointUnreachable)
         XCTAssertNil(LocalChatFailure(endpointError: .cancelled))
+    }
+
+    func testTurnEndPendingStreamErrorFailTurnAndDemoPreflight() throws {
+        var pending = LocalChatEngine(conversation: conversation())
+        XCTAssertTrue(pending.beginTurn(prompt: "hola", now: start))
+        pending.apply(.delta("parcial"), now: start.addingTimeInterval(0.1))
+        pending.apply(.error("boom"), now: start.addingTimeInterval(0.2))
+        pending.finishTurn(now: start.addingTimeInterval(1), active: true)
+        let pendingAssistant = try XCTUnwrap(pending.conversation.messages.last)
+        XCTAssertEqual(pendingAssistant.failure, .stream("boom"))
+        XCTAssertEqual(pendingAssistant.text, "parcial")
+        let pendingEnd = LocalTurnEnd.make(
+            conversation: pending.conversation,
+            outcome: .failed,
+            metrics: try XCTUnwrap(pending.currentMetrics)
+        )
+        XCTAssertEqual(pendingEnd.assistantMessageID, pendingAssistant.id)
+        XCTAssertEqual(pendingEnd.assistantText, "parcial")
+        XCTAssertEqual(pendingEnd.outcome, .failed)
+        XCTAssertTrue(pendingEnd.metrics.failed)
+
+        var direct = LocalChatEngine(conversation: conversation())
+        XCTAssertTrue(direct.beginTurn(prompt: "hola", now: start))
+        direct.apply(.delta("cortado"), now: start.addingTimeInterval(0.1))
+        direct.failTurn(.stream("cut"), now: start.addingTimeInterval(1), active: true)
+        let directAssistant = try XCTUnwrap(direct.conversation.messages.last)
+        let directEnd = LocalTurnEnd.make(
+            conversation: direct.conversation,
+            outcome: .failed,
+            metrics: try XCTUnwrap(direct.currentMetrics)
+        )
+        XCTAssertEqual(directAssistant.failure, .stream("cut"))
+        XCTAssertEqual(directEnd.assistantMessageID, directAssistant.id)
+        XCTAssertEqual(directEnd.assistantText, "cortado")
+        XCTAssertTrue(directEnd.metrics.failed)
+
+        let demo = LocalEndpoint(
+            id: DemoLocalFixtures.demoEndpointID,
+            name: "",
+            kind: .openAICompatible,
+            baseURL: "http://127.0.0.1:60000",
+            isDemo: true
+        )
+        XCTAssertNil(LocalChatPreflight.failure(
+            endpoint: demo,
+            modelID: DemoLocalFixtures.modelID,
+            catalogue: nil,
+            isDemo: true
+        ))
+        XCTAssertEqual(LocalChatPreflight.failure(
+            endpoint: demo,
+            modelID: "missing",
+            catalogue: nil,
+            isDemo: true
+        ), .modelMissing)
+        XCTAssertNil(LocalChatPreflight.failure(
+            endpoint: demo,
+            modelID: DemoLocalFixtures.modelID,
+            catalogue: LocalProbeOutcome(
+                kind: .openAICompatible,
+                models: DemoLocalFixtures.models(),
+                contextLengthOverride: nil
+            ),
+            isDemo: true
+        ))
+        XCTAssertEqual(LocalChatPreflight.failure(
+            endpoint: demo,
+            modelID: DemoLocalFixtures.modelID,
+            catalogue: LocalProbeOutcome(
+                kind: .openAICompatible,
+                models: [],
+                contextLengthOverride: nil
+            ),
+            isDemo: true
+        ), .modelMissing)
     }
 
     func testFailureDescriptionsAreBilingual() {

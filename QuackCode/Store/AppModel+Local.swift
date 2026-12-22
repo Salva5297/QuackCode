@@ -17,7 +17,7 @@ extension AppModel {
         return localCatalogs[endpoint.id]?.models.first { $0.id == id }
     }
 
-    private func localProbeOutcome(for endpoint: LocalEndpoint) -> LocalProbeOutcome? {
+    func localProbeOutcome(for endpoint: LocalEndpoint) -> LocalProbeOutcome? {
         if endpoint.isDemo {
             return LocalProbeOutcome(
                 kind: .openAICompatible,
@@ -255,16 +255,22 @@ extension AppModel {
         guard let conversation = localConversations.first(where: { $0.id == conversationID }) else {
             return
         }
+        let resolvedEndpointID = localEndpoints.contains(where: { $0.id == endpointID })
+            ? endpointID
+            : conversation.endpointID
         if let existing = tabs.first(where: { $0.tab.localChatConversationID == conversationID }) {
             selectTab(existing.id)
         } else {
             let item = TabItem(tab: .localChat(
                 conversationID: conversationID,
-                endpointID: conversation.endpointID
+                endpointID: resolvedEndpointID
             ))
             addsTab(item)
         }
         _ = localChatModel(for: conversationID)
+        Task { [weak self] in
+            await self?.refreshLocalModels(endpointID: resolvedEndpointID)
+        }
     }
 
     func localChatModel(for conversationID: UUID) -> LocalChatSessionModel? {
@@ -304,7 +310,7 @@ extension AppModel {
         }
         localChats[conversationID] = session
 
-        if let endpoint, !endpoint.isDemo {
+        if let endpoint {
             Task { [weak self] in
                 await self?.refreshLocalModels(endpointID: endpoint.id)
             }
