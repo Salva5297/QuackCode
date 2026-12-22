@@ -440,6 +440,65 @@ Sprint 3 verification results (2026-12-22):
   live URLSession streaming, DemoServer routes (`DemoServerTests` excluded;
   covered in macOS CI), SelfCheck runtime.
 
+### Sprint 4 — harness board (F4)
+
+Pure `QuackCode/Models/HarnessBoard.swift` (in shared `coreSources`) adds
+`HarnessKind`, `HarnessPresence`, `HarnessTarget`, `HarnessBoardItem`,
+`OpenCodeBoardInput`, `LocalBoardInput`, `HarnessBoardSection`,
+`HarnessBoardBuilder` and `HarnessBoardCopy`; app-only
+`QuackCode/Views/HarnessBoardSheet.swift` is in the shared `Package.swift`
+exclude and not in the Linux lists. `AppModel+Local.swift` adds
+`harnessBoardItems()` (active server tabs/chats union plus `localConversations`
+and live `localChats`, exact server-name expression, `serverID: activeServerID`,
+full local mapping, `isFailed` including `endpoint == nil` and persisted last
+assistant failure) and `openHarness(_:)`. `TabStripView`/`RootView` add the
+board menu entry after `Nueva sesión` (existing entries unchanged), both
+`TabStripView` instances and both empty-state (`welcome`, `readyState`) entries,
+and `HarnessBoardSheet` dismisses before rows/New session/local actions with
+`@Environment(\.dismiss)` and refreshes from `@EnvironmentObject` `AppModel`.
+`HelpSheet` topic 11, `SelfCheck` board check, `SelfCheckTests`
+`testHarnessBoardCheckIsPresentAndPasses` (inside the class before `#endif`),
+README Tabs bullet and heading, and this doc were updated.
+
+Tests and evidence (2026-12-22):
+
+- `HarnessBoardBuilderTests` (8): OpenCode permission > running > failed >
+  unread > idle, local generating > failed > unread > idle, missing-endpoint
+  local `isFailed` → failed; labels/titles/ids/kind/target/subtitle/detail/rate/
+  updatedAt passthrough with untrimmed non-empty titles; EN/ES copy, labels and
+  call-time snapshots; locale-independent date/title/id sorting; grouped
+  non-empty order; `HarnessKind`/`HarnessTarget` Codable round-trip.
+- `HarnessBoardSourceTests` (4): sheet navigation/title/close, `ScrollView`/
+  `LazyVStack`, header derived from `presenceLabel(...).uppercased()` with
+  `.isHeader` and no literal header strings, count 10 pt muted, glyphs/colours,
+  10/12 pt text and tracking, unread chip/rate, row padding 10/spacing 8/
+  radiusPanel/surface/borderSoft/`max(56, OCTheme.tapTarget)`, `.isButton`,
+  combined a11y label and value precedence detail > unread > rate > `""`,
+  `items.isEmpty`, `@EnvironmentObject private var app: AppModel` +
+  `app.harnessBoardItems()`, `@Environment(\.dismiss)` actions, empty-state
+  copy/buttons (`if app.client != nil` wraps only New session), identifiers and
+  forbidden-token scans scoped to sheet/pure source; NewTabMenu order/callbacks
+  and both RootView instances; AppModel openHarness/harnessBoardItems exact
+  expressions; SelfCheck/SelfCheckTests slices; README Tabs/section, HelpSheet
+  id 11, Package.swift core/exclude and untouched Linux lists.
+- `swift test` via configured runner from repo root: **exit 0, 465 tests, 0
+  failures** (453 prior intact + 12 new Linux tests).
+- `ChangedSwiftParseTests` passes; manual `swiftc -frontend -parse` on all
+  **75** changed/new Swift files vs `9d6d2f3`: exit 0.
+
+Honest limitations and deviations: harness label uses 10 pt (not §8.2's 9 pt)
+to keep the §4.6/QA floor; Spanish section header renders from frozen
+`presenceLabel` `Te necesita` as `TE NECESITA` (not the spec's illustrative
+`TE NECESITAN`); `AppModel.visibleTitle` never returns an empty string, so the
+pure builder fallbacks `Sesión sin título`/`Untitled session` are unreachable
+from the app today (kept pure-tested); the sheet re-evaluates on AppModel
+publishes, not on nested `ChatSessionModel`/`LocalChatSessionModel` property
+changes unless AppModel also publishes; a stored local conversation with a
+missing endpoint is `.failed` in the board (`endpoint == nil`) and shows
+`.endpointMissing` after opening; the empty-state `Chat local` button dismisses
+the board and swaps to `LocalServersSheet` through `RootView.openLocalChatEntry`
+when no endpoint exists, which remains unverified on Linux.
+
 ### What cannot be verified here
 
 - `xcodebuild` / iOS compile and typecheck of SwiftUI and `AppModel` files.
@@ -477,3 +536,8 @@ Sprint 3 verification results (2026-12-22):
   QA fixes); parse check exit 0 on 71 files; `LocalChatSourceTests` and updated
   `LocalModelsSourceTests` cover UI/session/AppModel/demo/transport/server
   source rules. No S4 board, S5 handoff, S6 relay or listed non-goals added.
+- Sprint 4 (2026-12-22): F4 harness board (OpenCode active-server chats +
+  local conversations, needs-you first). 465 tests pass on Linux (12 new);
+  parse check exit 0 on 75 files; `HarnessBoardBuilderTests` and
+  `HarnessBoardSourceTests` cover builder/UI/AppModel/SelfCheck/docs rules. No
+  S5 handoff, S6 relay or listed non-goals added.

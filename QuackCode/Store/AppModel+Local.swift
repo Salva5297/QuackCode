@@ -437,4 +437,101 @@ extension AppModel {
         }
         persist()
     }
+
+    // MARK: - Harness board
+
+    func openHarness(_ target: HarnessTarget) {
+        switch target {
+        case .openCode(let sessionID):
+            if let existing = tabs.first(where: { $0.tab.chatSessionID == sessionID }) {
+                activeSection = .work
+                selectTab(existing.id)
+            } else {
+                Task { [weak self] in
+                    await self?.openSession(sessionID)
+                }
+            }
+        case .localChat(let conversationID, let endpointID):
+            let endpointExists = localEndpoints.contains(where: { $0.id == endpointID })
+            let conversationExists = localConversations.contains(where: { $0.id == conversationID })
+                || localChats[conversationID] != nil
+            guard endpointExists || conversationExists else { return }
+            openLocalChat(conversationID: conversationID, endpointID: endpointID)
+        }
+    }
+
+    func harnessBoardItems() -> [HarnessBoardItem] {
+        var openCode: [OpenCodeBoardInput] = []
+        if activeServerID != nil {
+            let serverName = activeBookmark?.displayName ?? settings.normalizedBaseURL?.absoluteString ?? settings.baseURL
+            var ordered: [(String, TabItem?)] = []
+            var seen: Set<String> = []
+            for item in tabs {
+                if case .chat(let sessionID) = item.tab, seen.insert(sessionID).inserted {
+                    ordered.append((sessionID, item))
+                }
+            }
+            for sessionID in chats.keys where seen.insert(sessionID).inserted {
+                ordered.append((sessionID, nil))
+            }
+            for (sessionID, tab) in ordered {
+                let chat = chats[sessionID]
+                let title: String
+                if let chat {
+                    title = visibleTitle(for: chat)
+                } else if let tab {
+                    title = self.title(for: tab)
+                } else {
+                    title = ""
+                }
+                let isFailed: Bool
+                if let status = chat?.status, case .failed = status {
+                    isFailed = true
+                } else {
+                    isFailed = false
+                }
+                openCode.append(OpenCodeBoardInput(
+                    serverID: activeServerID,
+                    serverName: serverName,
+                    sessionID: sessionID,
+                    title: title,
+                    isRunning: chat?.status.isRunning ?? false,
+                    hasPendingPermission: !(chat?.permissions.isEmpty ?? true) || (chat?.status.isAwaitingPermission ?? false),
+                    pendingAction: chat?.permissions.first?.action,
+                    isFailed: isFailed,
+                    unread: tab.map { unread(for: $0) } ?? chat?.unreadCount ?? 0,
+                    modelName: chat?.model?.id,
+                    updatedAt: chat?.messages.last?.timestamp
+                ))
+            }
+        }
+
+        var localIDs = localConversations.map(\.id)
+        var seenLocal = Set(localIDs)
+        for id in localChats.keys where seenLocal.insert(id).inserted {
+            localIDs.append(id)
+        }
+        let local: [LocalBoardInput] = localIDs.compactMap { id in
+            let live = localChats[id]
+            let stored = localConversations.first(where: { $0.id == id })
+            guard let conversation = live?.conversation ?? stored else { return nil }
+            let endpoint = localEndpoints.first(where: { $0.id == conversation.endpointID })
+            let lastAssistant = conversation.messages.last(where: { $0.role == .assistant })
+            let isFailed = endpoint == nil || live?.failure != nil || lastAssistant?.failure != nil
+            return LocalBoardInput(
+                conversationID: conversation.id,
+                endpointID: conversation.endpointID,
+                endpointName: endpoint?.displayName ?? L("Servidor no guardado", "Server not saved"),
+                runtimeKind: endpoint?.kind ?? .openAICompatible,
+                title: conversation.title,
+                modelDisplayName: conversation.modelDisplayName,
+                isGenerating: live?.isGenerating ?? false,
+                isFailed: isFailed,
+                unread: live?.unreadCount ?? 0,
+                lastRate: lastAssistant?.metrics?.generationTokensPerSecond,
+                updatedAt: conversation.updatedAt
+            )
+        }
+        return HarnessBoardBuilder.items(openCode: openCode, local: local)
+    }
 }

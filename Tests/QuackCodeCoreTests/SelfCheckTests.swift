@@ -121,6 +121,26 @@ final class SelfCheckTests: XCTestCase {
             )
         }
     }
+
+    func testHarnessBoardCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Tablero de arneses: presencia y orden" }?.passed,
+                true,
+                "Falta la comprobación del tablero de arneses"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Harness board: presence and order" }?.passed,
+                true,
+                "Missing harness board check"
+            )
+        }
+    }
 }
 #endif
 

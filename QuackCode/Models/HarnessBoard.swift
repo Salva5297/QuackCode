@@ -1,0 +1,217 @@
+import Foundation
+
+/// Which kind of harness owns a board item.
+enum HarnessKind: String, Codable, Sendable {
+    case openCode
+    case localModel
+}
+
+/// Attention state of a board item, in display priority order.
+enum HarnessPresence: String, Codable, CaseIterable, Sendable {
+    case needsYou
+    case working
+    case done
+    case failed
+    case idle
+}
+
+/// Where tapping a board item goes.
+enum HarnessTarget: Equatable, Hashable, Codable, Sendable {
+    case openCode(sessionID: String)
+    case localChat(conversationID: UUID, endpointID: UUID)
+}
+
+struct HarnessBoardItem: Identifiable, Equatable, Sendable {
+    var id: String
+    var kind: HarnessKind
+    var harnessLabel: String
+    var title: String
+    var subtitle: String?
+    var presence: HarnessPresence
+    var unread: Int
+    var detail: String?
+    var rate: Double?
+    var updatedAt: Date?
+    var target: HarnessTarget
+}
+
+struct OpenCodeBoardInput: Equatable, Sendable {
+    var serverID: UUID?
+    var serverName: String
+    var sessionID: String
+    var title: String
+    var isRunning: Bool
+    var hasPendingPermission: Bool
+    var pendingAction: String?
+    var isFailed: Bool
+    var unread: Int
+    var modelName: String?
+    var updatedAt: Date?
+}
+
+struct LocalBoardInput: Equatable, Sendable {
+    var conversationID: UUID
+    var endpointID: UUID
+    var endpointName: String
+    var runtimeKind: LocalRuntimeKind
+    var title: String
+    var modelDisplayName: String?
+    var isGenerating: Bool
+    var isFailed: Bool
+    var unread: Int
+    var lastRate: Double?
+    var updatedAt: Date?
+}
+
+struct HarnessBoardSection: Equatable, Sendable {
+    var presence: HarnessPresence
+    var items: [HarnessBoardItem]
+}
+
+enum HarnessBoardBuilder {
+    private static let presenceOrder: [HarnessPresence] = [
+        .needsYou, .working, .done, .failed, .idle
+    ]
+
+    static func items(openCode: [OpenCodeBoardInput], local: [LocalBoardInput]) -> [HarnessBoardItem] {
+        let openItems = openCode.map { input in
+            let trimmed = input.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = trimmed.isEmpty ? L("Sesión sin título", "Untitled session") : input.title
+            return HarnessBoardItem(
+                id: "opencode:\(input.sessionID)",
+                kind: .openCode,
+                harnessLabel: openCodeLabel(serverName: input.serverName),
+                title: title,
+                subtitle: input.modelName,
+                presence: openCodePresence(input),
+                unread: input.unread,
+                detail: input.pendingAction,
+                rate: nil,
+                updatedAt: input.updatedAt,
+                target: .openCode(sessionID: input.sessionID)
+            )
+        }
+        let localItems = local.map { input in
+            let trimmed = input.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = trimmed.isEmpty ? L("Chat local", "Local chat") : input.title
+            return HarnessBoardItem(
+                id: "local:\(input.conversationID.uuidString)",
+                kind: .localModel,
+                harnessLabel: localLabel(endpointName: input.endpointName, kind: input.runtimeKind),
+                title: title,
+                subtitle: input.modelDisplayName,
+                presence: localPresence(input),
+                unread: input.unread,
+                detail: nil,
+                rate: input.lastRate,
+                updatedAt: input.updatedAt,
+                target: .localChat(
+                    conversationID: input.conversationID,
+                    endpointID: input.endpointID
+                )
+            )
+        }
+        return (openItems + localItems).sorted(by: isOrderedBefore)
+    }
+
+    static func grouped(_ items: [HarnessBoardItem]) -> [HarnessBoardSection] {
+        presenceOrder.compactMap { presence in
+            let sectionItems = items.filter { $0.presence == presence }
+            guard !sectionItems.isEmpty else { return nil }
+            return HarnessBoardSection(presence: presence, items: sectionItems)
+        }
+    }
+
+    static func presenceLabel(_ presence: HarnessPresence) -> String {
+        switch presence {
+        case .needsYou:
+            return L("Te necesita", "Needs you")
+        case .working:
+            return L("Trabajando", "Working")
+        case .done:
+            return L("Terminado", "Done")
+        case .failed:
+            return L("Con error", "Failed")
+        case .idle:
+            return L("En espera", "Idle")
+        }
+    }
+
+    static func openCodeLabel(serverName: String) -> String {
+        "OpenCode · \(serverName)"
+    }
+
+    static func localLabel(endpointName: String, kind: LocalRuntimeKind) -> String {
+        "Local · \(kind.displayName) · \(endpointName)"
+    }
+
+    private static func openCodePresence(_ input: OpenCodeBoardInput) -> HarnessPresence {
+        if input.hasPendingPermission { return .needsYou }
+        if input.isRunning { return .working }
+        if input.isFailed { return .failed }
+        if input.unread > 0 { return .done }
+        return .idle
+    }
+
+    private static func localPresence(_ input: LocalBoardInput) -> HarnessPresence {
+        if input.isGenerating { return .working }
+        if input.isFailed { return .failed }
+        if input.unread > 0 { return .done }
+        return .idle
+    }
+
+    private static func rank(_ presence: HarnessPresence) -> Int {
+        switch presence {
+        case .needsYou: return 0
+        case .working: return 1
+        case .done: return 2
+        case .failed: return 3
+        case .idle: return 4
+        }
+    }
+
+    private static func isOrderedBefore(_ lhs: HarnessBoardItem, _ rhs: HarnessBoardItem) -> Bool {
+        let leftRank = rank(lhs.presence)
+        let rightRank = rank(rhs.presence)
+        if leftRank != rightRank { return leftRank < rightRank }
+
+        switch (lhs.updatedAt, rhs.updatedAt) {
+        case let (left?, right?):
+            if left != right { return left > right }
+        case (.some, .none):
+            return true
+        case (.none, .some):
+            return false
+        case (.none, .none):
+            break
+        }
+
+        let titleOrder = lhs.title.localizedStandardCompare(rhs.title)
+        if titleOrder != .orderedSame {
+            return titleOrder == .orderedAscending
+        }
+        return lhs.id < rhs.id
+    }
+}
+
+/// Empty-state copy for the board, kept pure so both languages are testable.
+enum HarnessBoardCopy {
+    static var emptyEyebrow: String {
+        L("Sin conversaciones", "No conversations")
+    }
+
+    static var emptyMessage: String {
+        L(
+            "Aún no hay conversaciones. Abre una sesión o habla con un modelo local.",
+            "No conversations yet. Open a session or chat with a local model."
+        )
+    }
+
+    static var newSessionLabel: String {
+        L("Nueva sesión", "New session")
+    }
+
+    static var localChatLabel: String {
+        L("Chat local", "Local chat")
+    }
+}

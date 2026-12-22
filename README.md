@@ -247,10 +247,7 @@ appear in the vertical rail on the right.
 The top strip (or the bottom one on the outer screen) shows every open tab with
 a status dot and, where it applies, the number of unread messages.
 
-- **+** opens the menu: new chat session, new terminal, new terminal over SSH,
-  new browser, the **Servidores** list (OpenCode servers and SSH servers in
-  two separate lists) or reopen the terminals that are still alive on the
-  server.
+- **+** opens the menu: new chat session, the **Harness board** (*Tablero de arneses* — active OpenCode chats and local model conversations, needs-you first), local model chat, new terminal, new terminal over SSH, new browser, the **Servidores** list (OpenCode servers and SSH servers in two separate lists) or reopen the terminals that are still alive on the server.
 - Tap a tab to activate it; tabs and their order are kept across launches.
 - Long-press a tab to see its menu: close, close and terminate (terminals only),
   move left or right, or open beside. When the screen turns tall or compact
@@ -823,6 +820,19 @@ model comparison, peak tok/s bar, GPU/memory sensors, cloud-cost estimates,
 model download, encrypted storage, local-turn notifications or Live Activity,
 nor host scanning. Model download, host scanning and LM Studio/llama.cpp
 load/unload are not included.
+
+### Tablero de arneses / Harness board
+
+`+` → **Tablero de arneses** / **Harness board** opens one sheet listing the
+active OpenCode server's open chats and every local-model conversation, sorted
+with what needs you first: *Needs you* (`Te necesita`), *Working*, *Done*,
+*Failed* and *Idle*. Each row shows the harness label, title, subtitle or
+pending permission, unread count or local rate; tapping it dismisses the sheet
+and opens or focuses its tab. The board does not query other saved OpenCode servers.
+When there are no items the empty state offers **Nueva sesión** /
+**New session** (only when a server is configured) and **Chat local** /
+**Local chat**, which uses the same logic as the `+` menu local entry. The board
+is reachable from the `+` menu and from the empty session screen.
 
 ## Architecture
 

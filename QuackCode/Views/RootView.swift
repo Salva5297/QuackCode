@@ -24,6 +24,7 @@ struct RootView: View {
     @State private var showSSHPrompt = false
     @State private var showServers = false
     @State private var showLocalServers = false
+    @State private var showHarnessBoard = false
     @State private var newBrowserURL = ""
 
     var body: some View {
@@ -99,6 +100,12 @@ struct RootView: View {
         .sheet(isPresented: $showLocalServers) {
             LocalServersSheet()
         }
+        .sheet(isPresented: $showHarnessBoard) {
+            HarnessBoardSheet(onNewLocal: {
+                showHarnessBoard = false
+                openLocalChatEntry()
+            })
+        }
         .background(alignment: .topLeading) {
             ShortcutLayer()
                 .frame(width: 1, height: 1)
@@ -122,7 +129,8 @@ struct RootView: View {
                         onNewBrowser: { showBrowserPrompt = true },
                         onNewSSH: { showSSHPrompt = true },
                         onServers: { showServers = true },
-                        onNewLocalChat: { openLocalChatEntry() }
+                        onNewLocalChat: { openLocalChatEntry() },
+                        onHarnessBoard: { showHarnessBoard = true }
                     )
                         .dismissAllKeyboardsOnTap()
                 }
@@ -139,7 +147,8 @@ struct RootView: View {
                         onNewBrowser: { showBrowserPrompt = true },
                         onNewSSH: { showSSHPrompt = true },
                         onServers: { showServers = true },
-                        onNewLocalChat: { openLocalChatEntry() }
+                        onNewLocalChat: { openLocalChatEntry() },
+                        onHarnessBoard: { showHarnessBoard = true }
                     )
                         .dismissAllKeyboardsOnTap()
                 }
@@ -537,6 +546,11 @@ struct RootView: View {
             }
             .buttonStyle(OCSecondaryButtonStyle())
 
+            Button(model.t("Tablero de arneses", "Harness board")) {
+                showHarnessBoard = true
+            }
+            .buttonStyle(OCSecondaryButtonStyle())
+
             Button(model.t("Escanear QR del servidor", "Scan server QR")) {
                 showPair = true
             }
@@ -638,6 +652,11 @@ struct RootView: View {
 
                 Button(model.t("Sesiones del servidor", "Server sessions")) {
                     showSessions = true
+                }
+                .buttonStyle(OCSecondaryButtonStyle())
+
+                Button(model.t("Tablero de arneses", "Harness board")) {
+                    showHarnessBoard = true
                 }
                 .buttonStyle(OCSecondaryButtonStyle())
 

@@ -8,6 +8,7 @@ struct TabStripView: View {
     var onNewSSH: (() -> Void)?
     var onServers: (() -> Void)?
     var onNewLocalChat: (() -> Void)?
+    var onHarnessBoard: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -25,7 +26,8 @@ struct TabStripView: View {
                 onNewBrowser: onNewBrowser,
                 onNewSSH: onNewSSH,
                 onServers: onServers,
-                onNewLocalChat: onNewLocalChat
+                onNewLocalChat: onNewLocalChat,
+                onHarnessBoard: onHarnessBoard
             )
                 .padding(.horizontal, 8)
         }
@@ -176,6 +178,7 @@ struct NewTabMenu: View {
     var onNewSSH: (() -> Void)?
     var onServers: (() -> Void)?
     var onNewLocalChat: (() -> Void)?
+    var onHarnessBoard: (() -> Void)?
 
     var body: some View {
         Menu {
@@ -184,6 +187,13 @@ struct NewTabMenu: View {
             } label: {
                 Label(model.t("Nueva sesión", "New session"), systemImage: "bubble.left.and.text.bubble.right")
             }
+
+            Button {
+                onHarnessBoard?()
+            } label: {
+                Label(model.t("Tablero de arneses", "Harness board"), systemImage: "square.grid.2x2")
+            }
+            .disabled(onHarnessBoard == nil)
 
             Button {
                 if let onNewLocalChat {

@@ -189,6 +189,14 @@ struct HelpTopic: Identifiable {
             titleEN: "Local models",
             textES: "En Ajustes → Modelos locales puedes guardar servidores locales como Ollama, LM Studio, llama.cpp o cualquier servidor compatible con OpenAI. La clave API vive en el Llavero y la dirección se comprueba antes de añadirla. El chat local transmite la respuesta, enseña tok/s, tokens y contexto, y guarda las conversaciones y la actividad local en el dispositivo. La demo integrada incluye un modelo local de ejemplo para probarlo todo sin ordenador.",
             textEN: "In Settings → Local models you can store local servers such as Ollama, LM Studio, llama.cpp or any OpenAI-compatible server. The API key lives in the Keychain and the address is checked before adding it. Local chat streams the answer, shows tok/s, tokens and context, and keeps conversations and local activity on the device. The built-in demo includes a sample local model so you can try everything with no computer."
+        ),
+        HelpTopic(
+            id: 11,
+            symbol: "square.grid.2x2",
+            titleES: "Tablero de arneses",
+            titleEN: "Harness board",
+            textES: "El tablero reúne en una sola lista las conversaciones abiertas del servidor OpenCode activo y todas las conversaciones de modelos locales, con lo que necesita tu atención primero: permisos pendientes, trabajo en marcha, respuestas sin leer, errores y chats en espera. Toca una fila para abrir o enfocar su pestaña; desde el menú «+» o desde la pantalla sin pestañas puedes abrirlo. No consulta los demás servidores guardados.",
+            textEN: "The board brings together in one list the active OpenCode server's open chats and every local-model conversation, with what needs your attention first: pending permissions, running work, unread answers, failures and idle chats. Tap a row to open or focus its tab; open it from the “+” menu or the no-tabs screen. It does not query the other saved servers."
         )
     ]
 }

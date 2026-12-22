@@ -799,6 +799,42 @@ enum SelfCheck {
                     && blocks.first == .heading(1, "Título")
                     && blocks[1] == .bullet(0, "uno")
                     && blocks[3] == .code("swift", "let x = 1")
+            },
+            check(L("Tablero de arneses: presencia y orden", "Harness board: presence and order")) {
+                let open = OpenCodeBoardInput(
+                    serverID: nil,
+                    serverName: "Mac",
+                    sessionID: "s1",
+                    title: "OpenCode",
+                    isRunning: true,
+                    hasPendingPermission: true,
+                    pendingAction: "bash",
+                    isFailed: true,
+                    unread: 2,
+                    modelName: "gpt",
+                    updatedAt: Date(timeIntervalSince1970: 3)
+                )
+                let local = LocalBoardInput(
+                    conversationID: UUID(),
+                    endpointID: UUID(),
+                    endpointName: "Ollama",
+                    runtimeKind: .ollama,
+                    title: "Local",
+                    modelDisplayName: "qwen",
+                    isGenerating: true,
+                    isFailed: false,
+                    unread: 1,
+                    lastRate: 12.5,
+                    updatedAt: Date(timeIntervalSince1970: 2)
+                )
+                let items = HarnessBoardBuilder.items(openCode: [open], local: [local])
+                let sections = HarnessBoardBuilder.grouped(items)
+                let expectedNeedsYou = L("Te necesita", "Needs you")
+                let expectedWorking = L("Trabajando", "Working")
+                return items.map(\.presence) == [.needsYou, .working]
+                    && sections.map(\.presence) == [.needsYou, .working]
+                    && HarnessBoardBuilder.presenceLabel(.needsYou) == expectedNeedsYou
+                    && HarnessBoardBuilder.presenceLabel(.working) == expectedWorking
             }
         ]
     }
