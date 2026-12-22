@@ -117,7 +117,19 @@ Research gaps and honesty notes:
   `@Published`); only its `FilesTreeModel` class is guarded with
   `#if canImport(Combine)` (and `FileTreeRow` remains compiled). Its tests are
   guarded with the same condition; no whole-file Package.swift exclusion was
-  needed. Language-sensitive existing tests (`ChatTests.testPermissionDefaultsAndFallbacks`,
+  needed.
+- Existing test files kept in the Linux lane with targeted guards or imports:
+  `NetworkTests.swift` (`TailscaleStatusTests` guarded `#if canImport(Darwin)`;
+  conditional `FoundationNetworking`), `PairingTests.swift` (demo-flag test
+  guarded `#if canImport(Network)`; conditional `FoundationNetworking`),
+  `FilesTests.swift` (`TextLayoutTests` guarded `#if canImport(CoreGraphics)`,
+  `FilesTreeModelTests` guarded `#if canImport(Combine)`),
+  `SelfCheckTests.swift` (`SelfCheckTests` class guarded `#if canImport(Darwin)`;
+  `LocalizationTests` runs on Linux), `TerminalLaunchTests.swift` (whole file
+  `#if canImport(Darwin)`), and `ErrorTextTests.swift` (conditional
+  `FoundationNetworking`). `EventStreamTests.swift` and `TerminalTests.swift`
+  run whole on Linux. Language-sensitive existing tests
+  (`ChatTests.testPermissionDefaultsAndFallbacks`,
   `SubagentTests.testWaitingForSubagentsPhase`) now set `.spanish` explicitly
   so they do not depend on the host locale.
 
