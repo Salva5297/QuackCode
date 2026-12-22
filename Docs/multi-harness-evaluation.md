@@ -751,6 +751,70 @@ demo listener restart after real suspension,
 `SwiftUI compile/runtime`, `SelfCheckTests` runtime, live `DemoServer` sockets
 and `xcodebuild`.
 
+### Sprint 9 — App Store publication review (F10)
+
+Applied the external skill `https://github.com/furkancingoz/app-store-review-skill`
+at commit `c388ce818f4b3cac8fa9b1c7965db2e4b56ea571` (v1.1.0, fetched
+2026-12-22) from a temp clone outside the repo. Audit document:
+`Docs/appstore/review-audit.md`; updated metadata
+`Docs/appstore/encabezado.md`, `Docs/appstore/resultados-de-busqueda.md`,
+review notes `Docs/appstore/notas-de-revision.md` (EN + ES),
+`Docs/appstore/README.md` limits/boundary, `PRIVACY.md`, and the README
+privacy/review section.
+
+Scanner evidence (branch `Scanner status: RAN`, `Fetch result: OK`): ran
+`python3 /home/opencode/tmp/app-store-review-skill/scripts/preflight.py --project . --format json --fail-on never`
+from the repo root; recorded exit code 1 (the skill maps `--fail-on never` to
+a truthy threshold, its documented exit bug), JSON summary `0` blockers, `28`
+warnings and `4` manual checks. All 28 warnings triaged: 21 network warnings
+are test-only loopback fixtures or local/loopback examples (false positives),
+and 7 remote-config warnings are test-only literals plus the real
+`/api/experimental/...` OpenCode terminal/PTY routes (false positive; never
+renamed). The 4 manual checks are iPad, missing `--app-bundle`, iPhone Duo
+screenshots and Xcode 27/iOS 27 SDK; all are listed with manual/Xcode/App
+Store Connect items in the audit, not claimed verified on Linux. Skill
+limitations (`review_notes.py`, `guideline_watch.py`, `ocr.swift`,
+`rejection-log.template.md`, `--shots`, `--asc-app`, `asc`, `codesign`,
+`otool`) and the three skill gaps (no export-compliance check, no
+privacy-manifest content inspection, no IPv4-literal check beyond its URL
+regex) are recorded there. Export compliance leaves
+`ITSAppUsesNonExemptEncryption` absent pending owner/legal confirmation; the
+unused `group.com.salva.QuackCode.shared` app-group entitlement (`ENT_USE`) is
+recorded as a manual/Xcode bundle risk, not removed. The manual checklist also
+keeps `swift-nio-ssh`, `TLS`, `Keychain`, `CryptoKit`, `demo account = false`,
+logged-out privacy/support URLs, the six newer age-rating fields, OCR/`asc`,
+live Apple guidelines and the VoiceOver/UI audit unverified. No scanner
+rerun is available to the Evaluator (no Python/shell); the Generator ran the
+scanner before and after the new test file and recorded the evidence.
+
+Linux source tests: new `Tests/QuackCodeCoreTests/AppStoreReadinessSourceTests.swift`
+adds 9 methods — `testInfoPlistProjectIdentityAndCapabilities`,
+`testUsageDescriptionsLocalizedAndSpecific`,
+`testIconWidgetAndEntitlementsConsistent`,
+`testPrivacyManifestRequiredReasonAPIsAndPolicy`,
+`testNoTrackingAdsAnalyticsAccountsStoreKitOrAppleSignIn`,
+`testReleaseHygieneAndNoPermissionSteeringOrDevFiles`,
+`testAppStoreMetadataLimitsAndCurrentFeatureSet`,
+`testAppReviewNotesEnglishSpanishAndCurrentFeatures`,
+`testReviewAuditPolicyReadmeAndEvaluationEvidence` — covering plist/project
+identity, usage strings (speech on iPhone when language allows), icon/widget/
+entitlements, privacy manifest/required-reason APIs/PRIVACY, forbidden SDKs/
+accounts/StoreKit, release hygiene/permission steering/dev files, metadata
+limits and features (inline stale counts removed), EN/ES review notes and the
+audit/README/evaluation evidence. Tests scan shipped roots only, split
+forbidden literals so external preflight does not false-positive, and keep
+`558` prior tests and `109` parsed files intact. Linux lane verified
+(2026-12-22, configured runner from repo root): exit 0, `567` tests with 0
+failures (558 prior + 9 new); `ChangedSwiftParseTests` passes and manual
+`swiftc -frontend -parse` covers `110` changed/new Swift files with 0 failures
+(109 prior + the new test file; no existing Swift file changed). Preflight
+run after adding the test file still reported the same summary (`0` blockers,
+`28` warnings, `4` manual) with no new test-file findings.
+Unverified on Linux: `xcodebuild`, bundle/`codesign`/`otool`/`ENT_USE`,
+Xcode 27.1/iOS 27, App Store Connect/`ASC`, export legal answer, OCR/`--shots`
+and `--asc-app`, live guidelines, iPad/iPhone Duo screenshots, simulator/device
+rendering, background timing and VoiceOver/UI. no S10 work is included.
+
 ### Sprint history
 
 - Sprint 1 (2026-12-22): F0 Linux `swift test` lane and F1 composer Return

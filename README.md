@@ -1103,11 +1103,22 @@ analytics and no tracking. The policy is in [`PRIVACY.md`](PRIVACY.md).
 The App Review notes are in
 [`Docs/appstore/notas-de-revision.md`](Docs/appstore/notas-de-revision.md):
 they start with what changed for Guideline 5.6 (the built-in demo is visible
-on the first screen and every feature can be tried with no computer), list
-the permissions and their reason, and explain that there are no feature
-flags, remote configuration, debug menus or review detection. The metadata
-and the privacy policy URL are listed in
-[`Docs/appstore/README.md`](Docs/appstore/README.md).
+on the first screen and every demo-verifiable feature can be tried with no
+computer), list the permissions and their reason, cover the current S1–S8
+feature set, and explain that there are no feature flags, remote configuration,
+debug menus or review detection. The metadata, limits and privacy policy URL
+are listed in [`Docs/appstore/README.md`](Docs/appstore/README.md).
+
+The App Store publication audit is in
+[`Docs/appstore/review-audit.md`](Docs/appstore/review-audit.md). It records
+the external skill `https://github.com/furkancingoz/app-store-review-skill`
+at commit `c388ce818f4b3cac8fa9b1c7965db2e4b56ea571` (v1.1.0), the exact
+`preflight.py` command and JSON result, and the triage of every finding
+(including the `/api/experimental` OpenCode route false positive and test-only
+matches). Linux tests and the scanner cover in-repo source/docs/plists only;
+the Xcode build, bundle/entitlement checks, iPad and iPhone Duo screenshots,
+App Store Connect fields, export compliance, OCR and manual
+VoiceOver/UI audit are listed there as manual, unverified items.
 
 ## Checks
 
