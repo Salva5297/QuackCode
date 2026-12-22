@@ -3244,7 +3244,7 @@ final class AppModel: ObservableObject {
 
     // MARK: - Persistence
 
-    private func persist() {
+    func persist() {
         guard let activeServerID else { return }
 
         let state = WorkspaceState(

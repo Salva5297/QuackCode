@@ -16,6 +16,7 @@ private struct HandoffOptionEntry: Identifiable {
 private struct HandoffOptionGroup: Identifiable {
     var id: String
     var entries: [HandoffOptionEntry]
+    var title: String { id }
 }
 
 /// "Send to…" sheet: preview, target directory, immediate result and recent log.

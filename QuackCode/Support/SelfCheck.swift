@@ -1188,7 +1188,7 @@ enum SelfCheck {
                 links.record(child: "grand", parent: "child")
                 links.record(child: "a", parent: "b")
                 links.record(child: "b", parent: "a")
-                let partial = SubagentParentLink()
+                var partial = SubagentParentLink()
                 partial.record(child: "leaf", parent: "mid")
                 return links.parentID(of: "grand") == "child"
                     && links.backTarget(of: "grand") == "main"

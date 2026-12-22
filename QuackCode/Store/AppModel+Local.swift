@@ -218,8 +218,8 @@ extension AppModel {
         let catalogue = localProbeOutcome(for: endpoint)
 
         var selectedID = chosenModelID
-        if let catalogue, let selectedID,
-           !catalogue.models.contains(where: { $0.id == selectedID })
+        if let catalogue, let currentID = selectedID,
+           !catalogue.models.contains(where: { $0.id == currentID })
         {
             selectedID = nil
         }
