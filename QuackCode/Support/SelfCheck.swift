@@ -1073,6 +1073,132 @@ enum SelfCheck {
                     && failed[1] == second
                     && RelayStore.rules(for: source, in: failed).count == 2
                     && RelayStore.rules(for: otherSource, in: failed).isEmpty
+            },
+            check(L("Sesión: prompts en cola y reconciliación", "Session: queued prompts and reconcile")) {
+                let base = Date(timeIntervalSince1970: 0)
+                let old = ChatMessage(id: "u-old", role: .user, text: "hola", timestamp: base)
+                let synthetic = ChatMessage(
+                    id: "u-syn",
+                    role: .user,
+                    text: "hola",
+                    timestamp: base.addingTimeInterval(1),
+                    isSynthetic: true
+                )
+                let initial = [old, synthetic]
+                var queue = PendingPromptQueue(messages: initial)
+                guard let first = queue.enqueue(
+                    "  hola  ",
+                    at: base,
+                    id: UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
+                ),
+                      let second = queue.enqueue(
+                    "hola",
+                    at: base.addingTimeInterval(1),
+                    id: UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")!
+                ) else {
+                    return false
+                }
+                queue.markSent(id: first.id)
+                let queuedFirst = queue.items.first { $0.id == first.id }?.state
+                let messages = initial + [
+                    ChatMessage(
+                        id: "u-new",
+                        role: .user,
+                        text: "hola",
+                        timestamp: base.addingTimeInterval(2)
+                    )
+                ]
+                let consumed = queue.reconcile(with: messages)
+                let displayed = queue.displayMessages(server: messages)
+                let remaining = queue.items.map(\.id)
+                queue.remove(id: second.id)
+                guard let next = queue.enqueue("sigue", at: base.addingTimeInterval(3)) else {
+                    return false
+                }
+                let after = messages + [
+                    ChatMessage(
+                        id: "u-next",
+                        role: .user,
+                        text: "sigue",
+                        timestamp: base.addingTimeInterval(4)
+                    )
+                ]
+                let nextConsumed = queue.reconcile(with: after)
+                return queuedFirst == .queued
+                    && consumed.map(\.id) == [first.id]
+                    && remaining == [second.id]
+                    && displayed.contains { $0.id == "pending-\(second.id.uuidString)" }
+                    && queue.knownUserMessageIDs.contains("u-new")
+                    && queue.knownUserMessageIDs.contains("u-next")
+                    && !queue.knownUserMessageIDs.contains("u-syn")
+                    && nextConsumed.map(\.id) == [next.id]
+                    && queue.displayMessages(server: after).allSatisfy { !$0.id.hasPrefix("pending-") }
+            },
+            check(L("Sesión: subagentes, estado y orden", "Session: subagents, status and order")) {
+                let at = Date(timeIntervalSince1970: 10)
+                var tracker = SubagentTracker()
+                tracker.link(
+                    child: "child-1",
+                    parent: "main",
+                    title: "  Niño  ",
+                    agent: "  build  ",
+                    at: at
+                )
+                tracker.link(
+                    child: "child-2",
+                    parent: "main",
+                    title: "Otra",
+                    at: at.addingTimeInterval(1)
+                )
+                tracker.link(
+                    child: "grand-1",
+                    parent: "child-1",
+                    at: at.addingTimeInterval(2)
+                )
+                tracker.link(
+                    child: "fork-1",
+                    parent: "main",
+                    fork: true,
+                    at: at.addingTimeInterval(3)
+                )
+                let entries = tracker.entries(for: "main")
+                let sorted = SubagentRoster.sorted(entries)
+                let working = entries.first { $0.id == "child-1" }.map {
+                    SubagentRoster.displayName($0)
+                }
+                let label = SubagentRoster.statusLabel(.failed)
+                tracker.link(
+                    child: "child-2",
+                    parent: "main",
+                    fork: true,
+                    at: at.addingTimeInterval(4)
+                )
+                return entries.count == 3
+                    && !entries.contains { $0.id == "fork-1" }
+                    && working == "Niño"
+                    && label == L("Con error", "Failed")
+                    && sorted.first?.id == "grand-1"
+                    && !tracker.entries(for: "main").contains { $0.id == "child-2" }
+                    && !tracker.entries(for: "main").contains { $0.id == "fork-1" }
+            },
+            check(L("Sesión: volver al agente principal", "Session: back to main agent")) {
+                var links = SubagentParentLink()
+                links.record(child: "  child  ", parent: "  main  ")
+                links.record(child: "child", parent: "child")
+                links.record(child: "grand", parent: "child")
+                links.record(child: "a", parent: "b")
+                links.record(child: "b", parent: "a")
+                let partial = SubagentParentLink()
+                partial.record(child: "leaf", parent: "mid")
+                return links.parentID(of: "grand") == "child"
+                    && links.backTarget(of: "grand") == "main"
+                    && links.backTarget(of: "a") == "b"
+                    && links.backTarget(of: "child") == "main"
+                    && links.backTarget(of: "main") == nil
+                    && links.backTarget(of: "unknown") == nil
+                    && links.isSubagent("child")
+                    && !links.isSubagent("main")
+                    && partial.backTarget(of: "leaf") == "mid"
             }
         ]
     }

@@ -627,6 +627,54 @@ ChatPane configBar height exception, VoiceOver, sheet detents, nested
 `RelaySheet → LocalServersSheet` reload, live OpenCode/local relay delivery,
 Keychain, `SelfCheckTests` runtime and `xcodebuild`. No S7–S9 claims.
 
+### Sprint 7 — session chats: pending prompts, subagents and back to main agent (F7)
+
+Pure `QuackCode/Support/PendingPromptQueue.swift` (shared `coreSources`)
+adds `PendingPromptState`, `PendingPrompt`, `PendingPromptError`,
+`PendingPromptQueue` and `TurnStartPolicy`; `QuackCode/Models/ChatModels.swift`
+adds `SubagentStatus`, `SubagentEntry`, `SubagentRoster` and
+`SubagentParentLink` and extends `SubagentTracker` with entries, normalized
+title/agent extraction, status transitions, fork pruning and `entries(for:)`.
+`Chat/SubagentBar.swift` is app-only in the shared exclude; `ChatSessionModel`
+queues prompts before the request, reconciles on refresh and keeps an active
+turn untouched; `AppModel` rebuilds non-fork parent links from tracker entries,
+opens/focuses child tabs and returns to the top-most main agent; `ChatPane`
+shows pending rows (signature follows non-pending last row), the subagent bar
+and the back button; HelpSheet topic 2, SelfCheck, README and this document
+were updated.
+
+Tests and evidence (2026-12-22):
+
+- `PendingPromptQueueTests`, `TurnStartPolicyTests`, `SubagentRosterTests`,
+  `SubagentParentLinkTests` and `SessionChatSourceTests` cover AC1–AC9,
+  including synthetic known-ID handling, FIFO duplicates, anchor fallback,
+  `afterMessageID`, fork pruning and rebuild, trimmed titles, cycle-safe back
+  targets and source checks for UI/AppModel/docs/package rules.
+- Linux `swift test`: exit 0, **525 tests** (502 prior intact plus 23 new
+  Sprint 7 tests); `ChangedSwiftParseTests` passes and manual
+  `swiftc -frontend -parse` covers **100** parsed Swift files (`91` prior + 2
+  existing files first changed in S7, `Models/ChatModels.swift` and
+  `Chat/ChatSessionModel.swift`, + 7 new files:
+  `Support/PendingPromptQueue.swift`, `Chat/SubagentBar.swift` and the five new
+  test files).
+
+API assumptions/gaps and limitations: prompt payload is payload text-only
+(`{"text": ...}`), with no delivery/steer/queue field; pending rows are pending memory-only
+with no retry; forks and their descendants create no entry and a fork-descendant no button
+is shown; `openSubagent` returns silent when the client is missing, the
+session fetch fails and the title is nil/empty; `backToMainAgent` and
+`openSession` return silent when the parent tab is not open and there is no
+client or the fetch fails; no parent lookup fetch is added. No S8/S9 completion claims.
+
+Linux cannot verify: `xcodebuild`/iOS compile and typecheck; SwiftUI/AppModel
+runtime, layout/placement/44 pt/real taps/VoiceOver of pending rows,
+`SubagentBar` and the back button; `openSubagent`/`backToMainAgent`/`openSession`
+focus, fetch, fallback and silent-return runtime; live OpenCode queue/steer
+behaviour (payload only `text`) and DemoServer/OpenCode sockets/SSE;
+`SelfCheck.run()`/`SelfCheckTests` runtime (Darwin guard); reconnect link
+persistence and `tearDownRuntime` reset runtime; rebuild/fork-pruning
+publishing runtime.
+
 ### What cannot be verified here
 
 - `xcodebuild` / iOS compile and typecheck of SwiftUI and `AppModel` files.

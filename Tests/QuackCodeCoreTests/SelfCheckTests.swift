@@ -211,6 +211,46 @@ final class SelfCheckTests: XCTestCase {
             )
         }
     }
+
+    func testSessionChatChecksArePresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Sesión: prompts en cola y reconciliación" }?.passed,
+                true,
+                "Falta la comprobación de prompts en cola"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Sesión: subagentes, estado y orden" }?.passed,
+                true,
+                "Falta la comprobación de subagentes"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Sesión: volver al agente principal" }?.passed,
+                true,
+                "Falta la comprobación de volver al agente principal"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Session: queued prompts and reconcile" }?.passed,
+                true,
+                "Missing queued prompts check"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Session: subagents, status and order" }?.passed,
+                true,
+                "Missing subagents check"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Session: back to main agent" }?.passed,
+                true,
+                "Missing back to main agent check"
+            )
+        }
+    }
 }
 #endif
 

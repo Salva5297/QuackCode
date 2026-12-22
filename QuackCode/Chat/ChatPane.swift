@@ -29,6 +29,10 @@ struct ChatPane: View {
         VStack(spacing: 0) {
             header
 
+            if app.subagentBackTarget(for: chat.sessionID) != nil {
+                backToParentButton
+            }
+
             // The turn in progress is always visible, even if the thread is
             // scrolled up: the phase, the action right now and the time.
             if chat.activity.isActive {
@@ -36,6 +40,11 @@ struct ChatPane: View {
                 AgentActivityBar(chat: chat) {
                     jumpToLatest()
                 }
+            }
+
+            if !chat.subagentItems.isEmpty {
+                OCDivider()
+                SubagentBar(chat: chat)
             }
 
             OCDivider()
@@ -118,17 +127,47 @@ struct ChatPane: View {
         .onTapGesture { dismissKeyboard() }
     }
 
+    private var backToParentButton: some View {
+        Button {
+            app.backToMainAgent(sessionID: chat.sessionID)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(app.t("Volver al agente principal", "Back to main agent"))
+            }
+            .frame(minHeight: OCTheme.tapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(OCGhostButtonStyle())
+        .accessibilityLabel(app.t("Volver al agente principal", "Back to main agent"))
+        .accessibilityHint(app.t(
+            "Vuelve a la pestaña del agente principal",
+            "Returns to the main agent tab"
+        ))
+        .accessibilityIdentifier("chat.backToParent")
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(OCTheme.canvas)
+    }
+
     private var transcript: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    if chat.messages.isEmpty {
+                    if chat.messages.isEmpty && chat.pendingPrompts.isEmpty {
                         emptyState
                     }
 
-                    ForEach(chat.transcript) { message in
+                    ForEach(chat.transcript.filter { !$0.id.hasPrefix("pending-") }) { message in
                         ChatMessageRow(message: message, sessionID: chat.sessionID)
                             .id(message.id)
+                    }
+
+                    ForEach(chat.pendingPrompts) { pending in
+                        pendingPromptRow(pending)
+                            .id("pending-\(pending.id.uuidString)")
                     }
 
                     // While the agent works, the thread says so with a
@@ -264,19 +303,62 @@ struct ChatPane: View {
     }
 
     /// Changes with every new piece of the thread (text, step or state), not
-    /// only when a message comes in: so the view follows the writing agent.
+    /// only when a message comes in: so the view follows the writing agent
+    /// even while pending prompts wait at the end of the thread.
     private var scrollSignature: String {
-        let transcript = chat.transcript
-        let last = transcript.last
+        let rows = chat.transcript.filter { !$0.id.hasPrefix("pending-") }
+        let last = rows.last
+        let pending = chat.pendingPrompts.map {
+            "\($0.id.uuidString):\($0.state == .sending ? "sending" : "queued"):\($0.text)"
+        }.joined(separator: ",")
         return [
-            String(transcript.count),
+            String(rows.count),
             last?.id ?? "",
             String(last?.text.count ?? 0),
             String(last?.blocks.count ?? 0),
             String(last?.blocks.last?.body.count ?? 0),
             String(last?.isFinished ?? true),
-            String(chat.status.isRunning)
+            String(chat.status.isRunning),
+            String(chat.pendingPrompts.count),
+            pending
         ].joined(separator: "|")
+    }
+
+    private func pendingPromptRow(_ pending: PendingPrompt) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(app.t("usuario", "user"))
+                .font(OCTheme.mono(10, weight: .semibold))
+                .textCase(.uppercase)
+                .tracking(1.2)
+                .foregroundStyle(OCTheme.accent)
+
+            Text(pending.text)
+                .font(OCTheme.mono(13))
+                .foregroundStyle(OCTheme.textPrimary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text(pending.state == .sending ? app.t("Enviando…", "Sending…") : app.t("En cola", "Queued"))
+                .font(OCTheme.mono(10, weight: .semibold))
+                .foregroundStyle(OCTheme.textMuted)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                .fill(OCTheme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                .stroke(OCTheme.border, lineWidth: 1)
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(app.t(
+            "Mensaje en cola: \(pending.text)",
+            "Queued message: \(pending.text)"
+        ))
+        .accessibilityIdentifier("chat.pendingPrompt")
     }
 
     /// Empty session: what to do, in the order it is done. It is the first

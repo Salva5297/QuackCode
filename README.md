@@ -456,6 +456,27 @@ Each chat tab is an OpenCode session.
   the activity bar or **New steps** jump to the end.
 - If the event stream drops, the app retries with growing backoff and, on
   reconnecting, resynchronises **every** open chat tab.
+- Prompts sent while a turn runs appear at once as pending user rows, with
+  **Enviando…** / **Sending…** and **En cola** / **Queued** chips
+  (`chat.pendingPrompt`). They reconcile with the server thread without
+  duplicates, ignore known older user messages and synthetic reports, and
+  disappear once the server echoes them. The thread signature still follows the
+  assistant's last non-pending row, so **New steps** keeps working while a
+  prompt waits.
+- Working, completed and failed subagents appear in the **Subagentes** /
+  **Subagents** bar (`chat.subagents`) under the activity bar, each as a chip
+  (`chat.subagent.<id>`) with a glyph, name, short id and status. Tapping a chip
+  focuses or opens its child `.chat` tab without switching server or replacing
+  the parent. A subagent tab shows **Volver al agente principal** / **Back to main agent** (`chat.backToParent`),
+  with hint **Vuelve a la pestaña del agente principal** / **Returns to the main agent tab**, to
+  focus or open the top-most main-agent tab.
+- **API assumptions** and **Known limitations**: the prompt payload is payload text-only
+  (`{"text": ...}`) with no delivery/steer/queue field; pending rows are pending memory-only
+  with no retry; a fork-descendant no button is shown; `openSubagent` returns silent when the
+  client is missing, the session fetch fails and the title is nil/empty; `backToMainAgent` /
+  `openSession` return silent when the parent tab is not open and there is no client or the
+  fetch fails; parent links are memory-only and `backToMainAgent` adds no parent lookup fetch
+  of its own.
 
 ### Voice
 

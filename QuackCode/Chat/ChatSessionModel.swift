@@ -13,6 +13,8 @@ final class ChatSessionModel: ObservableObject {
     @Published var permissions: [PermissionRequest] = []
     @Published var draft: String = ""
     @Published var isSending = false
+    @Published private(set) var pendingPromptQueue = PendingPromptQueue()
+    @Published private(set) var subagentItems: [SubagentEntry] = []
     @Published var lastError: String?
     /// The failure behind `lastError`, kept so its text can follow a change
     /// of language.
@@ -160,17 +162,24 @@ final class ChatSessionModel: ObservableObject {
             if !parsed.isEmpty { messages = parsed }
             contextUsed = ChatContextReader.usedTokens(from: cached)
         }
+        pendingPromptQueue = PendingPromptQueue(messages: messages)
     }
 
-    /// The thread with the stream's steps on top. `messages` is still the
-    /// server's truth; this only fills in what has not arrived yet.
+    var pendingPrompts: [PendingPrompt] {
+        pendingPromptQueue.items
+    }
+
+    /// The thread with pending prompts and the stream's steps on top.
+    /// `messages` is still the server's truth; this only fills in what has not
+    /// arrived yet.
     var transcript: [ChatMessage] {
-        ChatOverlay.merge(
+        let server = ChatOverlay.merge(
             messages,
             live: liveParts,
             active: activity.isActive,
             messageID: activity.messageID
         )
+        return pendingPromptQueue.displayMessages(server: server)
     }
 
     /// A server event: reduced into the turn's state. Duplicates and late ones
@@ -270,6 +279,12 @@ final class ChatSessionModel: ObservableObject {
             if !keepOnEmpty {
                 let used = ChatContextReader.usedTokens(from: values)
                 if used != contextUsed { contextUsed = used }
+            }
+
+            var queue = pendingPromptQueue
+            let _ = queue.reconcile(with: messages)
+            if queue != pendingPromptQueue {
+                pendingPromptQueue = queue
             }
 
             if !loaded { loaded = true }
@@ -454,26 +469,44 @@ final class ChatSessionModel: ObservableObject {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
 
+        let startsNewTurn = TurnStartPolicy.startsNewTurn(
+            status: status,
+            hasPendingSubagents: hasPendingSubagents,
+            isCompacting: isCompacting,
+            activityActive: activity.isActive
+        )
+        guard let pending = pendingPromptQueue.enqueue(text, at: Date()) else {
+            setError(PendingPromptError.tooMany)
+            return
+        }
+
         isSending = true
         clearError()
+        let previousStatus = status
 
         // El turno empieza ya en la app, antes de `POST /prompt`: los eventos
         // del servidor pueden llegar mientras la petición y la primera lectura
         // del hilo están en curso, y `markTurnStarted` los borraba —el flujo
         // empezaba a mitad de la respuesta—. Si el envío falla, se deshace sin
-        // anunciar ningún final.
-        let previousStatus = status
-        markTurnStarted()
-        status = .running
+        // anunciar ningún final. Un prompt enviado con un turno ya activo no
+        // toca el turno, su token, el TurnGate ni el flujo en curso.
+        if startsNewTurn {
+            markTurnStarted()
+            status = .running
+        }
 
         do {
             try await client.sendPrompt(sessionID: sessionID, text: text)
+            pendingPromptQueue.markSent(id: pending.id)
             draft = ""
             await refresh(client: client)
         } catch {
+            pendingPromptQueue.remove(id: pending.id)
             setError(error)
-            cancelTurnStart()
-            status = previousStatus
+            if startsNewTurn {
+                cancelTurnStart()
+                status = previousStatus
+            }
         }
 
         isSending = false
@@ -627,6 +660,14 @@ final class ChatSessionModel: ObservableObject {
         waiting.signals = AgentActivity.Signals(waitingSubagents: true)
         activityState = waiting
         publishActivity()
+    }
+
+    /// Publishes the sorted subagent roster only when it really changed.
+    func updateSubagents(_ entries: [SubagentEntry]) {
+        let sorted = SubagentRoster.sorted(entries)
+        if sorted != subagentItems {
+            subagentItems = sorted
+        }
     }
 
     /// Reconciles the subagent state with the server's active sessions when

@@ -167,6 +167,9 @@ final class AppModel: ObservableObject {
     private var refreshTasks: [String: Task<Void, Never>] = [:]
     /// Child sessions (subagents) by their parent session.
     private var subagents = SubagentTracker()
+    /// Non-fork subagent links, rebuilt from the current tracker roster so
+    /// removed and forked entries drop their back button.
+    @Published private(set) var subagentParentLinks = SubagentParentLink()
     /// Chats whose subagent tree was already synced in this runtime: opening
     /// another tab does not repeat the BFS; reconnecting does sync them again.
     private var subagentSyncs: Set<String> = []
@@ -886,8 +889,19 @@ final class AppModel: ObservableObject {
         // Las sesiones hijas (subagentes) trabajan en segundo plano y
         // despiertan a su padre con un informe sintético. Se sigue su estado
         // para no dar por terminado el chat cuando acaba un subagente.
-        if let change = subagents.apply(event) {
+        let change = subagents.apply(event, at: Date())
+        if let change {
             applySubagent(change)
+        }
+
+        if let child = event.sessionID,
+           subagents.isSubagent(child)
+            || event.type == "session.created"
+            || event.type == "session.forked" {
+            recordSubagentLinks()
+            for ancestor in subagents.ancestors(of: child) {
+                chats[ancestor]?.updateSubagents(subagents.entries(for: ancestor))
+            }
         }
 
         guard let sessionID = event.sessionID, let chat = chats[sessionID] else {
@@ -918,6 +932,7 @@ final class AppModel: ObservableObject {
             } else {
                 chat.subagentFinished(child)
             }
+            chat.updateSubagents(subagents.entries(for: ancestor))
             scheduleRefresh(sessionID: ancestor)
         }
     }
@@ -1225,7 +1240,14 @@ final class AppModel: ObservableObject {
                 do {
                     let children = try await client.childSessions(parentID: parent)
                     for child in children where child.parentID != nil {
-                        subagents.link(child: child.id, parent: parent, fork: child.isFork)
+                        subagents.link(
+                            child: child.id,
+                            parent: parent,
+                            fork: child.isFork,
+                            title: child.title,
+                            agent: child.selection.agent,
+                            at: Date()
+                        )
                         descendants.append(child)
                         queue.append(child.id)
                     }
@@ -1235,13 +1257,32 @@ final class AppModel: ObservableObject {
                 }
             }
 
+            recordSubagentLinks()
+            chat.updateSubagents(subagents.entries(for: chat.sessionID))
+
             guard let activeIDs, complete else { continue }
-            subagents.setRunning(activeIDs)
+            subagents.setRunning(activeIDs, at: Date())
             let active = subagents.runningDescendants(of: chat.sessionID)
             chat.syncSubagents(
                 active: active,
                 parentRunning: activeIDs.contains(chat.sessionID)
             )
+            chat.updateSubagents(subagents.entries(for: chat.sessionID))
+        }
+    }
+
+    /// Rebuilds the parent links from the current non-fork roster. Starting
+    /// from an empty value drops stale links when an entry is removed or
+    /// becomes a fork; the published value only changes when needed.
+    private func recordSubagentLinks() {
+        var rebuilt = SubagentParentLink()
+        for entry in subagents.entries.values {
+            if let parent = entry.parentID {
+                rebuilt.record(child: entry.id, parent: parent)
+            }
+        }
+        if rebuilt != subagentParentLinks {
+            subagentParentLinks = rebuilt
         }
     }
 
@@ -2293,7 +2334,8 @@ final class AppModel: ObservableObject {
         // Even if the event stream is slow to announce the start —or misses
         // the end—, the thread is polled: its process is seen from the first
         // moment and its answer arrives without sending another prompt.
-        if chat.status.isRunning || chat.isAwaitingResult || chat.hasPendingSubagents {
+        if chat.status.isRunning || chat.status.isAwaitingPermission
+            || chat.isAwaitingResult || chat.hasPendingSubagents {
             scheduleRefresh(sessionID: sessionID)
         }
     }
@@ -2481,6 +2523,64 @@ final class AppModel: ObservableObject {
 
         activeSection = .work
         openChat(session)
+    }
+
+    /// Focuses or opens the child session of a subagent tapped in the bar.
+    /// Never switches server and never replaces the parent tab.
+    func openSubagent(sessionID: String, title: String?, parentID: String? = nil) async {
+        if let parentID,
+           subagents.entries[sessionID]?.parentID == parentID {
+            recordSubagentLinks()
+        }
+
+        if let existing = tabs.first(where: { $0.tab.chatSessionID == sessionID }) {
+            activeSection = .work
+            selectTab(existing.id)
+            Haptics.tap()
+            return
+        }
+
+        if let client, let session = try? await client.session(id: sessionID) {
+            activeSection = .work
+            openChat(session)
+            return
+        }
+
+        guard let trimmedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmedTitle.isEmpty
+        else {
+            return
+        }
+
+        activeSection = .work
+        openChat(ServerSession(
+            id: sessionID,
+            title: trimmedTitle,
+            updated: Date().timeIntervalSince1970 * 1000
+        ))
+    }
+
+    /// Where the back button of a subagent tab goes: the top-most main-agent
+    /// ancestor, or nil for roots, forks and unknown sessions.
+    func subagentBackTarget(for sessionID: String) -> String? {
+        subagentParentLinks.backTarget(of: sessionID)
+    }
+
+    /// Returns from a subagent tab to its top-most main-agent tab. The back
+    /// button never mutates or closes the child tab or chat, never switches
+    /// server and adds no parent lookup request of its own.
+    func backToMainAgent(sessionID: String) {
+        guard let target = subagentBackTarget(for: sessionID) else { return }
+
+        if let existing = tabs.first(where: { $0.tab.chatSessionID == target }) {
+            activeSection = .work
+            selectTab(existing.id)
+            Haptics.tap()
+            return
+        }
+
+        Haptics.tap()
+        Task { await openSession(target) }
     }
 
     /// Deletes a server session. If it is open in a tab, the tab is closed;
@@ -2745,6 +2845,7 @@ final class AppModel: ObservableObject {
         chats = [:]
         subagentSyncs = []
         subagents = SubagentTracker()
+        subagentParentLinks = SubagentParentLink()
         browsers = [:]
         files = [:]
         serverDirectoryCache = nil

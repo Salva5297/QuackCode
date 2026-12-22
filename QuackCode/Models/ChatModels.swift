@@ -359,6 +359,128 @@ enum SubagentChange: Equatable {
     case finished(String)
 }
 
+enum SubagentStatus: String, Equatable, Sendable {
+    case working
+    case completed
+    case failed
+}
+
+struct SubagentEntry: Identifiable, Equatable, Sendable {
+    var id: String
+    var parentID: String?
+    var title: String?
+    var agent: String?
+    var status: SubagentStatus
+    var updatedAt: Date?
+}
+
+/// Normalized identity fields for a subagent entry: trimmed, with blank values
+/// treated as absent.
+private func trimmedNonEmpty(_ value: String?) -> String? {
+    guard let value else { return nil }
+    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? nil : trimmed
+}
+
+enum SubagentRoster {
+    static func displayName(_ entry: SubagentEntry) -> String {
+        trimmedNonEmpty(entry.title)
+            ?? trimmedNonEmpty(entry.agent)
+            ?? L("Subagente", "Subagent")
+    }
+
+    static func shortID(_ id: String) -> String {
+        guard id.count > 8 else { return id }
+        return "…" + String(id.suffix(6))
+    }
+
+    static func statusLabel(_ status: SubagentStatus) -> String {
+        switch status {
+        case .working:
+            return L("Trabajando", "Working")
+        case .completed:
+            return L("Terminado", "Done")
+        case .failed:
+            return L("Con error", "Failed")
+        }
+    }
+
+    /// Working first, then failed, then completed; newest first inside each
+    /// status, with the id as a deterministic tie-breaker.
+    static func sorted(_ entries: [SubagentEntry]) -> [SubagentEntry] {
+        entries.sorted { lhs, rhs in
+            let leftRank = rank(lhs.status)
+            let rightRank = rank(rhs.status)
+            if leftRank != rightRank { return leftRank < rightRank }
+
+            switch (lhs.updatedAt, rhs.updatedAt) {
+            case let (left?, right?):
+                if left != right { return left > right }
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            case (nil, nil):
+                break
+            }
+
+            return lhs.id < rhs.id
+        }
+    }
+
+    private static func rank(_ status: SubagentStatus) -> Int {
+        switch status {
+        case .working:
+            return 0
+        case .failed:
+            return 1
+        case .completed:
+            return 2
+        }
+    }
+}
+
+/// Which sessions are subagent children and where the back button goes. Only
+/// non-fork links are recorded; a rebuilt value drops entries that disappeared
+/// or became forks.
+struct SubagentParentLink: Equatable, Sendable {
+    private(set) var parents: [String: String] = [:]
+
+    init() {}
+
+    mutating func record(child: String, parent: String) {
+        guard let child = trimmedNonEmpty(child),
+              let parent = trimmedNonEmpty(parent),
+              child != parent
+        else {
+            return
+        }
+        parents[child] = parent
+    }
+
+    func parentID(of session: String) -> String? {
+        parents[session]
+    }
+
+    /// Top-most ancestor of a linked subagent. A partial chain stops at the
+    /// last known ancestor and a cycle stops at the last non-repeating
+    /// ancestor, never returning the starting session.
+    func backTarget(of session: String) -> String? {
+        var visited: Set<String> = [session]
+        var current = parents[session]
+        var last: String?
+        while let id = current, visited.insert(id).inserted {
+            last = id
+            current = parents[id]
+        }
+        return last
+    }
+
+    func isSubagent(_ session: String) -> Bool {
+        parents[session] != nil
+    }
+}
+
 /// Parent/child relation of sessions and the subagent sessions still working.
 ///
 /// Subagents always run in the background in child sessions: the parent can end
@@ -374,6 +496,9 @@ struct SubagentTracker: Equatable {
     private(set) var subagentIDs: Set<String> = []
     /// Subagent sessions whose execution is still working.
     private(set) var running: Set<String> = []
+    /// Visible roster of current non-fork subagents. Forks and descendants of
+    /// a fork are never present.
+    private(set) var entries: [String: SubagentEntry] = [:]
 
     static let endEvents: Set<String> = [
         "session.execution.succeeded",
@@ -405,14 +530,49 @@ struct SubagentTracker: Equatable {
         "session.compaction.delta"
     ]
 
-    mutating func link(child: String, parent: String, fork: Bool = false) {
+    mutating func link(
+        child: String,
+        parent: String,
+        fork: Bool = false,
+        title: String? = nil,
+        agent: String? = nil,
+        at: Date = Date()
+    ) {
         guard !child.isEmpty, !parent.isEmpty, child != parent else { return }
         parents[child] = parent
+
         if fork {
             subagentIDs.remove(child)
             running.remove(child)
+            entries.removeValue(forKey: child)
+            pruneEntriesUnderForks()
+            return
+        }
+
+        subagentIDs.insert(child)
+        guard !hasForkAncestor(child) else {
+            entries.removeValue(forKey: child)
+            pruneEntriesUnderForks()
+            return
+        }
+
+        let normalizedTitle = trimmedNonEmpty(title)
+        let normalizedAgent = trimmedNonEmpty(agent)
+        if var entry = entries[child] {
+            entry.parentID = parent
+            if let normalizedTitle { entry.title = normalizedTitle }
+            if let normalizedAgent { entry.agent = normalizedAgent }
+            entry.updatedAt = at
+            entries[child] = entry
         } else {
-            subagentIDs.insert(child)
+            entries[child] = SubagentEntry(
+                id: child,
+                parentID: parent,
+                title: normalizedTitle,
+                agent: normalizedAgent,
+                status: .working,
+                updatedAt: at
+            )
         }
     }
 
@@ -420,7 +580,7 @@ struct SubagentTracker: Equatable {
     /// child session working (subagents run in the background as soon as they
     /// are created); the child's execution end stops it. Only the parent's own
     /// execution end can finish the chat.
-    mutating func apply(_ event: ServerEvent) -> SubagentChange? {
+    mutating func apply(_ event: ServerEvent, at: Date = Date()) -> SubagentChange? {
         let type = event.type
 
         if type == "session.created" {
@@ -430,14 +590,35 @@ struct SubagentTracker: Equatable {
             else {
                 return nil
             }
-            link(child: child, parent: parent)
+            let data = event.payload["data"] ?? event.payload
+            let info: JSONValue? =
+                data["info"] ?? data["session"]?["info"] ?? data["session"]
+            let title = trimmedNonEmpty(
+                data["title"]?.stringValue ?? info?["title"]?.stringValue
+            )
+            let agent = trimmedNonEmpty(
+                data["agent"]?.stringValue ?? info?["agent"]?.stringValue
+            )
+            link(
+                child: child,
+                parent: parent,
+                fork: false,
+                title: title,
+                agent: agent,
+                at: at
+            )
+            if var entry = entries[child] {
+                entry.status = .working
+                entry.updatedAt = at
+                entries[child] = entry
+            }
             return running.insert(child).inserted ? .started(child) : nil
         }
 
         if type == "session.forked" {
             if let child = event.sessionID,
                let parent = EventRouter.parentID(in: event.payload) {
-                link(child: child, parent: parent, fork: true)
+                link(child: child, parent: parent, fork: true, at: at)
             }
             return nil
         }
@@ -447,15 +628,18 @@ struct SubagentTracker: Equatable {
         }
 
         if type == "session.deleted" {
+            setEntryStatus(session, to: .completed, at: at)
             return running.remove(session) != nil ? .finished(session) : nil
         }
 
         if type == "session.status" {
             let status = Self.status(event.payload)
             if status == "idle" {
+                setEntryStatus(session, to: .completed, at: at)
                 return running.remove(session) != nil ? .finished(session) : nil
             }
             if status == "busy" || status == "retry" || status == "running" {
+                setEntryStatus(session, to: .working, at: at)
                 return running.insert(session).inserted ? .started(session) : nil
             }
             return nil
@@ -464,14 +648,19 @@ struct SubagentTracker: Equatable {
         // A synthetic report (from a grandchild) or an inbox delivery wakes
         // this child: it runs again until its execution ends.
         if type == "session.synthetic" || type == "session.inbox.delivered" {
+            setEntryStatus(session, to: .working, at: at)
             return running.insert(session).inserted ? .started(session) : nil
         }
 
         if Self.endEvents.contains(type) {
+            let failed = type == "session.execution.failed"
+                || type == "session.execution.interrupted"
+            setEntryStatus(session, to: failed ? .failed : .completed, at: at)
             return running.remove(session) != nil ? .finished(session) : nil
         }
 
         if Self.runningEvents.contains(type) {
+            setEntryStatus(session, to: .working, at: at)
             return running.insert(session).inserted ? .started(session) : nil
         }
 
@@ -479,8 +668,61 @@ struct SubagentTracker: Equatable {
     }
 
     /// Replaces which subagents are running, from the server's active sessions.
-    mutating func setRunning(_ active: Set<String>) {
+    /// Active entries work; previously working entries that are gone are done;
+    /// failed entries stay failed unless the server says they are working.
+    mutating func setRunning(_ active: Set<String>, at: Date = Date()) {
         running = active.filter { subagentIDs.contains($0) }
+
+        for (id, entry) in entries {
+            var updated = entry
+            if running.contains(id) {
+                updated.status = .working
+            } else if updated.status == .working {
+                updated.status = .completed
+            } else {
+                continue
+            }
+
+            if updated.status != entry.status {
+                updated.updatedAt = at
+                entries[id] = updated
+            }
+        }
+    }
+
+    /// Non-fork subagent descendants of a session, ready to display.
+    func entries(for ancestor: String) -> [SubagentEntry] {
+        SubagentRoster.sorted(
+            entries.values.filter { entry in
+                entry.id != ancestor && ancestors(of: entry.id).contains(ancestor)
+            }
+        )
+    }
+
+    private mutating func setEntryStatus(
+        _ session: String,
+        to status: SubagentStatus,
+        at: Date
+    ) {
+        guard var entry = entries[session], entry.status != status else { return }
+        entry.status = status
+        entry.updatedAt = at
+        entries[session] = entry
+    }
+
+    private func isFork(_ session: String) -> Bool {
+        parents[session] != nil && !subagentIDs.contains(session)
+    }
+
+    private func hasForkAncestor(_ session: String) -> Bool {
+        ancestors(of: session).contains { isFork($0) }
+    }
+
+    private mutating func pruneEntriesUnderForks() {
+        let pruned = entries.keys.filter { isFork($0) || hasForkAncestor($0) }
+        for id in pruned {
+            entries.removeValue(forKey: id)
+        }
     }
 
     func isSubagent(_ session: String) -> Bool {
