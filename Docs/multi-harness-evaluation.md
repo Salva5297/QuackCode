@@ -722,11 +722,27 @@ document were updated. No S9/App Store work is included.
 Tests and evidence (2026-12-22): `ConnectionRecoveryClassifierTests`,
 `ConnectionRecoveryPhaseTests`, `ConnectionRecoveryFailureTests` and
 `ConnectionRecoverySourceTests` cover the pure policy and source wiring.
-Linux `swift test`: exit 0, **556 tests** (525 prior intact plus 31 new Sprint 8
+Linux `swift test`: exit 0, **558 tests** (525 prior intact plus 33 new Sprint 8
 tests); `ChangedSwiftParseTests` passes and manual `swiftc -frontend -parse`
 covers **109** parsed Swift files (`100` prior + 2 existing files first
 changed in S8, `TerminalSession.swift` and `BackgroundPermissionCheck.swift`,
 + 7 new files).
+
+Fix verification (2026-12-22, S8-E1..S8-E4):
+
+- S8-E1: `SelfCheck.swift` binds `var probeState = ConnectionRecovery()` before
+  calling `backgroundProbeSucceeded(at:)`; `ConnectionRecoverySourceTests`
+  forbids `ConnectionRecovery().` mutable temporaries. The source assertion
+  failed on the old line (4 failures) and passes after the fix; macOS compile
+  is inferred from Swift's mutating-member rule (compiler unavailable here).
+- S8-E2: `DemoServer` `.failed`/`.cancelled` state cleanup runs after `.ready`
+  too, with listener identity guards, clearing `listener`/`baseURL`/`ready`.
+- S8-E3: `.restartEventStream` and `.reconnectServer` cancel and clear
+  `recoveryRetryTask` before automatic reconnect; the retry task clears itself
+  before calling `connect(resettingRecovery: false)`.
+- S8-E4: `DemoServer.start()` coalesces concurrent starts in `pendingStarts`,
+  resuming every waiter with the one loopback URL; no superseded listener or
+  `.stopped` failure is produced while another start succeeds.
 
 Unverified on Linux: real iOS suspension/resume, `beginBackgroundTask duration`
 (target 25 s), `BGAppRefresh timing` (earliest 5 min, iOS decides),

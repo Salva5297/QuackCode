@@ -1215,7 +1215,8 @@ enum SelfCheck {
                 let reveal = active.connectionFailed(.offline, at: t.addingTimeInterval(20))
                 var network = ConnectionRecovery()
                 let regained = network.networkRegained(at: t)
-                let probe = ConnectionRecovery().backgroundProbeSucceeded(at: t)
+                var probeState = ConnectionRecovery()
+                let probe = probeState.backgroundProbeSucceeded(at: t)
                 return kind == .cancelled
                     && quiet == .expected
                     && background == [.beginBackgroundGrace, .scheduleBackgroundRefresh]

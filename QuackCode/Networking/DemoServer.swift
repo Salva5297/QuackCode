@@ -40,6 +40,7 @@ final class DemoServer: @unchecked Sendable {
     private var baseURL: URL?
     private var ready = false
     private var stopped = false
+    private var pendingStarts: [CheckedContinuation<URL, Error>] = []
 
     private var clients: [UUID: Client] = [:]
     private var eventClients: [UUID: Client] = [:]
@@ -76,8 +77,11 @@ final class DemoServer: @unchecked Sendable {
                     return
                 }
 
-                self.listener?.cancel()
-                self.listener = nil
+                if self.listener != nil {
+                    self.pendingStarts.append(continuation)
+                    return
+                }
+
                 self.baseURL = nil
                 self.ready = false
                 self.stopped = false
@@ -93,57 +97,59 @@ final class DemoServer: @unchecked Sendable {
                 }
 
                 self.listener = listener
-                var resumed = false
+                self.pendingStarts = [continuation]
 
                 listener.newConnectionHandler = { [weak self] connection in
                     self?.accept(connection)
                 }
 
                 listener.stateUpdateHandler = { [weak self] state in
-                    guard !resumed else { return }
+                    guard let self else { return }
 
                     switch state {
                     case .ready:
+                        guard self.listener === listener else { return }
                         guard let port = listener.port?.rawValue,
                               let url = URL(string: "http://127.0.0.1:\(port)")
                         else {
-                            resumed = true
-                            if let self, self.listener === listener {
-                                self.listener = nil
-                                self.baseURL = nil
-                                self.ready = false
+                            self.listener = nil
+                            self.baseURL = nil
+                            self.ready = false
+                            let waiters = self.pendingStarts
+                            self.pendingStarts.removeAll()
+                            for waiter in waiters {
+                                waiter.resume(throwing: DemoServerError.noPort)
                             }
-                            continuation.resume(throwing: DemoServerError.noPort)
                             return
                         }
-                        guard let self, self.listener === listener else {
-                            resumed = true
-                            continuation.resume(throwing: DemoServerError.stopped)
-                            return
-                        }
-                        resumed = true
                         self.baseURL = url
                         self.ready = true
-                        continuation.resume(returning: url)
+                        let waiters = self.pendingStarts
+                        self.pendingStarts.removeAll()
+                        for waiter in waiters {
+                            waiter.resume(returning: url)
+                        }
 
                     case .failed(let error):
-                        resumed = true
-                        if let self, self.listener === listener {
-                            self.listener = nil
-                            self.baseURL = nil
-                            self.ready = false
+                        guard self.listener === listener else { return }
+                        self.listener = nil
+                        self.baseURL = nil
+                        self.ready = false
+                        let waiters = self.pendingStarts
+                        self.pendingStarts.removeAll()
+                        for waiter in waiters {
+                            waiter.resume(throwing: error)
                         }
-                        continuation.resume(throwing: error)
 
                     case .cancelled:
-                        if let self, self.listener === listener {
-                            self.listener = nil
-                            self.baseURL = nil
-                            self.ready = false
-                        }
-                        if !resumed {
-                            resumed = true
-                            continuation.resume(throwing: DemoServerError.stopped)
+                        guard self.listener === listener else { return }
+                        self.listener = nil
+                        self.baseURL = nil
+                        self.ready = false
+                        let waiters = self.pendingStarts
+                        self.pendingStarts.removeAll()
+                        for waiter in waiters {
+                            waiter.resume(throwing: DemoServerError.stopped)
                         }
 
                     default:
@@ -171,6 +177,11 @@ final class DemoServer: @unchecked Sendable {
         listener = nil
         baseURL = nil
         ready = false
+        let waiters = pendingStarts
+        pendingStarts.removeAll()
+        for waiter in waiters {
+            waiter.resume(throwing: DemoServerError.stopped)
+        }
 
         for client in clients.values {
             client.connection.cancel()

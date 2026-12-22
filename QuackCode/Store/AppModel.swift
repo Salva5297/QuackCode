@@ -610,9 +610,12 @@ final class AppModel: ObservableObject {
                 recoveryRetryTask = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                     guard let self, !Task.isCancelled else { return }
+                    self.recoveryRetryTask = nil
                     await self.connect(resettingRecovery: false)
                 }
             case .restartEventStream:
+                recoveryRetryTask?.cancel()
+                recoveryRetryTask = nil
                 if isDemoServer {
                     Task { [weak self] in
                         guard let self, !Task.isCancelled else { return }
@@ -631,6 +634,8 @@ final class AppModel: ObservableObject {
                     restartEvents()
                 }
             case .reconnectServer:
+                recoveryRetryTask?.cancel()
+                recoveryRetryTask = nil
                 Task { [weak self] in
                     guard let self, !Task.isCancelled else { return }
                     await self.connect(resettingRecovery: false)

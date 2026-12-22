@@ -230,6 +230,14 @@ final class ConnectionRecoverySourceTests: XCTestCase {
             XCTFail("No se pudo comprobar reconcileDemoRuntime antes de restartEvents")
         }
         XCTAssertTrue(apply.contains("connection = .failed(ErrorText.localized(error))"))
+        let retrySlice = slice(from: "case .retry(let delay):", to: "case .restartEventStream:", in: apply)
+        XCTAssertTrue(retrySlice.contains("self.recoveryRetryTask = nil"))
+        let restartSlice = slice(from: "case .restartEventStream:", to: "case .reconnectServer:", in: apply)
+        XCTAssertTrue(restartSlice.contains("recoveryRetryTask?.cancel()"))
+        XCTAssertTrue(restartSlice.contains("recoveryRetryTask = nil"))
+        let reconnectSlice = slice(from: "case .reconnectServer:", to: "case .resyncAll:", in: apply)
+        XCTAssertTrue(reconnectSlice.contains("recoveryRetryTask?.cancel()"))
+        XCTAssertTrue(reconnectSlice.contains("recoveryRetryTask = nil"))
 
         let begin = block(startingAt: "private func beginBackgroundGrace() {", in: appModel)
         for token in [
@@ -421,22 +429,28 @@ final class ConnectionRecoverySourceTests: XCTestCase {
 
         let demo = source("QuackCode/Networking/DemoServer.swift")
         XCTAssertTrue(demo.contains("private var ready = false"))
+        XCTAssertTrue(demo.contains("private var pendingStarts: [CheckedContinuation<URL, Error>] = []"))
         let start = block(startingAt: "func start() async throws -> URL {", in: demo)
         for token in [
             "if let url = self.baseURL, self.listener != nil, self.ready",
-            "self.listener?.cancel()",
-            "self.baseURL = nil",
-            "self.ready = false",
-            "guard let self, self.listener === listener else",
+            "if self.listener != nil {",
+            "self.pendingStarts.append(continuation)",
+            "self.pendingStarts = [continuation]",
+            "guard self.listener === listener else { return }",
             "self.ready = true",
+            "waiter.resume(returning: url)",
             "case .failed(let error):",
-            "case .cancelled:"
+            "case .cancelled:",
+            "waiter.resume(throwing: error)",
+            "waiter.resume(throwing: DemoServerError.stopped)"
         ] {
             XCTAssertTrue(start.contains(token), "Falta \(token) en DemoServer.start")
         }
         let stop = block(startingAt: "private func stopLocked() {", in: demo)
         XCTAssertTrue(stop.contains("ready = false"))
         XCTAssertTrue(stop.contains("baseURL = nil"))
+        XCTAssertTrue(stop.contains("pendingStarts"))
+        XCTAssertTrue(stop.contains("waiter.resume(throwing: DemoServerError.stopped)"))
 
         let backgroundCheck = source("QuackCode/Support/BackgroundPermissionCheck.swift")
         let register = block(startingAt: "static func register() {", in: backgroundCheck)
@@ -523,6 +537,18 @@ final class ConnectionRecoverySourceTests: XCTestCase {
         ] {
             XCTAssertTrue(check.contains(token), "Falta \(token) en SelfCheck de conexión")
         }
+        XCTAssertFalse(check.contains("ConnectionRecovery()."), "SelfCheck no debe mutar un ConnectionRecovery temporal")
+        XCTAssertTrue(check.contains("var probeState = ConnectionRecovery()"))
+        XCTAssertTrue(check.contains("probeState.backgroundProbeSucceeded(at: t)"))
+        for file in [
+            "QuackCode/Support/SelfCheck.swift",
+            "QuackCode/Store/AppModel.swift",
+            "QuackCode/Support/BackgroundConnectionProbe.swift",
+            "QuackCode/Support/NetworkReachability.swift"
+        ] {
+            let text = source(file)
+            XCTAssertFalse(text.contains("ConnectionRecovery()."), "\(file) no debe mutar un ConnectionRecovery temporal")
+        }
         let sessionBack = "check(L(\"Sesión: volver al agente principal\", \"Session: back to main agent\"))"
         if let backRange = selfCheck.range(of: sessionBack),
            let connectionRange = selfCheck.range(of: "check(L(\"Conexión: fondo y reconexión silenciosa\"") {
@@ -601,7 +627,8 @@ final class ConnectionRecoverySourceTests: XCTestCase {
             "EventStream", "waitsForConnectivity", "HTTPCookieStorage.shared",
             "DemoServer", "BackgroundPermissionCheck", "TerminalSession",
             "resumeAfterForeground", "ChatSessionModel", "SelfCheck", "109",
-            "100", "525", "real iOS suspension/resume",
+            "100", "525", "558", "S8-E1", "S8-E2", "S8-E3", "S8-E4",
+            "real iOS suspension/resume",
             "beginBackgroundTask duration", "BGAppRefresh timing",
             "real device foreground/background transitions",
             "demo listener restart after real suspension",
@@ -613,5 +640,97 @@ final class ConnectionRecoverySourceTests: XCTestCase {
         XCTAssertTrue(s7.contains("No S8/S9 completion claims"))
         XCTAssertFalse(s7.contains("Sprint 8"))
         XCTAssertFalse(s7.contains("Sprint 9"))
+    }
+
+    func testAutomaticReconnectCancelsArmedRetry() {
+        let appModel = source("QuackCode/Store/AppModel.swift")
+        let apply = block(startingAt: "private func applyRecovery(_ actions: [RecoveryAction]) {", in: appModel)
+
+        let retry = slice(from: "case .retry(let delay):", to: "case .restartEventStream:", in: apply)
+        XCTAssertTrue(retry.contains("self.recoveryRetryTask = nil"))
+        XCTAssertTrue(retry.contains("await self.connect(resettingRecovery: false)"))
+
+        let restart = slice(from: "case .restartEventStream:", to: "case .reconnectServer:", in: apply)
+        XCTAssertTrue(restart.contains("recoveryRetryTask?.cancel()"))
+        XCTAssertTrue(restart.contains("recoveryRetryTask = nil"))
+        XCTAssertTrue(restart.contains("reconcileDemoRuntime()"))
+        XCTAssertTrue(restart.contains("restartEvents()"))
+        if let cancelRange = restart.range(of: "recoveryRetryTask?.cancel()"),
+           let restartRange = restart.range(of: "restartEvents()"),
+           let reconnectRange = restart.range(of: "connect(resettingRecovery: false)") {
+            XCTAssertLessThan(cancelRange.lowerBound, restartRange.lowerBound)
+            XCTAssertLessThan(cancelRange.lowerBound, reconnectRange.lowerBound)
+        } else {
+            XCTFail("No se pudo comprobar la cancelación del retry en restartEventStream")
+        }
+
+        let reconnect = slice(from: "case .reconnectServer:", to: "case .resyncAll:", in: apply)
+        XCTAssertTrue(reconnect.contains("recoveryRetryTask?.cancel()"))
+        XCTAssertTrue(reconnect.contains("recoveryRetryTask = nil"))
+        if let cancelRange = reconnect.range(of: "recoveryRetryTask?.cancel()"),
+           let connectRange = reconnect.range(of: "connect(resettingRecovery: false)") {
+            XCTAssertLessThan(cancelRange.lowerBound, connectRange.lowerBound)
+        } else {
+            XCTFail("No se pudo comprobar la cancelación del retry en reconnectServer")
+        }
+    }
+
+    func testDemoServerCoalescesConcurrentStartsAndCleansPostReadyState() {
+        let demo = source("QuackCode/Networking/DemoServer.swift")
+        let start = block(startingAt: "func start() async throws -> URL {", in: demo)
+
+        XCTAssertFalse(start.contains("var resumed"))
+        XCTAssertFalse(start.contains("guard !resumed"))
+        XCTAssertFalse(start.contains("self.listener?.cancel()"))
+        XCTAssertTrue(start.contains("if self.listener != nil {"))
+        XCTAssertTrue(start.contains("self.pendingStarts.append(continuation)"))
+        XCTAssertTrue(start.contains("self.pendingStarts = [continuation]"))
+
+        let ready = slice(from: "case .ready:", to: "case .failed(let error):", in: start)
+        for token in [
+            "guard self.listener === listener else { return }",
+            "self.ready = true",
+            "self.baseURL = url",
+            "let waiters = self.pendingStarts",
+            "self.pendingStarts.removeAll()",
+            "waiter.resume(returning: url)"
+        ] {
+            XCTAssertTrue(ready.contains(token), "Falta \(token) en DemoServer ready")
+        }
+
+        let failed = slice(from: "case .failed(let error):", to: "case .cancelled:", in: start)
+        for token in [
+            "guard self.listener === listener else { return }",
+            "self.listener = nil",
+            "self.baseURL = nil",
+            "self.ready = false",
+            "let waiters = self.pendingStarts",
+            "self.pendingStarts.removeAll()",
+            "waiter.resume(throwing: error)"
+        ] {
+            XCTAssertTrue(failed.contains(token), "Falta \(token) en DemoServer failed")
+        }
+        XCTAssertFalse(failed.contains("resumed"))
+
+        let cancelled = slice(from: "case .cancelled:", to: "default:", in: start)
+        for token in [
+            "guard self.listener === listener else { return }",
+            "self.listener = nil",
+            "self.baseURL = nil",
+            "self.ready = false",
+            "let waiters = self.pendingStarts",
+            "self.pendingStarts.removeAll()",
+            "waiter.resume(throwing: DemoServerError.stopped)"
+        ] {
+            XCTAssertTrue(cancelled.contains(token), "Falta \(token) en DemoServer cancelled")
+        }
+        XCTAssertFalse(cancelled.contains("resumed"))
+
+        let stop = block(startingAt: "private func stopLocked() {", in: demo)
+        XCTAssertTrue(stop.contains("ready = false"))
+        XCTAssertTrue(stop.contains("baseURL = nil"))
+        XCTAssertTrue(stop.contains("listener?.cancel()"))
+        XCTAssertTrue(stop.contains("let waiters = pendingStarts"))
+        XCTAssertTrue(stop.contains("waiter.resume(throwing: DemoServerError.stopped)"))
     }
 }
