@@ -315,9 +315,13 @@ final class ChatSessionModel: ObservableObject {
                 turnStartedAt = nil
             }
         } catch {
-            lastFailure = error
-            let message = ErrorText.localized(error)
-            if message != lastError { lastError = message }
+            let kind = ConnectionErrorClassifier.kind(of: error)
+            let klass = ConnectionErrorClassifier.failureClass(of: kind, phase: .active, suppressing: false)
+            if klass == .unauthorized || klass == .terminal {
+                lastFailure = error
+                let message = ErrorText.localized(error)
+                if message != lastError { lastError = message }
+            }
         }
     }
 

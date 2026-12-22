@@ -251,6 +251,26 @@ final class SelfCheckTests: XCTestCase {
             )
         }
     }
+
+    func testConnectionChecksArePresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Conexión: fondo y reconexión silenciosa" }?.passed,
+                true,
+                "Falta la comprobación de conexión en segundo plano"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Connection: background and silent reconnect" }?.passed,
+                true,
+                "Missing background connection check"
+            )
+        }
+    }
 }
 #endif
 

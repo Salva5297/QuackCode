@@ -32,6 +32,11 @@ enum BackgroundPermissionCheck {
             // is never completed twice (nor with `true` after expiring).
             let completion = CompletionOnce()
             let work = Task { @MainActor in
+                await BackgroundConnectionProbe.run()
+                if Task.isCancelled {
+                    completion.run { refresh.setTaskCompleted(success: false) }
+                    return
+                }
                 await PermissionNotifier.shared.pollServer()
                 if Task.isCancelled {
                     completion.run { refresh.setTaskCompleted(success: false) }

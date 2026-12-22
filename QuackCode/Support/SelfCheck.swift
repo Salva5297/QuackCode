@@ -1199,6 +1199,32 @@ enum SelfCheck {
                     && links.isSubagent("child")
                     && !links.isSubagent("main")
                     && partial.backTarget(of: "leaf") == "mid"
+            },
+            check(L("Conexión: fondo y reconexión silenciosa", "Connection: background and silent reconnect")) {
+                let t = Date(timeIntervalSince1970: 0)
+                let kind = ConnectionErrorClassifier.kind(of: CancellationError())
+                let quiet = ConnectionErrorClassifier.failureClass(of: .offline, phase: .background, suppressing: false)
+                var recovery = ConnectionRecovery()
+                let background = recovery.setPhase(.background, at: t)
+                let hidden = recovery.connectionFailed(.offline, at: t.addingTimeInterval(1))
+                let foreground = recovery.setPhase(.active, at: t.addingTimeInterval(2))
+                let connected = recovery.streamConnected(at: t.addingTimeInterval(3))
+                var active = ConnectionRecovery()
+                _ = active.connectionFailed(.offline, at: t)
+                _ = active.connectionFailed(.offline, at: t.addingTimeInterval(1))
+                let reveal = active.connectionFailed(.offline, at: t.addingTimeInterval(20))
+                var network = ConnectionRecovery()
+                let regained = network.networkRegained(at: t)
+                let probe = ConnectionRecovery().backgroundProbeSucceeded(at: t)
+                return kind == .cancelled
+                    && quiet == .expected
+                    && background == [.beginBackgroundGrace, .scheduleBackgroundRefresh]
+                    && hidden == [.stayQuiet]
+                    && foreground == [.endBackgroundGrace, .clearUserFacingError, .restartEventStream]
+                    && connected == [.clearUserFacingError, .resyncAll]
+                    && reveal == [.showReconnect(.unreachable), .retry(after: 10)]
+                    && regained == [.restartEventStream]
+                    && probe == [.clearUserFacingError, .resyncAll]
             }
         ]
     }

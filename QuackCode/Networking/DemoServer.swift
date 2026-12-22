@@ -38,6 +38,7 @@ final class DemoServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.salva.QuackCode.demo-server")
     private var listener: NWListener?
     private var baseURL: URL?
+    private var ready = false
     private var stopped = false
 
     private var clients: [UUID: Client] = [:]
@@ -70,11 +71,15 @@ final class DemoServer: @unchecked Sendable {
                     return
                 }
 
-                if let url = self.baseURL, self.listener != nil {
+                if let url = self.baseURL, self.listener != nil, self.ready {
                     continuation.resume(returning: url)
                     return
                 }
 
+                self.listener?.cancel()
+                self.listener = nil
+                self.baseURL = nil
+                self.ready = false
                 self.stopped = false
                 let parameters = NWParameters.tcp
                 parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
@@ -103,19 +108,39 @@ final class DemoServer: @unchecked Sendable {
                               let url = URL(string: "http://127.0.0.1:\(port)")
                         else {
                             resumed = true
+                            if let self, self.listener === listener {
+                                self.listener = nil
+                                self.baseURL = nil
+                                self.ready = false
+                            }
                             continuation.resume(throwing: DemoServerError.noPort)
                             return
                         }
+                        guard let self, self.listener === listener else {
+                            resumed = true
+                            continuation.resume(throwing: DemoServerError.stopped)
+                            return
+                        }
                         resumed = true
-                        self?.baseURL = url
+                        self.baseURL = url
+                        self.ready = true
                         continuation.resume(returning: url)
 
                     case .failed(let error):
                         resumed = true
-                        self?.listener = nil
+                        if let self, self.listener === listener {
+                            self.listener = nil
+                            self.baseURL = nil
+                            self.ready = false
+                        }
                         continuation.resume(throwing: error)
 
                     case .cancelled:
+                        if let self, self.listener === listener {
+                            self.listener = nil
+                            self.baseURL = nil
+                            self.ready = false
+                        }
                         if !resumed {
                             resumed = true
                             continuation.resume(throwing: DemoServerError.stopped)
@@ -145,6 +170,7 @@ final class DemoServer: @unchecked Sendable {
         listener?.cancel()
         listener = nil
         baseURL = nil
+        ready = false
 
         for client in clients.values {
             client.connection.cancel()

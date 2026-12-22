@@ -570,6 +570,21 @@ final class TerminalSession: ObservableObject {
         connect(client: client)
     }
 
+    /// Resumes a terminal that was left disconnected while the app was in the
+    /// background. Running, connecting, exited and closed terminals do nothing.
+    func resumeAfterForeground() {
+        guard !isClosed else { return }
+        guard case .disconnected = status else { return }
+        if sshProfile != nil {
+            reconnectSSH()
+            return
+        }
+        guard let client else { return }
+        reconnectAttempt = 0
+        clearLastError()
+        connect(client: client)
+    }
+
     private func scheduleReconnect() {
         guard !isClosed else { return }
 

@@ -467,7 +467,7 @@ struct RootView: View {
         switch model.connection {
         case .connected:
             return "checkmark.circle"
-        case .connecting:
+        case .connecting, .reconnecting:
             return "arrow.triangle.2.circlepath"
         case .failed:
             return "exclamationmark.triangle"

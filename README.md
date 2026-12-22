@@ -1078,6 +1078,18 @@ conversations.
   another client), the chat leaves **Waiting for permission** and the thread
   decides whether the turn is idle or still running; a failed reply keeps the
   notification instead of clearing it.
+- Returning from the background is seamless: `ConnectionRecovery` treats
+  expected suspension and network failures in the background or within the
+  **8 s** window as quiet, retries automatically and reveals the
+  **Reconectando…** / **Reconnecting…** status instead of a banner. A reconnect
+  banner appears only after **3 attempts** and at least **20 s** of continuous
+  failure, or immediately for 401/403 and non-retryable rejections. The
+  foreground resumes with a fresh stream, resyncs open chats, permissions and
+  catalogues, rebinds the demo **loopback** server and resumes disconnected
+  **terminal** and **SSH** tabs. A background grace target of **25 s**
+  (`opencode.connection.grace`) keeps the connection alive briefly, while the
+  event stream uses `waitsForConnectivity` with shared
+  `HTTPCookieStorage.shared` cookies and `BGAppRefresh` probes.
 
 `Tests/QuackCodeCoreTests/StreamTextTests.swift` covers what the turn adds up
 (deltas are appended in place with the same rule as the merger) and that what
@@ -1173,3 +1185,11 @@ build on the `xcode-27` runner (Xcode 27.1) with `CODE_SIGNING_ALLOWED=NO`.
   `chat.turnToken` increments only on app-initiated turns, so duplicate
   suppression can skip a legitimate relay for a turn driven entirely by another
   client.
+- Background resume is **not guaranteed** to be a continuous background
+  connection: iOS suspends apps and may reclaim sockets, and `BGAppRefresh` is discretionary
+  (earliest **5 min**, often hours or never), so no **APNs** or **silent push**
+  server is used. While unreachable the status may show **Reconectando…** /
+  **Reconnecting…**; an immediate banner uses **No autorizado. Revisa la contraseña en Ajustes.** /
+  **Not authorised. Check the password in Settings.** or a terminal error. No
+  **in-flight** local chat completion is auto-resumed or resent, pending queued
+  prompts are not retried, and a non-retryable error waits for a manual retry.

@@ -702,6 +702,39 @@ publishing runtime.
   `Files/TextLayout.swift`, `Views/LayoutMode.swift`. Run `swift test` from the
   repo root on Linux; excluded Apple-only tests run in macOS CI.
 
+### Sprint 8 — connection survives background/foreground (F9)
+
+Pure `QuackCode/Support/ConnectionRecovery.swift` adds `ConnectionRecovery`,
+`ConnectionErrorClassifier`, phases, actions and retry/reveal rules.
+App-only `BackgroundConnectionProbe` and `NetworkReachability` support the
+existing `BGAppRefreshTask` probe and network regain notification. `AppModel`
+applies recovery actions through `applyRecovery`, implements `resyncAll`,
+`reconcileDemoRuntime` and `resumeTerminals`, observes
+`.backgroundServerReachable`, and exposes `.reconnecting` through
+`ConnectionState` and `RootView` without showing a banner. `EventStream` uses a shared cookie session with `waitsForConnectivity`
+and `HTTPCookieStorage.shared`, typing 401/403 instead of surfacing a message;
+`DemoServer` tracks listener readiness for loopback rebind, `TerminalSession`
+adds `resumeAfterForeground`, `BackgroundPermissionCheck` runs
+`BackgroundConnectionProbe`, and `ChatSessionModel.refresh` keeps transient
+errors quiet. `SelfCheck` adds the background/reconnect check; README and this
+document were updated. No S9/App Store work is included.
+
+Tests and evidence (2026-12-22): `ConnectionRecoveryClassifierTests`,
+`ConnectionRecoveryPhaseTests`, `ConnectionRecoveryFailureTests` and
+`ConnectionRecoverySourceTests` cover the pure policy and source wiring.
+Linux `swift test`: exit 0, **556 tests** (525 prior intact plus 31 new Sprint 8
+tests); `ChangedSwiftParseTests` passes and manual `swiftc -frontend -parse`
+covers **109** parsed Swift files (`100` prior + 2 existing files first
+changed in S8, `TerminalSession.swift` and `BackgroundPermissionCheck.swift`,
++ 7 new files).
+
+Unverified on Linux: real iOS suspension/resume, `beginBackgroundTask duration`
+(target 25 s), `BGAppRefresh timing` (earliest 5 min, iOS decides),
+`waitsForConnectivity`, real device foreground/background transitions,
+demo listener restart after real suspension,
+`SwiftUI compile/runtime`, `SelfCheckTests` runtime, live `DemoServer` sockets
+and `xcodebuild`.
+
 ### Sprint history
 
 - Sprint 1 (2026-12-22): F0 Linux `swift test` lane and F1 composer Return

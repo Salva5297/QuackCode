@@ -1,9 +1,11 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 enum ConnectionState: Equatable {
     case unknown
     case connecting
+    case reconnecting(Int)
     case connected
     case failed(String)
 
@@ -13,6 +15,8 @@ enum ConnectionState: Equatable {
             return L("Sin conectar", "Not connected")
         case .connecting:
             return L("Conectando…", "Connecting…")
+        case .reconnecting:
+            return L("Reconectando…", "Reconnecting…")
         case .connected:
             return L("Conectado", "Connected")
         case .failed(let message):
@@ -24,7 +28,7 @@ enum ConnectionState: Equatable {
         switch self {
         case .connected:
             return .green
-        case .connecting:
+        case .connecting, .reconnecting:
             return .orange
         case .failed:
             return .red
@@ -174,12 +178,17 @@ final class AppModel: ObservableObject {
     /// another tab does not repeat the BFS; reconnecting does sync them again.
     private var subagentSyncs: Set<String> = []
     private var hasLoadedWorkspace = false
-    private var pendingReconnect = false
     private var isConnecting = false
     private var serverDirectoryCache: String?
     /// The failure behind the connection banner, kept so its text follows a
     /// change of language.
     private var connectionFailure: Error?
+    private var recovery = ConnectionRecovery()
+    private var recoveryRetryTask: Task<Void, Never>?
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    private var backgroundGraceTask: Task<Void, Never>?
+    private var recoveryFailure: Error?
+    private var networkReachability: NetworkReachability?
     /// How to say `lastError` again: the failure or the message behind it,
     /// kept so its text follows a change of language too.
     private var lastErrorSource: (() -> String)?
@@ -251,6 +260,30 @@ final class AppModel: ObservableObject {
             guard let sessionID = note.object as? String else { return }
             Task { await self?.openSession(sessionID) }
         }
+
+        // El servidor de fondo ha respondido: si es el activo, se resincroniza
+        // en silencio sin mostrar ningún error.
+        NotificationCenter.default.addObserver(
+            forName: .backgroundServerReachable,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let raw = note.object as? String,
+                  let serverID = UUID(uuidString: raw)
+            else {
+                return
+            }
+            Task { @MainActor [weak self] in
+                guard let self, self.activeServerID == serverID else { return }
+                self.applyRecovery(self.recovery.backgroundProbeSucceeded(at: Date()))
+            }
+        }
+
+        networkReachability = NetworkReachability { [weak self] in
+            guard let self else { return }
+            self.applyRecovery(self.recovery.networkRegained(at: Date()))
+        }
+        networkReachability?.start()
     }
 
     /// Changes the app's language and saves it for the next launch.
@@ -415,16 +448,8 @@ final class AppModel: ObservableObject {
             // A permission may have been answered from a notification while
             // the app was away: the chat cards are brought in line again.
             Task { await refreshChatPermissions() }
-            if isBootstrapped, !isConnecting, connection == .connected, client != nil {
-                // Al volver a la app se abre un flujo nuevo: iOS suspende la
-                // tarea en segundo plano y la conexión puede quedarse a medias
-                // sin avisar, con lo que los eventos no llegaban hasta
-                // reiniciar la app.
-                restartEvents()
-            } else if pendingReconnect || !eventsConnected {
-                pendingReconnect = false
-                Task { await connect() }
-            }
+            applyRecovery(recovery.setPhase(.active, at: Date()))
+
             // The poll of the thread is a task that can be suspended with the
             // app: it is started again for the chats that are still running,
             // so a turn does not stay frozen until the next event.
@@ -438,26 +463,42 @@ final class AppModel: ObservableObject {
             // segunda lectura por si el servidor aún no los había registrado.
             Task { await loadCatalog(force: true) }
             scheduleCatalogRefresh()
-        case .background, .inactive:
-            // On the way out, one last look before iOS suspends the app, and
-            // the background refresh is queued so Permissions are not missed.
+            resumeTerminals()
+            for endpoint in localEndpoints {
+                Task { await refreshLocalModels(endpointID: endpoint.id) }
+            }
+        case .inactive:
             PermissionNotifier.shared.setForeground(false, visibleSessionID: nil)
             TurnNotifier.shared.setForeground(false, visibleSessionID: nil)
             TurnLiveActivity.shared.setForeground(false, visibleSessionID: nil)
-            BackgroundPermissionCheck.schedule()
+            applyRecovery(recovery.setPhase(.inactive, at: Date()))
+        case .background:
+            // On the way out, one last look before iOS suspends the app and
+            // the background refresh is queued through the recovery actions.
+            PermissionNotifier.shared.setForeground(false, visibleSessionID: nil)
+            TurnNotifier.shared.setForeground(false, visibleSessionID: nil)
+            TurnLiveActivity.shared.setForeground(false, visibleSessionID: nil)
+            applyRecovery(recovery.setPhase(.background, at: Date()))
             Task { await PermissionNotifier.shared.pollServer() }
         @unknown default:
             break
         }
     }
 
-    func connect() async {
+    func connect(resettingRecovery: Bool = true) async {
+        if resettingRecovery {
+            recovery.resetBudget()
+            recoveryRetryTask?.cancel()
+            recoveryRetryTask = nil
+        }
+
         // Connecting twice at once (the start, a return to the foreground and
         // the reconnect button) opened two event streams and two polls for the
         // same server, and the app was reading everything twice.
         guard !isConnecting else { return }
 
         guard activeServerID != nil else {
+            recoveryFailure = nil
             connectionFailure = nil
             connection = .unknown
             return
@@ -466,16 +507,18 @@ final class AppModel: ObservableObject {
         isConnecting = true
         defer { isConnecting = false }
 
-        connection = .connecting
+        if resettingRecovery {
+            connection = .connecting
+        }
 
         if isDemoServer {
-            guard let url = await ensureDemoServer() else {
+            guard let url = await ensureDemoServer(reportError: false) else {
                 let failure = MessageError(
                     spanish: "No se pudo iniciar la demo integrada.",
                     english: "Could not start the built-in demo."
                 )
-                connectionFailure = failure
-                connection = .failed(ErrorText.localized(failure))
+                recoveryFailure = failure
+                applyRecovery(recovery.connectionFailed(.offline, at: Date()))
                 return
             }
 
@@ -519,8 +562,8 @@ final class AppModel: ObservableObject {
                 spanish: "La dirección del servidor no es válida. Revísala en Ajustes.",
                 english: "The server address is not valid. Check it in Settings."
             )
-            connectionFailure = failure
-            connection = .failed(ErrorText.localized(failure))
+            recoveryFailure = failure
+            applyRecovery(recovery.connectionFailed(.invalidConfiguration, at: Date()))
             return
         }
 
@@ -530,6 +573,8 @@ final class AppModel: ObservableObject {
             connectionFailure = nil
             connection = .connected
             clearLastError()
+            recoveryFailure = nil
+            applyRecovery(recovery.connectionSucceeded(at: Date()))
         } catch {
             // The server may have stopped asking for a password (for example,
             // when started without OPENCODE_SERVER_PASSWORD). If the saved one
@@ -538,8 +583,11 @@ final class AppModel: ObservableObject {
             if await retryWithoutPasswordIfUnauthorized(error) {
                 return
             }
-            connectionFailure = error
-            connection = .failed(ErrorText.localized(error))
+            recoveryFailure = error
+            applyRecovery(recovery.connectionFailed(
+                ConnectionErrorClassifier.kind(of: error),
+                at: Date()
+            ))
             return
         }
 
@@ -547,6 +595,111 @@ final class AppModel: ObservableObject {
         await loadCatalog(force: true)
         await refreshAll()
         scheduleCatalogRefresh()
+    }
+
+    /// Applies the actions produced by the pure recovery policy. Retry,
+    /// reconnect and resync work is launched in tasks; the UI state is kept
+    /// driven by `recovery.health` and only a revealed failure shows `.failed`.
+    private func applyRecovery(_ actions: [RecoveryAction]) {
+        for action in actions {
+            switch action {
+            case .stayQuiet:
+                break
+            case .retry(let delay):
+                recoveryRetryTask?.cancel()
+                recoveryRetryTask = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    guard let self, !Task.isCancelled else { return }
+                    await self.connect(resettingRecovery: false)
+                }
+            case .restartEventStream:
+                if isDemoServer {
+                    Task { [weak self] in
+                        guard let self, !Task.isCancelled else { return }
+                        let previousBase = self.settings.baseURL
+                        let previousDemoURL = self.demoBaseURL
+                        let ensured = await self.reconcileDemoRuntime()
+                        guard ensured else { return }
+                        if self.settings.baseURL != previousBase
+                            || self.demoBaseURL != previousDemoURL {
+                            await self.connect(resettingRecovery: false)
+                        } else {
+                            self.restartEvents()
+                        }
+                    }
+                } else {
+                    restartEvents()
+                }
+            case .reconnectServer:
+                Task { [weak self] in
+                    guard let self, !Task.isCancelled else { return }
+                    await self.connect(resettingRecovery: false)
+                }
+            case .resyncAll:
+                Task { [weak self] in
+                    guard let self, !Task.isCancelled else { return }
+                    await self.resyncAll()
+                }
+            case .beginBackgroundGrace:
+                beginBackgroundGrace()
+            case .endBackgroundGrace:
+                finishBackgroundGrace()
+            case .scheduleBackgroundRefresh:
+                BackgroundPermissionCheck.schedule()
+            case .clearUserFacingError:
+                connectionFailure = nil
+                if recovery.health == .connected, activeServerID != nil {
+                    connection = .connected
+                }
+            case .showReconnect(let reason):
+                let error: Error
+                if reason == .unauthorized {
+                    error = MessageError(
+                        spanish: "No autorizado. Revisa la contraseña en Ajustes.",
+                        english: "Not authorised. Check the password in Settings."
+                    )
+                } else {
+                    error = recoveryFailure ?? MessageError(
+                        spanish: "No se pudo conectar con el servidor.",
+                        english: "Could not connect to the server."
+                    )
+                }
+                connectionFailure = error
+                connection = .failed(ErrorText.localized(error))
+            }
+        }
+
+        if case .reconnecting(let attempt) = recovery.health {
+            connection = .reconnecting(attempt)
+        }
+    }
+
+    private func beginBackgroundGrace() {
+        guard backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(
+            withName: "opencode.connection.grace"
+        ) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.finishBackgroundGrace()
+            }
+        }
+        backgroundGraceTask?.cancel()
+        backgroundGraceTask = Task { [weak self] in
+            try? await Task.sleep(
+                nanoseconds: UInt64(ConnectionRecovery.backgroundGrace * 1_000_000_000)
+            )
+            guard let self, !Task.isCancelled else { return }
+            self.backgroundGraceTask = nil
+            self.applyRecovery(self.recovery.backgroundGraceExpired(at: Date()))
+        }
+    }
+
+    private func finishBackgroundGrace() {
+        backgroundGraceTask?.cancel()
+        backgroundGraceTask = nil
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
     }
 
     /// Reads the catalogue again a moment after connecting, because a server
@@ -630,6 +783,8 @@ final class AppModel: ObservableObject {
             connectionFailure = nil
             connection = .connected
             clearLastError()
+            recoveryFailure = nil
+            applyRecovery(recovery.connectionSucceeded(at: Date()))
             startEvents(open)
             await refreshAll()
             return true
@@ -839,15 +994,17 @@ final class AppModel: ObservableObject {
             onState: { [weak self] connected, message in
                 guard let self else { return }
 
-                let wasConnected = self.eventsConnected
                 self.eventsConnected = connected
-
-                if connected && !wasConnected {
-                    Task { await self.resyncChats() }
-                }
-
-                if !connected, let error = message {
-                    self.setLastError { ErrorText.localized(error) }
+                if connected {
+                    self.applyRecovery(self.recovery.streamConnected(at: Date()))
+                } else if let error = message {
+                    self.recoveryFailure = error
+                    self.applyRecovery(self.recovery.streamFailed(
+                        ConnectionErrorClassifier.kind(of: error),
+                        at: Date()
+                    ))
+                } else {
+                    self.applyRecovery(self.recovery.streamFailed(.offline, at: Date()))
                 }
             }
         )
@@ -1217,6 +1374,32 @@ final class AppModel: ObservableObject {
         for chat in open
         where chat.status.isRunning || chat.isAwaitingResult || chat.hasPendingSubagents {
             scheduleRefresh(sessionID: chat.sessionID)
+        }
+    }
+
+    /// Full quiet resynchronisation after a stream reconnect or background
+    /// probe success. Local endpoints, demo loopback and terminals are only
+    /// resumed while the app is active.
+    private func resyncAll() async {
+        await resyncChats()
+        await refreshChatPermissions()
+        await loadCatalog(force: true)
+        scheduleCatalogRefresh()
+        if recovery.phase == .active {
+            for endpoint in localEndpoints {
+                await refreshLocalModels(endpointID: endpoint.id)
+            }
+            await reconcileDemoRuntime()
+            resumeTerminals()
+        }
+    }
+
+    private func resumeTerminals() {
+        for session in terminals.values {
+            session.resumeAfterForeground()
+        }
+        for session in sshSessions.values {
+            session.resumeAfterForeground()
         }
     }
 
@@ -2833,6 +3016,11 @@ final class AppModel: ObservableObject {
         catalogRefreshTask?.cancel()
         catalogRefreshTask = nil
         lastCatalogLoad = nil
+        recoveryRetryTask?.cancel()
+        recoveryRetryTask = nil
+        finishBackgroundGrace()
+        recovery = ConnectionRecovery()
+        recoveryFailure = nil
 
         for session in terminals.values {
             session.disconnect()
@@ -2979,9 +3167,49 @@ final class AppModel: ObservableObject {
         activeSection = .work
     }
 
+    /// Rebinds the demo loopback server after suspension and keeps the saved
+    /// demo server/local demo endpoint in step with its new port. A start
+    /// failure during recovery is fed as a quiet `.offline` failure.
+    @discardableResult
+    private func reconcileDemoRuntime() async -> Bool {
+        guard isDemoServer || localEndpoints.contains(where: { $0.isDemo }) else {
+            return false
+        }
+        let previousBase = settings.baseURL
+        guard let url = await ensureDemoServer(reportError: false) else {
+            let failure = MessageError(
+                spanish: "No se pudo iniciar la demo integrada.",
+                english: "Could not start the built-in demo."
+            )
+            recoveryFailure = failure
+            applyRecovery(recovery.connectionFailed(.offline, at: Date()))
+            return false
+        }
+        let base = url.absoluteString
+        if base != previousBase {
+            if isDemoServer {
+                settings.baseURL = base
+                settings.username = "demo"
+                settings.defaultDirectory = DemoServer.projectDirectory
+                settings.filesDirectory = DemoServer.projectDirectory
+                SettingsStorage.save(settings)
+                updateActiveBookmark { bookmark in
+                    bookmark.baseURL = base
+                    bookmark.username = "demo"
+                    bookmark.defaultDirectory = DemoServer.projectDirectory
+                    bookmark.filesDirectory = DemoServer.projectDirectory
+                    bookmark.isDemo = true
+                }
+                moveDemoBrowserTabs(from: previousBase, to: base)
+            }
+            installLocalDemo(baseURL: base)
+        }
+        return true
+    }
+
     /// Starts the demo server on the loopback interface (or reuses the one
     /// already running) and returns its address.
-    private func ensureDemoServer() async -> URL? {
+    private func ensureDemoServer(reportError: Bool = true) async -> URL? {
         let server = demoServer ?? DemoServer()
         demoServer = server
 
@@ -2991,6 +3219,7 @@ final class AppModel: ObservableObject {
             installLocalDemo(baseURL: url.absoluteString)
             return url
         } catch {
+            guard reportError else { return nil }
             let message = ErrorText.localized(error)
             setLastError {
                 L(

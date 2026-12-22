@@ -214,6 +214,17 @@ struct SSEParser {
 /// exponential backoff; on reconnect the model resynchronises the open tabs.
 @MainActor
 final class EventStream {
+    /// One session for every stream: the cookies live in the shared storage
+    /// and the connection waits for connectivity instead of failing while the
+    /// phone changes networks or wakes from the background.
+    private nonisolated(unsafe) static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.waitsForConnectivity = true
+        configuration.httpCookieStorage = .shared
+        configuration.httpShouldSetCookies = true
+        return URLSession(configuration: configuration)
+    }()
+
     private var task: Task<Void, Never>?
 
     /// Starts the stream. `fallback` is the request without a filter, used once
@@ -261,7 +272,7 @@ final class EventStream {
             var connectedAt: Date?
 
             do {
-                let (bytes, response) = try await URLSession.shared.bytes(for: current)
+                let (bytes, response) = try await Self.session.bytes(for: current)
 
                 guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
                     let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -310,10 +321,7 @@ final class EventStream {
                 if case let OpenCodeClientError.http(code, _) = error,
                    code == 401 || code == 403
                 {
-                    await onState(false, MessageError(
-                        spanish: "No autorizado. Revisa la contraseña en Ajustes.",
-                        english: "Not authorised. Check the password in Settings."
-                    ))
+                    await onState(false, OpenCodeClientError.http(code, ""))
                     break
                 }
 
