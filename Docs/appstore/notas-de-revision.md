@@ -28,7 +28,7 @@ from the reviewer:
   OpenCode v2 server on their computer (QR, connect link or URL); that server
   is the user's, so the demo is what lets the app be tested out of the box.
   The demo is clearly marked **Local demo · sample data on your iPhone** and
-  has an **Exit** button.
+  has an **Exit the demo** button.
 
 ## About this app
 
@@ -131,26 +131,27 @@ is not resumed or resent, and queued prompts are not retried.
    `QuackCode/Files/FilePane.swift` for the code viewer with line numbers,
    syntax highlighting and **Copy**; open `README.md` for the Markdown
    preview.
-5. Tap **+ → New browser**. The address field is already filled with the
-   demo page; tap **Open** and then **Try the button** on the page. Settings →
-   **Open the server's web UI** opens the same page.
+5. Tap **+ → New browser**. The address field starts empty with a placeholder;
+   leave it empty and tap **Open** to use the saved server address
+   (`settings.baseURL`), or in the demo tap **Use the demo page** to fill the
+   demo page. Then tap **Try the button** on the page. Settings → **Open the
+   server's web UI** opens the same page.
 6. Tap the list icon in the top bar (**Sessions**): the demo has three
    sessions (**Prepare the 1.0 release**, **Review the README**, **Review in
    parallel**). Open one or long-press to copy its identifier, select several
-   or delete it. The sample parallel session includes a **subagent** child
-   session; live queued prompts and real subagent runs need a real OpenCode
-   server.
-7. Open **Local chat** from the first screen or the demo's sample local model.
-   Send a message: the demo streams an answer and shows **tok/s**, context,
-   elapsed time and local **activity**. The saved sample local conversation and
-   local endpoint are marked as demo data.
+   or delete it. The sample parallel session includes a subagent step; live
+   subagent child sessions need a real OpenCode server.
+7. Open **Chat with a local model** from the first screen or the demo's sample
+   local model. Send a message: the demo streams an answer and shows **tok/s**,
+   context, elapsed time and local **activity**. The saved sample local
+   conversation and local endpoint are marked as demo data.
 8. Open **Harness board** from the **+** menu: it combines the demo OpenCode
    sessions and the local sample conversation. Use **Send to…** from a message
    or answer to send text to a local chat (existing or new), and create a
    **relay** rule to a local target to see a completed turn relayed one hop.
 9. Open **Server** or **Settings** to see **Local demo** and **Exit the
-   demo**. **Exit** leaves the demo and returns to the first screen (or to
-   another server, if one is saved).
+   demo**. **Exit the demo** leaves the demo and returns to the first screen
+   (or to another server, if one is saved).
 10. Voice dictation: tap the microphone in the composer; iOS asks for
     microphone and speech recognition access the first time.
 11. Optional real OpenCode server: on a computer run
@@ -198,7 +199,7 @@ public user-generated content. The privacy policy is at
 
 ## Contact
 
-Salvador González Gerpe — [REDACTED:email]
+Salvador González Gerpe — salgonger1997@gmail.com
 Repository: `https://github.com/Salva5297/QuackCode`.
 
 ## Draft reply in the Resolution Center (if needed)
@@ -240,7 +241,7 @@ Repository: `https://github.com/Salva5297/QuackCode`.
 - **Servidor real opcional**: la app también se conecta al servidor OpenCode
   v2 del ordenador del usuario (QR, enlace de conexión o URL). La demo es lo
   que permite probar la app sin montar nada, y lleva el aviso **Demo local ·
-  datos de ejemplo en tu iPhone** y el botón **Salir**.
+  datos de ejemplo en tu iPhone** y el botón **Salir de la demo**.
 
 ## Sobre esta app
 
@@ -341,21 +342,26 @@ cola no se reintentan.
    `cat README.md` y `swift test`.
 4. Abre la pestaña **Archivos**: `QuackCode/Files/FilePane.swift` se abre en
    el visor y `README.md` en la vista previa.
-5. Pulsa **+ → Nuevo navegador**: el campo ya trae la página de la demo; pulsa
-   **Abrir** y luego **Probar el botón**.
+5. Pulsa **+ → Nuevo navegador**: el campo empieza vacío con un marcador de
+   posición; déjalo vacío y pulsa **Abrir** para usar la dirección del servidor
+   guardada (`settings.baseURL`), o en la demo pulsa **Usar la página de la
+   demo** para rellenar la página de la demo. Luego pulsa **Probar el botón**
+   en la página. Ajustes → **Abrir la web del servidor** abre la misma página.
 6. El icono de lista de la barra superior abre **Sesiones**: hay tres
-   sesiones de ejemplo. La sesión **Review in parallel** incluye una sesión
-   hija de **subagente**; los mensajes en cola y los turnos reales de
-   subagentes necesitan un servidor OpenCode real.
-7. Abre **Chat local** desde la primera pantalla o el modelo local de ejemplo
-   de la demo. Envía un mensaje: la demo transmite la respuesta y muestra
-   **tok/s**, contexto, tiempo y **actividad** local.
+   sesiones de ejemplo. La sesión **Review in parallel** incluye un paso de
+   subagente; las sesiones hijas de subagente en vivo necesitan un servidor
+   OpenCode real.
+7. Abre **Chat con un modelo local** desde la primera pantalla o el modelo
+   local de ejemplo de la demo. Envía un mensaje: la demo transmite la
+   respuesta y muestra **tok/s**, contexto, tiempo y **actividad** local.
 8. Abre **Tablero de arneses** desde el menú **+**: reúne las sesiones demo de
    OpenCode y la conversación local de ejemplo. Usa **Enviar a…** desde un
    mensaje o una respuesta para enviar texto a un chat local, y crea una regla
    de **retransmisión** para ver un turno completado retransmitido en un solo
    salto.
 9. **Servidor** o **Ajustes** muestran **Demo local** y **Salir de la demo**.
+   **Salir de la demo** deja la demo y vuelve a la primera pantalla (o a otro
+   servidor guardado).
 10. El micrófono del compositor dicta un mensaje (pide micrófono y
     reconocimiento de voz la primera vez); el texto se revisa antes de enviar.
 11. Un servidor OpenCode real es necesario para la reconciliación de mensajes
@@ -400,7 +406,7 @@ política de privacidad está en
 
 ## Contacto
 
-Salvador González Gerpe — [REDACTED:email]
+Salvador González Gerpe — salgonger1997@gmail.com
 Repositorio: `https://github.com/Salva5297/QuackCode`.
 
 ## Respuesta para el Centro de Resolución (si hace falta)

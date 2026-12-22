@@ -815,6 +815,18 @@ Xcode 27.1/iOS 27, App Store Connect/`ASC`, export legal answer, OCR/`--shots`
 and `--asc-app`, live guidelines, iPad/iPhone Duo screenshots, simulator/device
 rendering, background timing and VoiceOver/UI. no S10 work is included.
 
+QA fix verification (2026-12-22, S9-E1..S9-E4): both EN/ES review-note contact
+lines now use the actual email from `PRIVACY.md`, and the test reads that
+address from `PRIVACY.md` and asserts the notes share it (red on the old
+placeholder, green after); the demo parallel-session and browser/label wording
+now matches `DemoServer`/visible labels; `AppStoreReadinessSourceTests` was
+hardened with real local-network API/source checks, exact usage-key set
+equality, base Info.plist content checks, case-sensitive subscription/purchase
+tokens, `.xcstrings` scanning and `XCTFail`-safe unwraps. Post-fix scan:
+preflight rerun exit 1 (skill bug), 0 blockers/28 warnings/4 manual, no new
+test findings; Linux lane exit 0, `567` tests, 0 failures; parse `110` files,
+0 failures. Audit evidence is recorded in `Docs/appstore/review-audit.md`.
+
 ### Sprint history
 
 - Sprint 1 (2026-12-22): F0 Linux `swift test` lane and F1 composer Return

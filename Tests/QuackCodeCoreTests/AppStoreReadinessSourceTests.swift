@@ -216,6 +216,21 @@ final class AppStoreReadinessSourceTests: XCTestCase {
         return (year, month, day)
     }
 
+    private func contactEmail(
+        _ text: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> String {
+        let pattern = "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: text, options: [], range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range, in: text) else {
+            XCTFail("No se encontró un correo en el texto", file: file, line: line)
+            return ""
+        }
+        return String(text[range])
+    }
+
     // MARK: - AC2 tests
 
     func testInfoPlistProjectIdentityAndCapabilities() {
@@ -262,21 +277,54 @@ final class AppStoreReadinessSourceTests: XCTestCase {
         XCTAssertEqual(ats["NSAllowsArbitraryLoadsInWebContent"] as? Bool, true)
         XCTAssertNil(ats["NSAllowsArbitraryLoads"], "No debe existir NSAllowsArbitraryLoads global")
 
-        let expectedUsage = [
+        let expectedUsage: Set<String> = [
             "NSCameraUsageDescription",
             "NSMicrophoneUsageDescription",
             "NSSpeechRecognitionUsageDescription",
             "NSLocalNetworkUsageDescription"
         ]
-        let appSwift = fileTexts(under: "QuackCode", extensions: ["swift"]).map(\.text).joined(separator: "\n")
-        for (marker, key) in [
-            (t("AVCapture", "Device"), "NSCameraUsageDescription"),
-            (t("requestRecord", "Permission"), "NSMicrophoneUsageDescription"),
-            (t("SFSpeech", "Recognizer"), "NSSpeechRecognitionUsageDescription"),
-            ("URLSession", "NSLocalNetworkUsageDescription")
+        let usageKeys = Set(info.keys.filter { $0.hasSuffix("UsageDescription") })
+        XCTAssertEqual(usageKeys, expectedUsage)
+        for (file, marker, key) in [
+            (
+                "QuackCode/Views/PairServerSheet.swift",
+                t("AVCapture", "Device", ".request", "Access(for: .video)"),
+                "NSCameraUsageDescription"
+            ),
+            (
+                "QuackCode/Chat/VoiceDictation.swift",
+                t("AVAudio", "Application", ".request", "RecordPermission()"),
+                "NSMicrophoneUsageDescription"
+            ),
+            (
+                "QuackCode/Chat/VoiceDictation.swift",
+                t("SFSpeech", "Recognizer", ".request", "Authorization"),
+                "NSSpeechRecognitionUsageDescription"
+            ),
+            (
+                "QuackCode/Support/NetworkReachability.swift",
+                t("NW", "PathMonitor"),
+                "NSLocalNetworkUsageDescription"
+            ),
+            (
+                "QuackCode/Networking/OpenCodeClient.swift",
+                "URLSession.shared.data(for:",
+                "NSLocalNetworkUsageDescription"
+            ),
+            (
+                "QuackCode/Networking/LocalEndpointClient.swift",
+                "URLSession.shared.bytes(for:",
+                "NSLocalNetworkUsageDescription"
+            ),
+            (
+                "QuackCode/Networking/DemoServer.swift",
+                t("NW", "Listener"),
+                "NSLocalNetworkUsageDescription"
+            )
         ] {
-            XCTAssertTrue(appSwift.contains(marker), "API protegida no encontrada: \(marker)")
-            XCTAssertTrue(expectedUsage.contains(key))
+            let source = read(file)
+            XCTAssertTrue(source.contains(marker), "API protegida no encontrada: \(marker) en \(file)")
+            XCTAssertTrue(usageKeys.contains(key), "Falta \(key) para \(marker)")
             let value = info[key] as? String ?? ""
             XCTAssertGreaterThanOrEqual(value.count, 25, "\(key) debe ser específica")
         }
@@ -316,7 +364,16 @@ final class AppStoreReadinessSourceTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(enValue.count, 25, "\(key) en")
             XCTAssertGreaterThanOrEqual(esValue.count, 25, "\(key) es")
             XCTAssertGreaterThanOrEqual(baseValue.count, 25, "\(key) base")
+            XCTAssertEqual(baseValue, esValue, "\(key) base debe coincidir con la localización española")
         }
+        let baseCamera = (info["NSCameraUsageDescription"] as? String ?? "").lowercased()
+        let baseNetwork = (info["NSLocalNetworkUsageDescription"] as? String ?? "").lowercased()
+        let baseMic = (info["NSMicrophoneUsageDescription"] as? String ?? "").lowercased()
+        let baseSpeech = (info["NSSpeechRecognitionUsageDescription"] as? String ?? "").lowercased()
+        XCTAssertTrue(baseCamera.contains("qr") && (baseCamera.contains("servidor") || baseCamera.contains("opencode")))
+        XCTAssertTrue(baseNetwork.contains("red local") && baseNetwork.contains("servidor"))
+        XCTAssertTrue(baseMic.contains("dict") && baseMic.contains("compositor"))
+        XCTAssertTrue(baseSpeech.contains("iphone") && baseSpeech.contains("idioma"))
 
         let cameraEN = (en["NSCameraUsageDescription"] ?? "").lowercased()
         let cameraES = (es["NSCameraUsageDescription"] ?? "").lowercased()
@@ -338,8 +395,6 @@ final class AppStoreReadinessSourceTests: XCTestCase {
         XCTAssertTrue(speechEN.contains("iphone") && speechEN.contains("language"))
         XCTAssertFalse(speechEN.contains("on-device"))
         XCTAssertTrue(speechES.contains("iphone") && speechES.contains("idioma"))
-        let baseSpeech = (info["NSSpeechRecognitionUsageDescription"] as? String ?? "").lowercased()
-        XCTAssertTrue(baseSpeech.contains("iphone") && baseSpeech.contains("idioma"))
     }
 
     func testIconWidgetAndEntitlementsConsistent() {
@@ -464,9 +519,9 @@ final class AppStoreReadinessSourceTests: XCTestCase {
 
     func testNoTrackingAdsAnalyticsAccountsStoreKitOrAppleSignIn() {
         let shippedFiles = (
-            fileTexts(under: "QuackCode", extensions: ["swift", "plist", "strings", "xcprivacy"]) +
-            fileTexts(under: "QuackCodeWidgets", extensions: ["swift", "plist", "strings", "xcprivacy"]) +
-            fileTexts(under: "TurnActivityKit/Sources", extensions: ["swift", "plist", "strings", "xcprivacy"])
+            fileTexts(under: "QuackCode", extensions: ["swift", "plist", "strings", "xcstrings", "xcprivacy"]) +
+            fileTexts(under: "QuackCodeWidgets", extensions: ["swift", "plist", "strings", "xcstrings", "xcprivacy"]) +
+            fileTexts(under: "TurnActivityKit/Sources", extensions: ["swift", "plist", "strings", "xcstrings", "xcprivacy"])
         ).map(\.text)
         let project = read("QuackCode.xcodeproj/project.pbxproj")
         let package = read("Package.swift")
@@ -487,7 +542,8 @@ final class AppStoreReadinessSourceTests: XCTestCase {
             t("App", "Store.sync"), t("Sub", "scriptions"), t("SignIn", "WithApple"),
             t("ASAuthorization", "AppleID"), t("Authentication", "Services"),
             t("ASAuthorization", "AppleIDProvider"), t("Auth", ".auth"),
-            t("create", "User"), t("sign", "Up("), t("Firebase", "Auth")
+            t("create", "User"), t("sign", "Up("), t("Firebase", "Auth"),
+            t("sub", "scription"), t("Sub", "scription"), t("pur", "chase"), t("Pur", "chase")
         ]
         for token in forbidden {
             XCTAssertFalse(shipped.contains(token), "SDK/API prohibido en fuentes enviadas: \(token)")
@@ -505,7 +561,11 @@ final class AppStoreReadinessSourceTests: XCTestCase {
 
         let notes = read("Docs/appstore/notas-de-revision.md")
         let english = slice(from: "# App Review notes", to: "# Notas en español", in: notes).lowercased()
-        let spanish = String(notes[notes.range(of: "# Notas en español")!.upperBound...]).lowercased()
+        guard let notesSpanish = notes.range(of: "# Notas en español") else {
+            XCTFail("Falta # Notas en español")
+            return
+        }
+        let spanish = String(notes[notesSpanish.upperBound...]).lowercased()
         XCTAssertTrue(english.contains("no account or login"))
         XCTAssertTrue(english.contains("no demo account is required"))
         XCTAssertTrue(spanish.contains("sin cuenta ni inicio de sesión"))
@@ -514,9 +574,9 @@ final class AppStoreReadinessSourceTests: XCTestCase {
 
     func testReleaseHygieneAndNoPermissionSteeringOrDevFiles() {
         let appFiles = (
-            fileTexts(under: "QuackCode", extensions: ["swift", "plist", "strings", "xcprivacy"]) +
-            fileTexts(under: "QuackCodeWidgets", extensions: ["swift", "plist", "strings", "xcprivacy"]) +
-            fileTexts(under: "TurnActivityKit/Sources", extensions: ["swift"])
+            fileTexts(under: "QuackCode", extensions: ["swift", "plist", "strings", "xcstrings", "xcprivacy"]) +
+            fileTexts(under: "QuackCodeWidgets", extensions: ["swift", "plist", "strings", "xcstrings", "xcprivacy"]) +
+            fileTexts(under: "TurnActivityKit/Sources", extensions: ["swift", "xcstrings"])
         )
         let project = read("QuackCode.xcodeproj/project.pbxproj")
         let package = read("Package.swift")
@@ -553,7 +613,7 @@ final class AppStoreReadinessSourceTests: XCTestCase {
 
         let placeholderMarkers = t("\\bTO", "DO\\b|\\bFIX", "ME\\b|\\bTB", "D\\b")
         let softPlaceholders = t("(?i)coming soon|próximamente|proximamente|lorem ipsum")
-        let userFacing = appFiles.filter { ["swift", "plist", "strings"].contains(URL(fileURLWithPath: $0.path).pathExtension.lowercased()) }
+        let userFacing = appFiles.filter { ["swift", "plist", "strings", "xcstrings"].contains(URL(fileURLWithPath: $0.path).pathExtension.lowercased()) }
         for file in userFacing {
             XCTAssertFalse(matches(placeholderMarkers, in: file.text), "Marcador provisional en \(file.path)")
             XCTAssertFalse(matches(softPlaceholders, in: file.text), "Marcador provisional en \(file.path)")
@@ -727,18 +787,35 @@ final class AppStoreReadinessSourceTests: XCTestCase {
     func testAppReviewNotesEnglishSpanishAndCurrentFeatures() {
         let notes = read("Docs/appstore/notas-de-revision.md")
         let english = slice(from: "# App Review notes", to: "# Notas en español", in: notes)
-        let spanish = String(notes[notes.range(of: "# Notas en español")!.upperBound...])
+        guard let notesSpanish = notes.range(of: "# Notas en español") else {
+            XCTFail("Falta # Notas en español")
+            return
+        }
+        let spanish = String(notes[notesSpanish.upperBound...])
         XCTAssertFalse(english.isEmpty)
         XCTAssertFalse(spanish.isEmpty)
 
+        let policy = read("PRIVACY.md")
+        let email = contactEmail(policy)
+        XCTAssertFalse(email.isEmpty)
+        XCTAssertFalse(email.lowercased().contains("redacted"))
+        let normalizedEmail = email.lowercased()
+        let privacy = policy.lowercased()
+        XCTAssertTrue(privacy.contains(normalizedEmail), "PRIVACY.md no contiene el correo de contacto")
+
         let en = english.lowercased().replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
         let es = spanish.lowercased().replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        XCTAssertTrue(en.contains(normalizedEmail), "Notas EN no comparten el correo de PRIVACY.md")
+        XCTAssertTrue(es.contains(normalizedEmail), "Notas ES no comparten el correo de PRIVACY.md")
         for token in [
             "return", "newline", "local models", "local chat", "tok/s", "activity",
             "harness board", "send to…", "relay", "one hop", "queued", "subagent",
             "back to main agent", "background", "foreground", "not guaranteed",
             "continuous background", "bgapprefresh", "5 min", "apns",
             "try the demo", "prepare the 1.0 release", "real opencode server",
+            "subagent step", "live subagent child sessions need a real opencode server",
+            "starts empty", "placeholder", "settings.baseurl", "use the demo page",
+            "exit the demo", "chat with a local model",
             "camera", "microphone", "speech recognition", "local network",
             "notifications", "background fetch", "nsallowslocalnetworking",
             "nsallowsarbitraryloadsinwebcontent", "nsallowsarbitraryloads", "wkwebview",
@@ -746,8 +823,7 @@ final class AppStoreReadinessSourceTests: XCTestCase {
             "no data", "no account", "no login", "demo account", "required",
             "no in-app purchases", "no tracking", "no public user-generated content",
             "about this app", "what makes it different", "4.3", "4.2.6",
-            "salvador gonzález gerpe", "[redacted:email]", "for guideline 5.6",
-            "resolution center"
+            "salvador gonzález gerpe", "for guideline 5.6", "resolution center"
         ] {
             XCTAssertTrue(en.contains(token), "Falta \(token) en notas EN")
         }
@@ -757,6 +833,9 @@ final class AppStoreReadinessSourceTests: XCTestCase {
             "subagente", "volver al agente principal", "segundo plano", "primer plano",
             "no garantiza", "conexión continua", "bgapprefresh", "5 min", "apns",
             "probar la demo", "preparar la release 1.0", "servidor opencode real",
+            "paso de subagente", "sesiones hijas de subagente en vivo necesitan un servidor opencode real",
+            "empieza vacío", "marcador de posición", "settings.baseurl",
+            "usar la página de la demo", "salir de la demo", "chat con un modelo local",
             "cámara", "micrófono", "reconocimiento de voz", "red local", "notificaciones",
             "refresco en segundo plano", "nsallowslocalnetworking",
             "nsallowsarbitraryloadsinwebcontent", "nsallowsarbitraryloads", "wkwebview",
@@ -765,7 +844,7 @@ final class AppStoreReadinessSourceTests: XCTestCase {
             "no hace falta", "sin compras dentro de la app", "sin rastreo",
             "sin contenido público generado por usuarios", "sobre esta app",
             "qué la diferencia", "4.3", "4.2.6", "salvador gonzález gerpe",
-            "[redacted:email]", "para la guía 5.6", "centro de resolución"
+            "para la guía 5.6", "centro de resolución"
         ] {
             XCTAssertTrue(es.contains(token), "Falta \(token) en notas ES")
         }

@@ -87,6 +87,39 @@ kept separate from shipped-app findings below.
   truthful product/compatibility names, not a competing-platform or misleading
   brand claim: **false positive**.
 
+## QA fix verification (2026-12-22, S9-E1..S9-E4)
+
+- **S9-E1 contact email:** `Docs/appstore/notas-de-revision.md` EN and ES
+  contact lines now carry the same actual email address as `PRIVACY.md`
+  (extracted programmatically from `PRIVACY.md`, not a placeholder).
+  `AppStoreReadinessSourceTests.testAppReviewNotesEnglishSpanishAndCurrentFeatures`
+  reads the email from `PRIVACY.md`, rejects a redacted token, and asserts both
+  review-note languages contain that same address so they stay in sync.
+  Red evidence before the doc fix: those two email-sync assertions failed
+  (the old notes had the placeholder); green evidence after the fix: 0
+  failures. The QA-fix test run also failed on the old wording for the parallel
+  session and browser/demo-label assertions before the wording below was
+  corrected.
+- **S9-E2 demo parallel session:** EN/ES now say the sample parallel session
+  includes a subagent step and that live subagent child sessions need a real
+  OpenCode server; it no longer claims the demo seeds a child session.
+- **S9-E3 browser/demo labels:** EN/ES step 5 says the new-browser address field
+  starts empty with a placeholder, empty **Open** uses `settings.baseURL`,
+  **Use the demo page** fills the demo page in the demo; visible labels now use
+  **Exit the demo** / **Salir de la demo** and **Chat with a local model** /
+  **Chat con un modelo local**.
+- **S9-E4 test hardening:** `AppStoreReadinessSourceTests` now associates local
+  network usage with real source/API checks (`NWPathMonitor`, `NWListener`,
+  `URLSession.shared.data(for:)`/`bytes(for:)`), asserts exact usage-key set
+  equality, checks base Info.plist usage content and equality with the Spanish
+  localization, includes case-sensitive subscription/purchase tokens in the
+  forbidden SDK list, scans `.xcstrings` when present, and replaces force
+  unwraps with `XCTFail`-safe guards.
+- Scanner re-run after the test/doc fixes: exact recorded command, exit 1 (same
+  skill exit-code bug), stdout 10606 bytes, JSON summary **0 blockers, 28
+  warnings, 4 manual**, no new test-file findings. Linux lane after fixes:
+  exit 0, **567 tests, 0 failures**; parse **110 files, 0 failures**.
+
 ## Skill limitations and unrun tools
 
 Not run or unavailable in this Linux environment (and not claimed as run):
