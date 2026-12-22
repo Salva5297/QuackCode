@@ -3,6 +3,7 @@ import XCTest
 
 /// The checks the app runs in **Settings → Self-checks** have to pass here too:
 /// they are the same logic.
+#if canImport(Darwin)
 final class SelfCheckTests: XCTestCase {
     func testEveryInternalCheckPasses() {
         let results = SelfCheck.run()
@@ -16,7 +17,22 @@ final class SelfCheckTests: XCTestCase {
         let ids = SelfCheck.run().map(\.id)
         XCTAssertEqual(Set(ids).count, ids.count)
     }
+
+    func testComposerPolicyCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            let check = results.first { $0.name == "Compositor: Return añade línea y la flecha envía" }
+            XCTAssertEqual(check?.passed, true, "Falta la comprobación del compositor en español")
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            let check = results.first { $0.name == "Composer: Return adds a line and the arrow sends" }
+            XCTAssertEqual(check?.passed, true, "Missing composer check in English")
+        }
+    }
 }
+#endif
 
 final class LocalizationTests: XCTestCase {
     func testTranslatesWithCurrentLanguage() {

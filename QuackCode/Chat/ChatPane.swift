@@ -288,6 +288,13 @@ struct ChatPane: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 helpLine(
+                    "return",
+                    app.t(
+                        "Return añade una línea nueva; la flecha de enviar manda el mensaje.",
+                        "Return adds a new line; the send arrow sends the message."
+                    )
+                )
+                helpLine(
                     "person.crop.circle",
                     app.t(
                         "El agente, el modelo y su nivel se eligen en la fila de encima del teclado.",
@@ -803,10 +810,9 @@ struct ChatPane: View {
             }
             .buttonStyle(OCGhostButtonStyle())
             Button("⏎") {
-                sendPrompt()
+                chat.draft = ComposerTextEditing.insertingNewline(into: chat.draft)
             }
             .buttonStyle(OCGhostButtonStyle())
-            .disabled(!canSend)
             Button(app.t("pegar", "paste")) {
                 if let text = UIPasteboard.general.string { chat.draft += text }
             }
@@ -828,7 +834,9 @@ struct ChatPane: View {
                     .foregroundStyle(OCTheme.textPrimary)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .submitLabel(.send)
+                    .submitLabel(.return)
+                    .accessibilityLabel(app.t("Mensaje", "Message"))
+                    .accessibilityIdentifier("chat.composer")
                     .padding(10)
                     .background(
                         RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
@@ -838,9 +846,6 @@ struct ChatPane: View {
                         RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
                             .stroke(OCTheme.borderSoft, lineWidth: 1)
                     )
-                    .onSubmit {
-                        sendPrompt()
-                    }
 
                 // Dictation: the prompt is asked out loud instead of typed,
                 // and what is heard is written in the field above.
@@ -877,6 +882,8 @@ struct ChatPane: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(app.t("Enviar", "Send"))
+                .accessibilityIdentifier("chat.send")
                 .disabled(!canSend)
             }
 
@@ -987,7 +994,7 @@ struct ChatPane: View {
     }
 
     private var canSend: Bool {
-        !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !chat.isSending
+        ComposerTextEditing.canSend(chat.draft) && !chat.isSending
     }
 
     /// The header says the turn's phase, not just "running": it matters

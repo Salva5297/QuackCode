@@ -385,16 +385,18 @@ final class ServerSessionTests: XCTestCase {
     }
 
     func testPermissionDefaultsAndFallbacks() throws {
-        let permission = try XCTUnwrap(PermissionRequest.parse(
-            Fixture.json(#"{"requestID":"perm_2","sessionID":"ses_9"}"#),
-            sessionID: "ses_1"
-        ))
+        try withLanguage(.spanish) {
+            let permission = try XCTUnwrap(PermissionRequest.parse(
+                Fixture.json(#"{"requestID":"perm_2","sessionID":"ses_9"}"#),
+                sessionID: "ses_1"
+            ))
 
-        XCTAssertEqual(permission.id, "perm_2")
-        XCTAssertEqual(permission.sessionID, "ses_9")
-        XCTAssertEqual(permission.action, "acción")
-        XCTAssertTrue(permission.resources.isEmpty)
-        XCTAssertNil(permission.message)
+            XCTAssertEqual(permission.id, "perm_2")
+            XCTAssertEqual(permission.sessionID, "ses_9")
+            XCTAssertEqual(permission.action, "acción")
+            XCTAssertTrue(permission.resources.isEmpty)
+            XCTAssertNil(permission.message)
+        }
 
         XCTAssertNil(PermissionRequest.parse(Fixture.json("{}"), sessionID: "ses_1"))
     }

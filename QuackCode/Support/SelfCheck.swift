@@ -13,6 +13,15 @@ struct SelfCheckResult: Identifiable {
 enum SelfCheck {
     static func run() -> [SelfCheckResult] {
         [
+            check(L("Compositor: Return añade línea y la flecha envía", "Composer: Return adds a line and the arrow sends")) {
+                ComposerKeyPolicy.action(for: .returnKey) == .insertNewline
+                    && ComposerKeyPolicy.action(for: .sendArrow) == .send
+                    && ComposerTextEditing.insertingNewline(into: "") == "\n"
+                    && ComposerTextEditing.insertingNewline(into: "a") == "a\n"
+                    && ComposerTextEditing.insertingNewline(into: "a  ") == "a  \n"
+                    && ComposerTextEditing.canSend("hola\n")
+                    && !ComposerTextEditing.canSend("  \n\t")
+            },
             check(L("Permisos: aviso, decisión y respuesta", "Permissions: alert, decision and reply")) {
                 var store = PermissionAlertStore()
                 let alert = PendingPermissionAlert(

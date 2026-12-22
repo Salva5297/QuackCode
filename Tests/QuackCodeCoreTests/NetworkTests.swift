@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import QuackCodeCore
 
 final class EventRouterTests: XCTestCase {
@@ -147,6 +150,7 @@ final class AddressTextTests: XCTestCase {
     }
 }
 
+#if canImport(Darwin)
 final class TailscaleStatusTests: XCTestCase {
     func testIPv4Range() {
         XCTAssertTrue(TailscaleStatus.isTailscaleAddress("100.64.0.1"))
@@ -179,6 +183,7 @@ final class TailscaleStatusTests: XCTestCase {
         }
     }
 }
+#endif
 
 final class PairingHandshakeTests: XCTestCase {
     func testHasCode() throws {

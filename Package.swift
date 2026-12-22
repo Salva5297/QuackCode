@@ -34,6 +34,7 @@ let coreSources = [
     "Support/ChatMessageCache.swift",
     "Support/ChatScrollPolicy.swift",
     "Support/ColorStyleChoice.swift",
+    "Support/ComposerKeyPolicy.swift",
     "Support/ErrorText.swift",
     "Support/EventStreamBackoff.swift",
     "Support/JSONValue.swift",
@@ -45,6 +46,25 @@ let coreSources = [
     "Terminal/TerminalKeyboardState.swift",
     "Views/LayoutMode.swift"
 ]
+
+#if os(Linux)
+// Files that depend on Apple-only frameworks (or on those files) stay out of
+// the Linux lane. The lists are Linux-only: the macOS/iOS package keeps them.
+let linuxCoreExcluded: Set<String> = [
+    "Files/TextLayout.swift",
+    "Networking/DemoServer.swift",
+    "Networking/TailscaleStatus.swift",
+    "Support/SelfCheck.swift",
+    "Views/LayoutMode.swift"
+]
+let linuxTestExcluded: [String] = [
+    "DemoServerTests.swift",
+    "LayoutModeTests.swift"
+]
+#else
+let linuxCoreExcluded: Set<String> = []
+let linuxTestExcluded: [String] = []
+#endif
 
 let package = Package(
     name: "QuackCode",
@@ -100,14 +120,15 @@ let package = Package(
                 "Views/SettingsView.swift",
                 "Views/TabStripView.swift",
                 "Views/TailscaleStatusRow.swift"
-            ],
-            sources: coreSources,
+            ] + linuxCoreExcluded.sorted(),
+            sources: coreSources.filter { !linuxCoreExcluded.contains($0) },
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(
             name: "QuackCodeCoreTests",
             dependencies: ["QuackCodeCore"],
             path: "Tests/QuackCodeCoreTests",
+            exclude: linuxTestExcluded,
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

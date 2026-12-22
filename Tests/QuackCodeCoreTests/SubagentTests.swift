@@ -275,6 +275,8 @@ final class SubagentMessageIDTests: XCTestCase {
 
         XCTAssertEqual(activity.phase, .waitingSubagents)
         XCTAssertTrue(activity.isActive)
-        XCTAssertEqual(activity.title, "Esperando a los subagentes")
+        withLanguage(.spanish) {
+            XCTAssertEqual(activity.title, "Esperando a los subagentes")
+        }
     }
 }

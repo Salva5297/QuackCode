@@ -123,8 +123,8 @@ struct HelpTopic: Identifiable {
             symbol: "bubble.left.and.text.bubble.right",
             titleES: "La sesión",
             titleEN: "The session",
-            textES: "Cada chat es una sesión del servidor: la conversación vive allí, así que es la misma que ves en el ordenador. «Sesiones» en la barra de arriba abre las que ya existen. La respuesta llega del servidor y se enseña con formato Markdown, en cuanto el servidor cierra el turno, aunque el flujo de eventos se adelante o pierda algún aviso.",
-            textEN: "Each chat is a server session: the conversation lives there, so it is the same one you see on the computer. “Sessions” in the bar above opens the ones that already exist. The answer comes from the server and is shown as Markdown, as soon as the server closes the turn, even if the event stream gets ahead or misses a notice."
+            textES: "Cada chat es una sesión del servidor: la conversación vive allí, así que es la misma que ves en el ordenador. «Sesiones» en la barra de arriba abre las que ya existen. La respuesta llega del servidor y se enseña con formato Markdown, en cuanto el servidor cierra el turno, aunque el flujo de eventos se adelante o pierda algún aviso. En el compositor, Return añade una línea nueva y la flecha de enviar manda el mensaje.",
+            textEN: "Each chat is a server session: the conversation lives there, so it is the same one you see on the computer. “Sessions” in the bar above opens the ones that already exist. The answer comes from the server and is shown as Markdown, as soon as the server closes the turn, even if the event stream gets ahead or misses a notice. In the composer, Return adds a new line and the send arrow sends the message."
         ),
         HelpTopic(
             id: 3,

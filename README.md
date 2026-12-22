@@ -328,7 +328,7 @@ and the server is registered.
 
 Each chat tab is an OpenCode session.
 
-- Type in the bottom composer and press the arrow (or Return) to send.
+- Type in the bottom composer: the arrow sends the message and Return adds a new line.
 - Above the composer, three menus choose what the server uses: **agent**
   (every agent the server publishes: `build`, `plan` and the ones you install,
   with the subagents in a section of their own and **Reload agents** at the

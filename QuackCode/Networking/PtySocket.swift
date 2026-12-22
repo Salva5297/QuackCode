@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Control frame of a persistent PTY (`/api/experimental/persistent-pty`).
 /// On that WebSocket the terminal's bytes travel in binary frames and the

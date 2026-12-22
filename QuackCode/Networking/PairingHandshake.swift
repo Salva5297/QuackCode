@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Redeems an OpenCode connect link
 /// (`https://…/auth/connect/<code>`) for the server's session cookie.

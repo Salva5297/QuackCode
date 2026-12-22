@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Combine)
+import Combine
+#endif
 
 /// A visible row of the file tree: the server entry and its depth, which is
 /// what gives the indentation.
@@ -19,6 +22,7 @@ struct FileTreeRow: Identifiable, Hashable {
 /// after the tree is reset (another server or another root). That way the
 /// section appears instantly with what is already loaded and does not wait for a
 /// huge listing.
+#if canImport(Combine)
 @MainActor
 final class FilesTreeModel: ObservableObject {
     /// Configured root, absolute (`/` or `/home/you/project`). It is also the
@@ -244,3 +248,4 @@ final class FilesTreeModel: ObservableObject {
         return value
     }
 }
+#endif

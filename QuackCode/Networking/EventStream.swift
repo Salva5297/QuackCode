@@ -209,6 +209,7 @@ struct SSEParser {
     }
 }
 
+#if canImport(Darwin)
 /// A single SSE connection for the whole app. If it drops, it retries with
 /// exponential backoff; on reconnect the model resynchronises the open tabs.
 @MainActor
@@ -333,3 +334,4 @@ final class EventStream {
         }
     }
 }
+#endif

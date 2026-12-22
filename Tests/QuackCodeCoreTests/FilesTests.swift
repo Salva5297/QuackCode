@@ -43,6 +43,7 @@ final class FileEntryTests: XCTestCase {
     }
 }
 
+#if canImport(Combine)
 final class FilesTreeModelTests: XCTestCase {
     func testAbsolute() {
         XCTAssertEqual(FilesTreeModel.absolute(""), "/")
@@ -60,7 +61,9 @@ final class FilesTreeModelTests: XCTestCase {
         XCTAssertEqual(FilesTreeModel.key(""), "")
     }
 }
+#endif
 
+#if canImport(CoreGraphics)
 final class TextLayoutTests: XCTestCase {
     func testSplitsEveryLine() {
         let table = TextLayout.table("# Título\n\n```\ncode\n```\ntexto", limit: 4000)
@@ -112,3 +115,4 @@ final class TextLayoutTests: XCTestCase {
         XCTAssertGreaterThan(TextLayout.gutterWidth(for: 1000), TextLayout.gutterWidth(for: 120))
     }
 }
+#endif

@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import QuackCodeCore
 
 final class ConnectionSettingsTests: XCTestCase {
@@ -305,6 +308,7 @@ final class ServerBookmarkTests: XCTestCase {
         XCTAssertEqual(bookmark.displayName, "mac.ts.net")
     }
 
+#if canImport(Network)
     func testDemoFlagDefaultsToFalseAndRoundTrips() throws {
         let id = UUID()
         let legacy = try JSONDecoder().decode(
@@ -326,6 +330,7 @@ final class ServerBookmarkTests: XCTestCase {
         XCTAssertTrue(decoded.isDemo)
         XCTAssertEqual(decoded, demo)
     }
+#endif
 
     func testConnectionSettingsCarryFilesRoot() {
         let bookmark = ServerBookmark(baseURL: "http://x:1", username: "ana", filesDirectory: "/repo")

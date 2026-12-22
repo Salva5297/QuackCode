@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// A failed request's message in the app's language. `URLError` gives its
 /// text in the iPhone's language, not the app's: when the app is in English on
