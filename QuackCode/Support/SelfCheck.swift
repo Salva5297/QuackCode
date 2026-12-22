@@ -963,6 +963,116 @@ enum SelfCheck {
                     text: rendered,
                     origin: LocalMessageOrigin(isHandoff: true, hop: 1)
                 )]
+            },
+            check(L("Arneses: retransmisión y bucle", "Harnesses: relay and loop guard")) {
+                let serverID = UUID(uuidString: "00000000-0000-0000-0000-000000000020")!
+                let source = HandoffSource(
+                    kind: .openCode,
+                    label: "OpenCode · Mac",
+                    title: "Revisar",
+                    serverID: serverID,
+                    sessionID: "s1",
+                    hop: 0
+                )
+                let rule = RelayRule(
+                    id: UUID(uuidString: "00000000-0000-0000-0000-000000000040")!,
+                    source: source,
+                    target: .openCodeNewSession(serverID: serverID, label: "Mac · Revisar"),
+                    includePrompt: true,
+                    isEnabled: true,
+                    createdAt: Date(timeIntervalSince1970: 0),
+                    lastDeliveredTurnKey: nil,
+                    lastDelivery: nil
+                )
+                let turn = RelayTurn(
+                    source: source,
+                    turnKey: "opencode:s1:1",
+                    outcome: .completed,
+                    answer: "hola",
+                    prompt: "pregunta",
+                    now: Date(timeIntervalSince1970: 0)
+                )
+                let decisions = RelayEngine.decisions(turn: turn, rules: [rule])
+                guard let decision = decisions.first else { return false }
+                var deliveredRule = rule
+                deliveredRule.lastDeliveredTurnKey = turn.turnKey
+                var hopped = turn
+                hopped.source.hop = 1
+                var enveloped = turn
+                enveloped.prompt = decision.rendered
+                var empty = turn
+                empty.answer = "  \n "
+                return decisions.count == 1
+                    && decision.ruleID == rule.id
+                    && decision.target == rule.target
+                    && decision.envelope.reason == .relay
+                    && decision.envelope.hop == 1
+                    && RelayEngine.decisions(turn: turn, rules: [deliveredRule]).isEmpty
+                    && RelayEngine.decisions(turn: hopped, rules: [rule]).isEmpty
+                    && RelayEngine.decisions(turn: enveloped, rules: [rule]).isEmpty
+                    && RelayEngine.decisions(turn: empty, rules: [rule]).isEmpty
+            },
+            check(L("Arneses: retransmisión guardada", "Harnesses: relay store")) {
+                let serverID = UUID(uuidString: "00000000-0000-0000-0000-000000000020")!
+                let otherServerID = UUID(uuidString: "00000000-0000-0000-0000-000000000021")!
+                let source = HandoffSource(
+                    kind: .openCode,
+                    label: "OpenCode · Mac",
+                    title: "Revisar",
+                    serverID: serverID,
+                    sessionID: "s1",
+                    hop: 0
+                )
+                let otherSource = HandoffSource(
+                    kind: .openCode,
+                    label: "OpenCode · Linux",
+                    title: "Otra",
+                    serverID: otherServerID,
+                    sessionID: "s2",
+                    hop: 0
+                )
+                let first = RelayRule(
+                    id: UUID(uuidString: "00000000-0000-0000-0000-000000000040")!,
+                    source: source,
+                    target: .openCodeNewSession(serverID: serverID, label: "Mac · Nueva sesión"),
+                    includePrompt: true,
+                    isEnabled: true,
+                    createdAt: Date(timeIntervalSince1970: 0),
+                    lastDeliveredTurnKey: nil,
+                    lastDelivery: nil
+                )
+                let second = RelayRule(
+                    id: UUID(uuidString: "00000000-0000-0000-0000-000000000041")!,
+                    source: source,
+                    target: .openCodeSession(serverID: serverID, sessionID: "s2", label: "Mac · Otra"),
+                    includePrompt: false,
+                    isEnabled: true,
+                    createdAt: Date(timeIntervalSince1970: 0),
+                    lastDeliveredTurnKey: nil,
+                    lastDelivery: nil
+                )
+                let at = Date(timeIntervalSince1970: 10)
+                let delivered = RelayStore.markDelivered(
+                    ruleID: first.id,
+                    turnKey: "opencode:s1:2",
+                    at: at,
+                    in: [first, second]
+                )
+                let failed = RelayStore.markFailed(
+                    ruleID: first.id,
+                    failure: .busy,
+                    at: at.addingTimeInterval(1),
+                    in: delivered
+                )
+                return delivered.count == 2
+                    && delivered[0].lastDeliveredTurnKey == "opencode:s1:2"
+                    && delivered[0].lastDelivery == .delivered(at: at)
+                    && delivered[1] == second
+                    && failed[0].lastDeliveredTurnKey == "opencode:s1:2"
+                    && failed[0].lastDelivery == .failed(at: at.addingTimeInterval(1), failure: .busy)
+                    && failed[1] == second
+                    && RelayStore.rules(for: source, in: failed).count == 2
+                    && RelayStore.rules(for: otherSource, in: failed).isEmpty
             }
         ]
     }

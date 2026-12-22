@@ -205,6 +205,14 @@ struct HelpTopic: Identifiable {
             titleEN: "Harnesses: sending and receiving",
             textES: "En «Enviar a…», en el menú de un mensaje o una respuesta, puedes mandar ese texto a otra conversación de OpenCode (del servidor activo o de otro servidor guardado, sin cambiar de servidor) o a un chat local, existente o nuevo. La hoja enseña una vista previa del sobre y permite incluir la pregunta; elige el destino para enviarlo al momento y ver el resultado y los últimos envíos. No se envían adjuntos ni se reintenta solo.",
             textEN: "In “Send to…”, in a message or answer's menu, you can send that text to another OpenCode conversation (on the active server or another saved server, without switching servers) or to an existing or new local chat. The sheet previews the envelope and lets you include the question; choose a target to send it immediately and see the result and recent handoffs. No attachments are sent and no automatic retry is attempted."
+        ),
+        HelpTopic(
+            id: 13,
+            symbol: "arrow.triangle.2.circlepath",
+            titleES: "Arneses: retransmitir",
+            titleEN: "Harnesses: relaying",
+            textES: "Con «Retransmitir la respuesta» en un chat de OpenCode o local puedes guardar reglas para que la respuesta final de un turno completado se envíe sola a otro destino, con la pregunta si quieres. Cada regla se activa o pausa y admite un solo salto: lo que llega por un envío no se retransmite solo; los turnos fallidos o detenidos no se envían.",
+            textEN: "With “Relay the answer” in an OpenCode or local chat you can save rules so a completed turn’s final answer is sent to another target automatically, with the question if you want. Each rule can be enabled or paused and allows one hop: anything received through a handoff is not relayed again; failed or stopped turns are not sent."
         )
     ]
 }

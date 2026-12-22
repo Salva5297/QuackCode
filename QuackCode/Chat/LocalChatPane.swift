@@ -10,6 +10,7 @@ struct LocalChatPane: View {
     @StateObject private var voice = VoiceDictation()
     @State private var showModelInfo = false
     @State private var showActivity = false
+    @State private var showRelay = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,6 +35,9 @@ struct LocalChatPane: View {
         }
         .sheet(item: $app.handoffRequest) { request in
             HandoffSheet(request: request)
+        }
+        .sheet(isPresented: $showRelay) {
+            RelaySheet(source: relaySource)
         }
     }
 
@@ -327,6 +331,20 @@ struct LocalChatPane: View {
             Spacer()
 
             Button {
+                showRelay = true
+            } label: {
+                Image(systemName: "arrowshape.turn.up.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(relayRuleCount > 0 ? OCTheme.accent : OCTheme.textSecondary)
+                    .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(OCGhostButtonStyle())
+            .accessibilityLabel(app.t("Retransmitir la respuesta", "Relay the answer"))
+            .accessibilityValue(relayRuleCount > 0 ? app.t("\(relayRuleCount) reglas activas", "\(relayRuleCount) active rules") : "")
+            .accessibilityIdentifier("local.relay")
+
+            Button {
                 showModelInfo = true
             } label: {
                 Image(systemName: "info.circle")
@@ -355,6 +373,26 @@ struct LocalChatPane: View {
         .padding(.vertical, 5)
         .background(OCTheme.canvas)
         .overlay(alignment: .top) { OCDivider() }
+    }
+
+    private var relaySource: HandoffSource {
+        HandoffSource(
+            kind: .localModel,
+            label: HarnessBoardBuilder.localLabel(
+                endpointName: chat.endpoint?.displayName ?? app.t("Servidor no guardado", "Server not saved"),
+                kind: chat.endpoint?.kind ?? .openAICompatible
+            ),
+            title: chat.conversation.displayTitle,
+            serverID: nil,
+            sessionID: nil,
+            endpointID: chat.conversation.endpointID,
+            conversationID: chat.conversation.id,
+            hop: 0
+        )
+    }
+
+    private var relayRuleCount: Int {
+        RelayStore.rules(for: relaySource, in: app.relayRules).filter(\.isEnabled).count
     }
 
     private var modelMenu: some View {

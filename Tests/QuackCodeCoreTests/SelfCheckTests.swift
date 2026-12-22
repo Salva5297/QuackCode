@@ -181,6 +181,36 @@ final class SelfCheckTests: XCTestCase {
             )
         }
     }
+
+    func testRelayChecksArePresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Arneses: retransmisión y bucle" }?.passed,
+                true,
+                "Falta la comprobación de retransmisión y bucle"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Arneses: retransmisión guardada" }?.passed,
+                true,
+                "Falta la comprobación de retransmisión guardada"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Harnesses: relay and loop guard" }?.passed,
+                true,
+                "Missing relay and loop guard check"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Harnesses: relay store" }?.passed,
+                true,
+                "Missing relay store check"
+            )
+        }
+    }
 }
 #endif
 

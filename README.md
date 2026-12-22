@@ -849,6 +849,32 @@ or API keys). Empty targets offer **Añadir servidor local…** /
 retry, no thread merge, no session fetch from other OpenCode servers and no
 delivery receipt in the source conversation.
 
+### Retransmitir al terminar / Relay when finished
+
+Each OpenCode or local chat can store relay rules from the **Retransmitir la
+respuesta** / **Relay the answer** button in its config row. When a completed
+main turn finishes on OpenCode, or a local turn ends as completed, the final
+answer is sent to the chosen targets once, with the optional question, through
+the same handoff envelope and delivery path as **Enviar a…**. One hop only:
+rules do not forward answers received through a handoff, and failed, stopped,
+subagent, compaction or timed-out turns are not relayed. OpenCode relay requires
+the last message to be an assistant answer with no compaction and no
+`chat.lastError`; compaction completion is skipped by the
+`last.compaction == nil` guard and the timeout or failed refresh is skipped by
+the `chat.lastError == nil` guard. The sheet shows each rule’s last status and
+lets you add or remove targets; failed deliveries are recorded on the rule and
+no automatic retry is attempted.
+
+API assumptions and Known limitations: relay rules are stored in
+`opencode.relays.v1` (UserDefaults JSON), relay delivery reuses the handoff
+delivery path and never switches servers, and only one hop is allowed. No
+multi-hop chains, task graphs, decision gates, fan-in, scheduled runs, retry
+with backoff, subagent-result relay or delivery receipt in the source chat are
+implemented. Known limitation for external clients: `chat.turnToken` increments
+only on app-initiated sends, compaction or `markTurnStarted`, so an OpenCode
+turn driven entirely by another client can reuse a token and the duplicate
+guard may suppress a legitimate relay.
+
 ## Architecture
 
 ```
@@ -1118,3 +1144,11 @@ build on the `xcode-27` runner (Xcode 27.1) with `CODE_SIGNING_ALLOWED=NO`.
   and does not run the user's code. A real server is still needed for real work.
 - The simulator camera does not read QR codes: in the simulator use **Manual**,
   **Paste link** or **From photo**.
+- Relay rules are one-hop and fire only on completed main turns; failed,
+  stopped, subagent, compaction and timed-out turns are skipped by the
+  `last.compaction == nil` and `chat.lastError == nil` guards. Failed refresh
+  and compaction/no-answer skips are intentional; no automatic retry,
+  background queue or source-chat receipt exists. For external clients,
+  `chat.turnToken` increments only on app-initiated turns, so duplicate
+  suppression can skip a legitimate relay for a turn driven entirely by another
+  client.

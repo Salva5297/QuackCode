@@ -271,4 +271,108 @@ extension AppModel {
         HandoffLog.save(handoffs)
         return record
     }
+
+    // MARK: - Relay on finish
+
+    @MainActor
+    func scheduleOpenCodeRelays(chat: ChatSessionModel, turnToken: Int) {
+        guard let last = chat.messages.last, last.role == .assistant, last.compaction == nil, chat.lastError == nil else { return }
+        let answer = last.blocks.isEmpty ? last.text : last.answer
+        let prompt = chat.messages.last(where: { $0.role == .user })?.text
+        let source = HandoffSource(
+            kind: .openCode,
+            label: HarnessBoardBuilder.openCodeLabel(
+                serverName: activeBookmark?.displayName ?? t("Servidor", "Server")
+            ),
+            title: visibleTitle(for: chat),
+            serverID: activeServerID,
+            sessionID: chat.sessionID,
+            endpointID: nil,
+            conversationID: nil,
+            hop: HandoffFormatter.containsEnvelope(prompt ?? "") ? 1 : 0
+        )
+        let turn = RelayTurnBuilder.openCode(
+            source: source,
+            sessionID: chat.sessionID,
+            turnToken: turnToken,
+            outcome: .completed,
+            answer: answer,
+            prompt: prompt
+        )
+        Task { [weak self] in
+            await self?.runRelays(for: turn)
+        }
+    }
+
+    @MainActor
+    func scheduleLocalRelays(_ end: LocalTurnEnd) {
+        let conversation = localConversations.first { $0.id == end.conversationID }
+        let endpoint = conversation.flatMap { conversation in
+            localEndpoints.first { $0.id == conversation.endpointID }
+        }
+        guard let assistantMessageID = end.assistantMessageID else { return }
+        let source = HandoffSource(
+            kind: .localModel,
+            label: HarnessBoardBuilder.localLabel(
+                endpointName: endpoint?.displayName ?? t("Servidor no guardado", "Server not saved"),
+                kind: endpoint?.kind ?? .openAICompatible
+            ),
+            title: conversation?.displayTitle ?? t("Chat local", "Local chat"),
+            serverID: nil,
+            sessionID: nil,
+            endpointID: conversation?.endpointID,
+            conversationID: end.conversationID,
+            hop: 0
+        )
+        let outcome: RelayOutcome
+        switch end.outcome {
+        case .completed:
+            outcome = .completed
+        case .failed:
+            outcome = .failed
+        case .stopped:
+            outcome = .stopped
+        }
+        let turn = RelayTurnBuilder.local(
+            source: source,
+            conversationID: end.conversationID,
+            assistantMessageID: assistantMessageID,
+            outcome: outcome,
+            answer: end.assistantText,
+            prompt: end.userPrompt,
+            promptOrigin: end.origin
+        )
+        Task { [weak self] in
+            await self?.runRelays(for: turn)
+        }
+    }
+
+    @MainActor
+    func runRelays(for turn: RelayTurn) async {
+        let decisions = RelayEngine.decisions(turn: turn, rules: relayRules)
+        for decision in decisions {
+            let record = await deliverHandoff(
+                envelope: decision.envelope,
+                rendered: decision.rendered,
+                to: decision.target,
+                targetLabel: decision.target.label
+            )
+            if record.status == .delivered {
+                relayRules = RelayStore.markDelivered(
+                    ruleID: decision.ruleID,
+                    turnKey: turn.turnKey,
+                    at: Date(),
+                    in: relayRules
+                )
+            } else {
+                relayRules = RelayStore.markFailed(
+                    ruleID: decision.ruleID,
+                    failure: record.failure ?? .unreachable,
+                    at: Date(),
+                    in: relayRules
+                )
+            }
+            RelayStore.save(relayRules)
+        }
+    }
 }

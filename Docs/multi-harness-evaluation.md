@@ -569,6 +569,64 @@ panel shows when no enabled options. S6 can reuse Codable `HandoffSource`/
 `onTurnEnd` are untouched. No `RelayRule`, `RelayEngine`, relay UI or relay
 logic was added in S5.
 
+### Sprint 6 — relay on finish + evaluation close-out (F6)
+
+Pure `QuackCode/Models/RelayModels.swift` and `QuackCode/Support/RelayEngine.swift`
+(shared `coreSources`) add `RelayOutcome`, `RelayTurn`, `RelayDeliveryStatus`,
+`RelayRule`, `RelayDecision`, `RelayEngine`, `RelayStore` (`opencode.relays.v1`,
+upsert/remove/rules/mark delivered/failed) and typed `RelayTurnBuilder`;
+`Views/RelaySheet.swift` is app-only in the shared exclude. `AppModel` loads
+`relayRules`; `announceTurnEnd` calls internal `scheduleOpenCodeRelays` only when
+`outcome == .finished`, with the sound current-turn guard
+`guard let last = chat.messages.last, last.role == .assistant, last.compaction == nil, chat.lastError == nil else { return }`
+and synchronous token capture; `AppModel+Local` `onTurnEnd` calls both
+`recordLocalTurnEnd` and `scheduleLocalRelays`. `runRelays` reuses
+`deliverHandoff`, marks delivered/failed per rule, persists, isolates failures,
+never calls `switchServer`. ChatPane/LocalChatPane add 44 pt relay buttons
+(`relay.button`, `local.relay`) and `RelaySheet`; HelpSheet topic 13, SelfCheck
+checks and SelfCheckTests method, README and this final evaluation document were
+updated. No S7–S9 features, no relay multi-hop/task graphs/decision gates/fan-in/
+scheduled/retry/subagent-result logic were added.
+
+Tests and evidence (2026-12-22):
+
+- `RelayEngineTests` (5): all decision guards (disabled, failed/stopped,
+  nil/whitespace answer, duplicate lastDeliveredTurnKey, hop > 0, envelope
+  prompt), kind+ids identity matching with differing label/title/hop, decision
+  fields (`reason == .relay`, `hop == 1`, fixed `createdAt`, rendered equals
+  `HandoffFormatter.render`), `includePrompt`, multiple-rule order, typed
+  `RelayTurnBuilder.openCode`/`.local` turnKeys and hop rules.
+- `RelayStoreTests` (5): key `opencode.relays.v1`, load/save round-trip, upsert
+  replace in place/append, remove, `rules(for:)` identity matching including
+  differing label/title/hop, `markDelivered`/`markFailed` only target rule and
+  lastDeliveredTurnKey preservation, Codable round-trips for rules/status/
+  targets/sources.
+- `RelaySourceTests` (4): AC3–AC6 source checks for hooks (`scheduleOpenCodeRelays`
+  guard with `last.compaction == nil` and `chat.lastError == nil`, synchronous
+  `chat.turnToken`, local closure/guard/source expressions, `runRelays`/
+  `deliverHandoff`/mark persistence/no `switchServer`), 44 pt pane buttons,
+  full RelaySheet tokens/copy/theme/identifiers/empty-enabled condition/load and
+  onDismiss reload, SelfCheck fixture slices and SelfCheckTests four passed
+  assertions inside class before `#endif` (existing 6/8/2 unchanged), HelpSheet
+  13, README tokens, retained evaluation tokens, Package.swift and non-goal
+  naming-only scan on non-test S5/S6 Swift sources (excluding tests/docs).
+- `swift test` via configured runner from repo root: **exit 0, 502 tests, 0
+  failures** (488 prior intact + 14 new Linux tests). `ChangedSwiftParseTests`
+  passes; manual `swiftc -frontend -parse` on all **91** changed/new Swift files
+  vs `9d6d2f3` (85 prior + 6 new): exit 0.
+
+Limitations and final notes: compaction completion is skipped by
+`last.compaction == nil` and the 20 s timeout or failed refresh is skipped by
+`chat.lastError == nil` (successful refresh clears `lastError`); failed refresh
+and compaction/no-answer skips are intentional. Known limitation: OpenCode
+`chat.turnToken` increments only on app-initiated/compact/markTurnStarted turns,
+so a turn driven entirely by another client may reuse a token and duplicate
+suppression can skip a legitimate relay. Other unverified areas: iOS/SwiftUI/
+AppModel/RelaySheet runtime, 44 pt layout and explicit visual review of the
+ChatPane configBar height exception, VoiceOver, sheet detents, nested
+`RelaySheet → LocalServersSheet` reload, live OpenCode/local relay delivery,
+Keychain, `SelfCheckTests` runtime and `xcodebuild`. No S7–S9 claims.
+
 ### What cannot be verified here
 
 - `xcodebuild` / iOS compile and typecheck of SwiftUI and `AppModel` files.
@@ -587,6 +645,14 @@ logic was added in S5.
   the source check in `ComposerSourceTests`; macOS CI runs the runtime check.
 - `swiftc -frontend -parse` catches syntax only; `ChangedSwiftParseTests` makes
   the parse run reproducible from `run_tests`.
+- Sprint 6 app-only relay layer (`RelaySheet`, `AppModel` relay hooks,
+  `AppModel+Harnesses`/`AppModel+Local` delivery) is source-checked and
+  syntax-parsed only on Linux; runtime, live delivery and visual review remain
+  unverified. Excluded Linux tests/files: `DemoServerTests.swift`,
+  `LayoutModeTests.swift`, `SelfCheckTests` (inside `#if canImport(Darwin)`),
+  and core files `DemoServer.swift`, `TailscaleStatus.swift`, `SelfCheck.swift`,
+  `Files/TextLayout.swift`, `Views/LayoutMode.swift`. Run `swift test` from the
+  repo root on Linux; excluded Apple-only tests run in macOS CI.
 
 ### Sprint history
 
@@ -615,3 +681,7 @@ logic was added in S5.
   and local chats, with envelope, target directory, inline result/log, demo-aware
   local delivery and cancellation-preserving OpenCode client. 488 tests pass on
   Linux (23 new); parse check exit 0 on 85 files; no S6 relay UI/logic added.
+- Sprint 6 (2026-12-22): F6 relay on finish (rules, engine loop guard, store,
+  typed turn builder, OpenCode/local hooks, RelaySheet/pane buttons, SelfCheck,
+  HelpSheet 13, README/final evaluation). 502 tests pass on Linux (14 new);
+  parse check exit 0 on 91 files; no S7–S9 features added.

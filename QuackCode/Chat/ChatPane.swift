@@ -23,6 +23,7 @@ struct ChatPane: View {
     @State private var isAtBottom = true
     /// The help sheet: what each thing in the app is for.
     @State private var showHelp = false
+    @State private var showRelay = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,6 +69,9 @@ struct ChatPane: View {
         }
         .sheet(item: $app.handoffRequest) { request in
             HandoffSheet(request: request)
+        }
+        .sheet(isPresented: $showRelay) {
+            RelaySheet(source: relaySource)
         }
     }
 
@@ -416,6 +420,20 @@ struct ChatPane: View {
             modelMenu
             variantMenu
 
+            Button {
+                showRelay = true
+            } label: {
+                Image(systemName: "arrowshape.turn.up.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(relayRuleCount > 0 ? OCTheme.accent : OCTheme.textSecondary)
+                    .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(OCGhostButtonStyle())
+            .accessibilityLabel(app.t("Retransmitir la respuesta", "Relay the answer"))
+            .accessibilityValue(relayRuleCount > 0 ? app.t("\(relayRuleCount) reglas activas", "\(relayRuleCount) active rules") : "")
+            .accessibilityIdentifier("relay.button")
+
             Spacer(minLength: 0)
 
             if chat.isSwitching {
@@ -447,6 +465,25 @@ struct ChatPane: View {
         // abrir el chat se vuelve a leer el catálogo (con tope de tiempo, no
         // se pide para cada pestaña).
         .task { await app.loadCatalog() }
+    }
+
+    private var relaySource: HandoffSource {
+        HandoffSource(
+            kind: .openCode,
+            label: HarnessBoardBuilder.openCodeLabel(
+                serverName: app.activeBookmark?.displayName ?? app.t("Servidor", "Server")
+            ),
+            title: app.visibleTitle(for: chat),
+            serverID: app.activeServerID,
+            sessionID: chat.sessionID,
+            endpointID: nil,
+            conversationID: nil,
+            hop: 0
+        )
+    }
+
+    private var relayRuleCount: Int {
+        RelayStore.rules(for: relaySource, in: app.relayRules).filter(\.isEnabled).count
     }
 
     @ViewBuilder

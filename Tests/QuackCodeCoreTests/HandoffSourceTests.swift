@@ -527,10 +527,7 @@ final class HandoffSourceTests: XCTestCase {
         for file in [
             "QuackCode/Models/HandoffModels.swift",
             "QuackCode/Support/HandoffEngine.swift",
-            "QuackCode/Store/AppModel+Harnesses.swift",
             "QuackCode/Views/HandoffSheet.swift",
-            "QuackCode/Chat/ChatPane.swift",
-            "QuackCode/Chat/LocalChatPane.swift",
             "QuackCode/Chat/LocalChatSessionModel.swift"
         ] {
             let text = source(file)

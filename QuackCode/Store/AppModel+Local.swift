@@ -307,6 +307,7 @@ extension AppModel {
         }
         session.onTurnEnd = { [weak self] end in
             self?.recordLocalTurnEnd(end)
+            self?.scheduleLocalRelays(end)
         }
         localChats[conversationID] = session
 

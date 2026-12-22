@@ -91,6 +91,7 @@ final class AppModel: ObservableObject {
     @Published var localRuns: [LocalRunRecord] = []
     @Published var handoffRequest: HandoffRequest?
     @Published var handoffs: [HandoffRecord] = []
+    @Published var relayRules: [RelayRule] = []
     var lastLocalSelection: LocalSelection?
     @Published var browsers: [UUID: BrowserModel] = [:]
     @Published var files: [UUID: FileDocument] = [:]
@@ -229,6 +230,7 @@ final class AppModel: ObservableObject {
         self.localConversations = LocalConversationStore.load()
         self.localRuns = LocalRunLog.load()
         self.handoffs = HandoffLog.load()
+        self.relayRules = RelayStore.load()
         self.lastLocalSelection = LocalSelectionStore.load()
         Task { [weak self] in
             guard let self else { return }
@@ -1772,6 +1774,9 @@ final class AppModel: ObservableObject {
             chatTitle: visibleTitle(for: chat),
             outcome: outcome
         )
+        if outcome == .finished {
+            scheduleOpenCodeRelays(chat: chat, turnToken: chat.turnToken)
+        }
     }
 
     func updateBrowserTab(id: UUID, url: String, title: String) {
