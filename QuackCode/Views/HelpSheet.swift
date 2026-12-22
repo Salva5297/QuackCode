@@ -197,6 +197,14 @@ struct HelpTopic: Identifiable {
             titleEN: "Harness board",
             textES: "El tablero reúne en una sola lista las conversaciones abiertas del servidor OpenCode activo y todas las conversaciones de modelos locales, con lo que necesita tu atención primero: permisos pendientes, trabajo en marcha, respuestas sin leer, errores y chats en espera. Toca una fila para abrir o enfocar su pestaña; desde el menú «+» o desde la pantalla sin pestañas puedes abrirlo. No consulta los demás servidores guardados.",
             textEN: "The board brings together in one list the active OpenCode server's open chats and every local-model conversation, with what needs your attention first: pending permissions, running work, unread answers, failures and idle chats. Tap a row to open or focus its tab; open it from the “+” menu or the no-tabs screen. It does not query the other saved servers."
+        ),
+        HelpTopic(
+            id: 12,
+            symbol: "arrowshape.turn.up.right",
+            titleES: "Arneses: enviar y recibir",
+            titleEN: "Harnesses: sending and receiving",
+            textES: "En «Enviar a…», en el menú de un mensaje o una respuesta, puedes mandar ese texto a otra conversación de OpenCode (del servidor activo o de otro servidor guardado, sin cambiar de servidor) o a un chat local, existente o nuevo. La hoja enseña una vista previa del sobre y permite incluir la pregunta; elige el destino para enviarlo al momento y ver el resultado y los últimos envíos. No se envían adjuntos ni se reintenta solo.",
+            textEN: "In “Send to…”, in a message or answer's menu, you can send that text to another OpenCode conversation (on the active server or another saved server, without switching servers) or to an existing or new local chat. The sheet previews the envelope and lets you include the question; choose a target to send it immediately and see the result and recent handoffs. No attachments are sent and no automatic retry is attempted."
         )
     ]
 }

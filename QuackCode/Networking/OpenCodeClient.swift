@@ -145,6 +145,8 @@ struct OpenCodeClient {
             return data
         } catch let error as OpenCodeClientError {
             throw error
+        } catch let error as CancellationError {
+            throw error
         } catch {
             if let urlError = error as? URLError {
                 if urlError.code == .cancelled {

@@ -32,6 +32,9 @@ struct LocalChatPane: View {
         .sheet(isPresented: $showActivity) {
             LocalActivitySheet()
         }
+        .sheet(item: $app.handoffRequest) { request in
+            HandoffSheet(request: request)
+        }
     }
 
     // MARK: - Header
@@ -254,7 +257,7 @@ struct LocalChatPane: View {
                     emptyState
                 } else {
                     ForEach(chat.conversation.messages) { message in
-                        LocalChatMessageRow(message: message)
+                        LocalChatMessageRow(message: message, conversationID: chat.conversation.id)
                     }
                     if chat.isGenerating {
                         if !chat.streamingText.isEmpty || !chat.streamingReasoning.isEmpty {
@@ -611,6 +614,7 @@ struct LocalChatPane: View {
 private struct LocalChatMessageRow: View {
     @EnvironmentObject private var app: AppModel
     let message: LocalMessage
+    let conversationID: UUID
 
     var body: some View {
         if message.role == .user {
@@ -626,11 +630,7 @@ private struct LocalChatMessageRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contextMenu {
-                Button(app.t("Copiar", "Copy")) {
-                    UIPasteboard.general.string = message.text
-                }
-            }
+            .contextMenu { messageMenu }
         } else {
             HStack(alignment: .top, spacing: 10) {
                 Rectangle()
@@ -663,12 +663,54 @@ private struct LocalChatMessageRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contextMenu {
-                Button(app.t("Copiar", "Copy")) {
-                    UIPasteboard.general.string = message.text
-                }
+            .contextMenu { messageMenu }
+        }
+    }
+
+    @ViewBuilder
+    private var messageMenu: some View {
+        Button(app.t("Copiar", "Copy")) {
+            UIPasteboard.general.string = message.text
+        }
+        if message.role == .user || message.role == .assistant {
+            Button {
+                app.beginHandoff(
+                    source: handoffSource,
+                    body: message.text,
+                    prompt: message.role == .assistant
+                        ? HandoffComposer.prompt(before: message.id, in: conversation?.messages ?? [])
+                        : nil
+                )
+            } label: {
+                Label(app.t("Enviar a…", "Send to…"), systemImage: "arrowshape.turn.up.right")
             }
         }
+    }
+
+    private var conversation: LocalConversation? {
+        app.localConversations.first { $0.id == conversationID } ?? app.localChats[conversationID]?.conversation
+    }
+
+    private var endpoint: LocalEndpoint? {
+        conversation.flatMap { conversation in
+            app.localEndpoints.first { $0.id == conversation.endpointID }
+        }
+    }
+
+    private var handoffSource: HandoffSource {
+        HandoffSource(
+            kind: .localModel,
+            label: HarnessBoardBuilder.localLabel(
+                endpointName: endpoint?.displayName ?? app.t("Servidor no guardado", "Server not saved"),
+                kind: endpoint?.kind ?? .openAICompatible
+            ),
+            title: conversation?.displayTitle ?? app.t("Chat local", "Local chat"),
+            serverID: nil,
+            sessionID: nil,
+            endpointID: conversation?.endpointID,
+            conversationID: conversationID,
+            hop: 0
+        )
     }
 }
 

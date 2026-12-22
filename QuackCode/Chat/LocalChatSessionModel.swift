@@ -114,18 +114,20 @@ final class LocalChatSessionModel: ObservableObject {
     }
 
     /// S5 handoff hook: starts a turn from another harness.
-    func receiveHandoff(text: String, origin: LocalMessageOrigin, now: Date = Date()) {
-        guard !engine.isGenerating else { return }
+    @discardableResult
+    func receiveHandoff(text: String, origin: LocalMessageOrigin, now: Date = Date()) -> Bool {
+        guard !engine.isGenerating else { return false }
         if let failure = preflightFailure() {
             syncFromEngine()
             self.failure = failure
             isGenerating = false
-            return
+            return false
         }
-        guard engine.beginTurn(prompt: text, now: now, origin: origin) else { return }
+        guard engine.beginTurn(prompt: text, now: now, origin: origin) else { return false }
         syncFromEngine()
         onChange?(engine.conversation)
         startStreaming()
+        return true
     }
 
     private func preflightFailure() -> LocalChatFailure? {

@@ -499,6 +499,76 @@ missing endpoint is `.failed` in the board (`endpoint == nil`) and shows
 the board and swaps to `LocalServersSheet` through `RootView.openLocalChatEntry`
 when no endpoint exists, which remains unverified on Linux.
 
+### Sprint 5 — handoff "Send to…" (F5)
+
+Pure `QuackCode/Models/HandoffModels.swift` and
+`QuackCode/Support/HandoffEngine.swift` (in shared `coreSources`, conditional
+`FoundationNetworking` import for `URLError`) add `HandoffSource` (with optional
+id defaults), `HandoffTarget.label`, `HandoffFormatter`, `HandoffComposer`,
+`HandoffTargetDirectory`, `HandoffDeliveryPlanner`, `HandoffFailureMapper` and
+`HandoffLog`. App-only `Store/AppModel+Harnesses.swift` (plus
+`HandoffRequest: Identifiable, Equatable`) and `Views/HandoffSheet.swift` are in
+the shared `Package.swift` exclude, Linux lists untouched. `AppModel` adds
+published `handoffRequest`/`handoffs` and internal `scheduleRefresh`;
+`LocalChatSessionModel.receiveHandoff` returns `Bool`; `OpenCodeClient.send`
+preserves raw cancellation; `ChatPane`/`LocalChatPane` add user/assistant Send
+to… menus (Copy preserved, tool/system Copy only) and `.sheet(item:)`;
+`HelpSheet` topic 12, SelfCheck entries, SelfCheckTests new method, README and
+this document were updated.
+
+Tests and evidence (2026-12-22):
+
+- `HandoffFormatterTests` (5): hop/prompt/verbatim/escaping; exact render
+  literals for prompt-present and prompt-nil; parse round-trip, CRLF, leading
+  whitespace, unknown/duplicate header keys and invalid/trailing cases;
+  escaping-before-truncation boundary at 12,000/4,000; `sessionTitle` 60-char
+  cap/fallback/delegation.
+- `HandoffComposerTests` (2): nearest preceding non-empty user prompt for
+  assistant targets, empty-user skip, user/tool/system/missing targets nil, same
+  for `LocalMessage`.
+- `HandoffTargetDirectoryTests` (4): active sessions + new session, other
+  server new-session-only, local chat-capable models only (embedding-only
+  excluded), conversations/source disabled with note and kind matching,
+  deterministic ids/order, all four `HandoffTarget.label` values, EN/ES copy,
+  empty inputs.
+- `HandoffDeliveryPlannerTests` (2): all four target steps, active-only
+  `openAndFocus`, new-session title from `sessionTitle(fromTitle:)`, local origin
+  hop, new/existing local model/conversation ids.
+- `HandoffLogTests` (5): prepend/cap 50, default recent 5/limit/clear, 8-key
+  delivered and 9-key failed record JSON with no body/key, Codable round-trips
+  for source/target/failure (incl `.http(503)`) and record ids, bilingual
+  failure messages, full `HandoffFailureMapper` (all `OpenCodeClientError`
+  cases incl `.network(.cancelled/.timedOut)`, raw cancellation/URLError) and
+  `localReceive` precedence. `LocalConversationStoreTests` adds only the
+  handoff-origin round-trip; its old-JSON test stays untouched.
+- `HandoffSourceTests` (4): AC6–AC8 source checks for `AppModel+Harnesses`,
+  `AppModel`, `OpenCodeClient` cancellation, `LocalChatSessionModel`,
+  `ChatPane`/`LocalChatPane` menus and sheet; `HandoffSheet` tokens, colors
+  (`OCTheme.green`/`amber`/`red`), copy, identifiers, recent shape, empty state
+  and nested `HandoffSheet → LocalServersSheet` reload; SelfCheck fixture slices,
+  SelfCheckTests 6 passed assertions inside class before `#endif`, README Tabs/
+  section, HelpSheet id 12, Package.swift exclusions and no-S6 scan limited to
+  S5 Swift sources (docs/tests excluded).
+- `swift test` via configured runner from repo root: **exit 0, 488 tests, 0
+  failures** (465 prior intact + 23 new Linux tests). `ChangedSwiftParseTests`
+  passes; manual `swiftc -frontend -parse` on all **85** changed/new Swift files
+  vs `9d6d2f3`: exit 0.
+
+Limitations and S6 hooks: SwiftUI/AppModel/HandoffSheet runtime, preview/tap/
+VoiceOver/Haptics, pane `.sheet(item:)` presentation, nested
+`HandoffSheet → LocalServersSheet` swap/reload, Keychain non-active OpenCode
+client live delivery, real local stream start, Apple-only `SelfCheckTests`
+runtime and `xcodebuild` remain unverified on Linux. Missing existing local
+conversation maps `.notFound`; loaded catalogue missing model maps
+`.localModelMissing` (nil catalogue allowed only existing); localReceive
+fallback `.localModelMissing`; no synchronous `LocalEndpointError` path; empty
+panel shows when no enabled options. S6 can reuse Codable `HandoffSource`/
+`HandoffTarget` with `label`/`HandoffRecord` (`id` preserved), internal
+`deliverHandoff`, pure formatter/planner/failure mapper/log, and
+`receiveHandoff -> Bool`; existing `LocalMessageOrigin`/`LocalTurnEnd`/
+`onTurnEnd` are untouched. No `RelayRule`, `RelayEngine`, relay UI or relay
+logic was added in S5.
+
 ### What cannot be verified here
 
 - `xcodebuild` / iOS compile and typecheck of SwiftUI and `AppModel` files.
@@ -541,3 +611,7 @@ when no endpoint exists, which remains unverified on Linux.
   parse check exit 0 on 75 files; `HarnessBoardBuilderTests` and
   `HarnessBoardSourceTests` cover builder/UI/AppModel/SelfCheck/docs rules. No
   S5 handoff, S6 relay or listed non-goals added.
+- Sprint 5 (2026-12-22): F5 handoff "Send to…" between OpenCode servers/sessions
+  and local chats, with envelope, target directory, inline result/log, demo-aware
+  local delivery and cancellation-preserving OpenCode client. 488 tests pass on
+  Linux (23 new); parse check exit 0 on 85 files; no S6 relay UI/logic added.

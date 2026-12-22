@@ -835,6 +835,134 @@ enum SelfCheck {
                     && sections.map(\.presence) == [.needsYou, .working]
                     && HarnessBoardBuilder.presenceLabel(.needsYou) == expectedNeedsYou
                     && HarnessBoardBuilder.presenceLabel(.working) == expectedWorking
+            },
+            check(L("Arneses: sobre y análisis", "Harnesses: envelope and parsing")) {
+                let source = HandoffSource(
+                    kind: .openCode,
+                    label: "OpenCode · Mac",
+                    title: "Revisar",
+                    serverID: UUID(uuidString: "00000000-0000-0000-0000-000000000001"),
+                    sessionID: "s1",
+                    hop: 0
+                )
+                let envelope = HandoffFormatter.makeEnvelope(
+                    source: source,
+                    body: "hola",
+                    prompt: "pregunta",
+                    includePrompt: true,
+                    reason: .manual,
+                    now: Date(timeIntervalSince1970: 0)
+                )
+                let rendered = HandoffFormatter.render(envelope)
+                guard let meta = HandoffFormatter.parse(rendered) else { return false }
+                return envelope.hop == 1
+                    && envelope.prompt == "pregunta"
+                    && HandoffFormatter.containsEnvelope(rendered)
+                    && meta.from == "OpenCode · Mac"
+                    && meta.title == "Revisar"
+                    && meta.reason == .manual
+                    && meta.hop == 1
+                    && !meta.truncated
+            },
+            check(L("Arneses: destinos y origen", "Harnesses: targets and source")) {
+                let serverID = UUID(uuidString: "00000000-0000-0000-0000-000000000020")!
+                let endpointID = UUID(uuidString: "00000000-0000-0000-0000-000000000031")!
+                let source = HandoffSource(
+                    kind: .openCode,
+                    label: "OpenCode · Mac",
+                    title: "Revisar",
+                    serverID: serverID,
+                    sessionID: "s1",
+                    hop: 0
+                )
+                let server = HandoffServerSummary(
+                    id: serverID,
+                    name: "Mac",
+                    isActive: true,
+                    sessions: [HandoffSessionSummary(id: "s1", title: "Uno")]
+                )
+                let endpoint = LocalEndpoint(
+                    id: endpointID,
+                    name: "Ollama",
+                    kind: .ollama,
+                    baseURL: "http://127.0.0.1:11434"
+                )
+                var chatModel = LocalModel(id: "qwen", displayName: "Qwen")
+                chatModel.capabilities = [.completion]
+                var embedding = LocalModel(id: "embed", displayName: "Embed")
+                embedding.capabilities = [.embedding]
+                let inputs = HandoffTargetInputs(
+                    servers: [server],
+                    locals: [
+                        HandoffLocalInput(
+                            endpoint: endpoint,
+                            models: [chatModel, embedding],
+                            conversations: []
+                        )
+                    ],
+                    source: source
+                )
+                let options = HandoffTargetDirectory.options(inputs)
+                let sourceOption = options.first {
+                    $0.id == "opencode-session:\(serverID.uuidString):s1"
+                }
+                let embeddingOption = options.first {
+                    $0.id == "local-model:\(endpointID.uuidString):embed"
+                }
+                let newChatOption = options.first {
+                    $0.id == "local-model:\(endpointID.uuidString):qwen"
+                }
+                return sourceOption?.isEnabled == false
+                    && sourceOption?.disabledNote == L("origen", "source")
+                    && embeddingOption == nil
+                    && newChatOption?.isEnabled == true
+            },
+            check(L("Arneses: plan de entrega", "Harnesses: delivery plan")) {
+                let serverID = UUID(uuidString: "00000000-0000-0000-0000-000000000020")!
+                let endpointID = UUID(uuidString: "00000000-0000-0000-0000-000000000031")!
+                let source = HandoffSource(
+                    kind: .openCode,
+                    label: "OpenCode · Mac",
+                    title: "Revisar",
+                    hop: 0
+                )
+                let envelope = HandoffFormatter.makeEnvelope(
+                    source: source,
+                    body: "hola",
+                    prompt: nil,
+                    includePrompt: false,
+                    reason: .manual,
+                    now: Date(timeIntervalSince1970: 0)
+                )
+                let rendered = HandoffFormatter.render(envelope)
+                let openSteps = HandoffDeliveryPlanner.steps(
+                    envelope: envelope,
+                    rendered: rendered,
+                    target: .openCodeNewSession(serverID: serverID, label: "Mac · Nueva sesión"),
+                    activeServerID: serverID
+                )
+                let localSteps = HandoffDeliveryPlanner.steps(
+                    envelope: envelope,
+                    rendered: rendered,
+                    target: .localNewConversation(
+                        endpointID: endpointID,
+                        modelID: "qwen",
+                        label: "Ollama · Qwen"
+                    ),
+                    activeServerID: serverID
+                )
+                return openSteps == [.openCodeNewSession(
+                    serverID: serverID,
+                    title: "Handoff: Revisar",
+                    text: rendered,
+                    openAndFocus: true
+                )] && localSteps == [.localAppend(
+                    conversationID: nil,
+                    endpointID: endpointID,
+                    modelID: "qwen",
+                    text: rendered,
+                    origin: LocalMessageOrigin(isHandoff: true, hop: 1)
+                )]
             }
         ]
     }

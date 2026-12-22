@@ -66,6 +66,9 @@ struct ChatPane: View {
         .sheet(isPresented: $showHelp) {
             HelpSheet()
         }
+        .sheet(item: $app.handoffRequest) { request in
+            HandoffSheet(request: request)
+        }
     }
 
     private var header: some View {
@@ -120,7 +123,7 @@ struct ChatPane: View {
                     }
 
                     ForEach(chat.transcript) { message in
-                        ChatMessageRow(message: message)
+                        ChatMessageRow(message: message, sessionID: chat.sessionID)
                             .id(message.id)
                     }
 
@@ -1054,6 +1057,7 @@ struct ChatPane: View {
 struct ChatMessageRow: View, Equatable {
     @EnvironmentObject private var app: AppModel
     let message: ChatMessage
+    let sessionID: String
 
     /// Only the message decides whether the row is drawn again. The thread is
     /// read again every 1.5 s and the stream publishes up to 20 times a second:
@@ -1103,7 +1107,7 @@ struct ChatMessageRow: View, Equatable {
             RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
                 .stroke(OCTheme.border, lineWidth: 1)
         )
-        .contextMenu { copyMenu }
+        .contextMenu { messageMenu }
     }
 
     // MARK: - Agent: foldable process and fixed answer
@@ -1135,7 +1139,7 @@ struct ChatMessageRow: View, Equatable {
             timestampLabel
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contextMenu { copyMenu }
+        .contextMenu { messageMenu }
     }
 
     /// The answer is taken from the message's text and never from the steps,
@@ -1186,6 +1190,39 @@ struct ChatMessageRow: View, Equatable {
         } label: {
             Label(app.t("Copiar", "Copy"), systemImage: "doc.on.doc")
         }
+    }
+
+    @ViewBuilder
+    private var messageMenu: some View {
+        copyMenu
+        if message.role == .user || message.role == .assistant {
+            Button {
+                app.beginHandoff(
+                    source: handoffSource,
+                    body: message.role == .assistant ? answerText : message.text,
+                    prompt: message.role == .assistant
+                        ? HandoffComposer.prompt(before: message.id, in: app.chats[sessionID]?.messages ?? [])
+                        : nil
+                )
+            } label: {
+                Label(app.t("Enviar a…", "Send to…"), systemImage: "arrowshape.turn.up.right")
+            }
+        }
+    }
+
+    private var handoffSource: HandoffSource {
+        HandoffSource(
+            kind: .openCode,
+            label: HarnessBoardBuilder.openCodeLabel(
+                serverName: app.activeBookmark?.displayName ?? app.t("Servidor", "Server")
+            ),
+            title: app.chats[sessionID].map { app.visibleTitle(for: $0) } ?? app.t("Sesión", "Session"),
+            serverID: app.activeServerID,
+            sessionID: sessionID,
+            endpointID: nil,
+            conversationID: nil,
+            hop: 0
+        )
     }
 }
 

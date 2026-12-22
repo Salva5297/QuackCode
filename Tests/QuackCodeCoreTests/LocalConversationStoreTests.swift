@@ -82,4 +82,35 @@ final class LocalConversationStoreTests: XCTestCase {
         XCTAssertNil(loaded[0].messages[1].origin)
         XCTAssertNil(loaded[0].messages[1].metrics)
     }
+
+    func testHandoffOriginRoundTrips() throws {
+        let conversation = LocalConversation(
+            id: UUID(),
+            title: "Handoff",
+            endpointID: endpointID,
+            modelID: "qwen2.5:7b",
+            modelDisplayName: "Qwen",
+            messages: [
+                LocalMessage(
+                    role: .user,
+                    text: "hola",
+                    createdAt: start,
+                    origin: LocalMessageOrigin(isHandoff: true, hop: 2)
+                ),
+                LocalMessage(
+                    role: .assistant,
+                    text: "listo",
+                    createdAt: start.addingTimeInterval(1),
+                    origin: LocalMessageOrigin(isHandoff: false, hop: 0)
+                )
+            ],
+            createdAt: start,
+            updatedAt: start
+        )
+        let data = try JSONEncoder().encode(conversation)
+        let decoded = try JSONDecoder().decode(LocalConversation.self, from: data)
+        XCTAssertEqual(decoded, conversation)
+        XCTAssertEqual(decoded.messages[0].origin, LocalMessageOrigin(isHandoff: true, hop: 2))
+        XCTAssertEqual(decoded.messages[1].origin, LocalMessageOrigin(isHandoff: false, hop: 0))
+    }
 }

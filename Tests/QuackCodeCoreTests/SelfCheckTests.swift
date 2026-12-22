@@ -141,6 +141,46 @@ final class SelfCheckTests: XCTestCase {
             )
         }
     }
+
+    func testHandoffChecksArePresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Arneses: sobre y análisis" }?.passed,
+                true,
+                "Falta la comprobación del sobre de arneses"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Arneses: destinos y origen" }?.passed,
+                true,
+                "Falta la comprobación de destinos de arneses"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Arneses: plan de entrega" }?.passed,
+                true,
+                "Falta la comprobación del plan de entrega"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Harnesses: envelope and parsing" }?.passed,
+                true,
+                "Missing harness envelope check"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Harnesses: targets and source" }?.passed,
+                true,
+                "Missing harness targets check"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Harnesses: delivery plan" }?.passed,
+                true,
+                "Missing harness delivery plan check"
+            )
+        }
+    }
 }
 #endif
 

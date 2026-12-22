@@ -834,6 +834,21 @@ When there are no items the empty state offers **Nueva sesión** /
 **Local chat**, which uses the same logic as the `+` menu local entry. The board
 is reachable from the `+` menu and from the empty session screen.
 
+### Enviar a… / Send to…
+
+In an OpenCode chat or a local chat, long-press a user message or an assistant
+answer and choose **Enviar a…** / **Send to…** (other message rows keep only
+Copy). The sheet previews the rendered `[handoff]` envelope and includes the
+question by default when there is one; choose a target from the active OpenCode
+server (existing session or new), another saved OpenCode server (new session
+only, without switching servers), or a local chat (existing or new with a
+chat-capable model). Delivery is immediate and the sheet shows the result and
+the recent handoffs (last five: labels, reason, status and size, never the message body
+or API keys). Empty targets offer **Añadir servidor local…** /
+**Add local server…**. Handoffs send text only: no attachments, no automatic
+retry, no thread merge, no session fetch from other OpenCode servers and no
+delivery receipt in the source conversation.
+
 ## Architecture
 
 ```

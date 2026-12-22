@@ -89,6 +89,8 @@ final class AppModel: ObservableObject {
     @Published var localChats: [UUID: LocalChatSessionModel] = [:]
     @Published var localConversations: [LocalConversation] = []
     @Published var localRuns: [LocalRunRecord] = []
+    @Published var handoffRequest: HandoffRequest?
+    @Published var handoffs: [HandoffRecord] = []
     var lastLocalSelection: LocalSelection?
     @Published var browsers: [UUID: BrowserModel] = [:]
     @Published var files: [UUID: FileDocument] = [:]
@@ -226,6 +228,7 @@ final class AppModel: ObservableObject {
         self.localEndpoints = LocalEndpointStore.load()
         self.localConversations = LocalConversationStore.load()
         self.localRuns = LocalRunLog.load()
+        self.handoffs = HandoffLog.load()
         self.lastLocalSelection = LocalSelectionStore.load()
         Task { [weak self] in
             guard let self else { return }
@@ -1120,7 +1123,7 @@ final class AppModel: ObservableObject {
     /// (what is read, copied and survives a reconnection), so it is requested
     /// every 1.5 s. It used to be 400 ms per event and, with a turn that never
     /// stopped sending deltas, it never got to refresh.
-    private func scheduleRefresh(sessionID: String) {
+    func scheduleRefresh(sessionID: String) {
         guard refreshTasks[sessionID] == nil else { return }
 
         refreshTasks[sessionID] = Task { [weak self] in
