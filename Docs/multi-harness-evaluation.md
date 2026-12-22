@@ -133,6 +133,125 @@ Research gaps and honesty notes:
   `SubagentTests.testWaitingForSubagentsPhase`) now set `.spanish` explicitly
   so they do not depend on the host locale.
 
+### Sprint 2 — local model endpoints (F2)
+
+Sources and design decisions remain the research matrix above (Orca, Ownlight,
+Ollama OpenAI compatibility/native probes, llama.cpp, LM Studio representative
+fixtures, OpenAI-compatible fallback). No live local runtime is assumed.
+
+New Linux pure tests (all in `Tests/QuackCodeCoreTests`):
+
+- `LocalEndpointURLTests`: normalize/validate/displayHost/resolve, real userinfo
+  URLs returning `.userInfoInURL`, `.invalidURL` fallback, `/v1`/`/api`
+  de-duplication.
+- `LocalEndpointStoreTests`: `opencode.local.endpoints.v1`, round trip,
+  upsert-by-normalized-URL keeping id, remove, missing optional fields, no
+  `apiKey` key in encoded JSON, `keychainAccount == "local-<uuid>"`.
+- `LocalModelCatalogTests`: Ollama tags/ps/show (context, capabilities in
+  declaration order, parameter count, expiry), LM Studio v1/v0 + embedding
+  fixture, llama.cpp meta/null-meta/vision/props override, generic listing,
+  garbage JSON, `applyOllamaShow` merge.
+- `LocalEndpointDetectorTests`: forced/auto `probePlan` order, Ollama
+  tags+ps-from-transcript, LM Studio v1/v0, llama.cpp + props override, minimal
+  v1 generic vs llama.cpp via props, mixed fallback (HTML tags + generic v1;
+  non-data v1 + v0 data), malformed-then-valid, empty transcript/all transport
+  failure → `.unreachable`, 401/403/503-loading precedence, all non-200 → first
+  plan status, HTML all routes → `.notLocalModelServer`, malformed identifying
+  route → `.malformed`.
+- `LocalFormatTests`: EN/ES bytes and rate/seconds separators, fixed decimals,
+  dot-only `parameterCount`, `"Q4_K_M · 7.6B · 32k"` and partial summaries.
+- `LocalEndpointClientTests` over `StubLocalTransport` (conditional
+  `FoundationNetworking` import): paths/stop rules, `Accept` on every request,
+  Bearer auth only with non-empty key and never in URL, `Content-Type` on POSTs,
+  5 s timeout on probes and POSTs, structural JSON body checks for `/api/show`
+  and `/api/generate`, `models()` forced routes, details/load nil/false,
+  401/403/503-loading/HTML/transport/cancellation mapping, auto minimal
+  llama.cpp `/props` fetch, auto HTML-tags fallback.
+- `LocalEndpointSecurityTests`: http+key warning, https/no-key false, exact
+  bilingual `errorDescription` for every `LocalEndpointError` case.
+
+Source checks (`LocalModelsSourceTests`, marker/brace slices fail if a marker is
+missing): Settings `Modelos locales` section, row tap opening the sheet,
+`OCSecondaryButtonStyle`, status colours, no `Actividad local` in S2;
+`LocalServersSheet` identifiers `localServers.sheet/address/apiKey/check/add`,
+direct `SecureField`, title/close/`presentationBackground`, `ProgressView`,
+saved-row summary/chip/expiry, Ollama-only guard, forget alert, bilingual copy,
+warning, disabled-until-valid-check logic and `onChange` invalidation, 44 pt/
+VoiceOver, no hard-coded colours/shadows/hex, no demo badge; `AppModel` local
+published properties/init; `AppModel+Local` check/add/remove/refresh/load
+markers (`outcome.kind`, upsert-returned `saved.keychainAccount` for
+save/delete, store save, catalogue/error keys, `localAPIKey(for:)`,
+`refreshLocalEndpoint` using `.models()`); `LocalEndpoint` struct has no
+`apiKey`; no `print(`/`NSLog(`/`os_log(`/`debugPrint(` in new non-source-test
+files; SelfCheck three blocks call `LocalEndpointURL`/`LocalModelCatalog`/
+`LocalEndpointDetector` and `SelfCheckTests.testLocalModelChecksArePresentAndPasses`
+asserts `passed == true` for all three in both languages; Package.swift has the
+six pure files in shared `coreSources` and the two app-only files in shared
+exclude outside `#if os(Linux)`; README Local models/checks; this document.
+
+Linux exclusions/guards for Sprint 2: none added. All six new pure files compile
+on Linux with conditional `FoundationNetworking` in `LocalEndpointClient.swift`;
+`AppModel+Local.swift` and `LocalServersSheet.swift` are in the shared Package
+exclude list and never compiled on Linux. `SelfCheckTests` remains Apple-only
+and is source-checked; `ChangedSwiftParseTests` dynamically parses every
+changed/new Swift file against base `9d6d2f3`.
+
+Parsed files for Sprint 2 (via `swiftc -frontend -parse` and
+`ChangedSwiftParseTests`, 41 files changed/new against base `9d6d2f3`):
+`Package.swift`, `QuackCode/Chat/ChatPane.swift`,
+`QuackCode/Files/FilesTreeModel.swift`, `QuackCode/Models/LocalEndpointDetector.swift`,
+`QuackCode/Models/LocalEndpointModels.swift`, `QuackCode/Models/LocalEndpointStore.swift`,
+`QuackCode/Models/LocalModelCatalog.swift`, `QuackCode/Networking/EventStream.swift`,
+`QuackCode/Networking/LocalEndpointClient.swift`, `QuackCode/Networking/OpenCodeClient.swift`,
+`QuackCode/Networking/PairingHandshake.swift`, `QuackCode/Networking/PtySocket.swift`,
+`QuackCode/Store/AppModel+Local.swift`, `QuackCode/Store/AppModel.swift`,
+`QuackCode/Support/ComposerKeyPolicy.swift`, `QuackCode/Support/ErrorText.swift`,
+`QuackCode/Support/LocalFormat.swift`, `QuackCode/Support/SelfCheck.swift`,
+`QuackCode/Views/HelpSheet.swift`, `QuackCode/Views/LocalServersSheet.swift`,
+`QuackCode/Views/SettingsView.swift`,
+`Tests/QuackCodeCoreTests/ChangedSwiftParseTests.swift`,
+`Tests/QuackCodeCoreTests/ChatTests.swift`,
+`Tests/QuackCodeCoreTests/ComposerKeyPolicyTests.swift`,
+`Tests/QuackCodeCoreTests/ComposerSourceTests.swift`,
+`Tests/QuackCodeCoreTests/ComposerTextEditingTests.swift`,
+`Tests/QuackCodeCoreTests/ErrorTextTests.swift`, `Tests/QuackCodeCoreTests/FilesTests.swift`,
+`Tests/QuackCodeCoreTests/LocalEndpointClientTests.swift`,
+`Tests/QuackCodeCoreTests/LocalEndpointDetectorTests.swift`,
+`Tests/QuackCodeCoreTests/LocalEndpointSecurityTests.swift`,
+`Tests/QuackCodeCoreTests/LocalEndpointStoreTests.swift`,
+`Tests/QuackCodeCoreTests/LocalEndpointURLTests.swift`,
+`Tests/QuackCodeCoreTests/LocalFormatTests.swift`,
+`Tests/QuackCodeCoreTests/LocalModelCatalogTests.swift`,
+`Tests/QuackCodeCoreTests/LocalModelsSourceTests.swift`,
+`Tests/QuackCodeCoreTests/NetworkTests.swift`, `Tests/QuackCodeCoreTests/PairingTests.swift`,
+`Tests/QuackCodeCoreTests/SelfCheckTests.swift`, `Tests/QuackCodeCoreTests/SubagentTests.swift`,
+`Tests/QuackCodeCoreTests/TerminalLaunchTests.swift`.
+
+Sprint 2 verification results (2026-12-22):
+
+- Toolchain: Swift 6.4.4 (`swift-6.4.4-RELEASE`), target
+  `aarch64-unknown-linux-gnu`, run through the untracked non-interactive
+  `.opencode/test-runner.json` (`swift test`). `command -v swift` /
+  `command -v swiftc`: `/home/opencode/.local/share/swiftly/bin/swift` and
+  `swiftc`; PATH includes `/home/opencode/.local/share/swiftly/bin`; runtime
+  `libxml2`/`libicu72` from the user-local sysroot via `LD_LIBRARY_PATH`.
+- `swift test`: **exit 0, 396 tests, 0 failures** (old 330 + 66 new Linux tests).
+  New suites all passed: `LocalEndpointURLTests` 5, `LocalEndpointStoreTests` 6,
+  `LocalModelCatalogTests` 15, `LocalEndpointDetectorTests` 13,
+  `LocalFormatTests` 6, `LocalEndpointClientTests` 12,
+  `LocalEndpointSecurityTests` 2, `LocalModelsSourceTests` 7.
+- `ChangedSwiftParseTests` (both tests) and manual `swiftc -frontend -parse` on
+  the 41 files above: exit 0.
+- Source checks: all seven `LocalModelsSourceTests` passed, including
+  Settings row-tap/`Actividad local` absence, sheet identifiers/SecureField/
+  copy/visual rules, AppModel store/Keychain/catalogue/error markers,
+  SelfCheck blocks + both-language `passed == true` assertions, Package.swift
+  6/2 registration, README and this document.
+- Linux exclusions/guards: unchanged from Sprint 1; no new exclusions.
+  `LocalEndpointClient.swift` uses conditional `FoundationNetworking`; app-only
+  `AppModel+Local.swift` / `LocalServersSheet.swift` are in shared exclude and
+  not Linux-compiled.
+
 ### What cannot be verified here
 
 - `xcodebuild` / iOS compile and typecheck of SwiftUI and `AppModel` files.
@@ -140,6 +259,11 @@ Research gaps and honesty notes:
   Keychain behaviour.
 - Live `DemoServer` sockets (Apple-only `Network`/`CryptoKit` code excluded from
   Linux) and live Ollama/LM Studio/llama.cpp servers.
+- Sprint 2 app-only layers (`LocalServersSheet`, `SettingsView`, `AppModel+Local`,
+  `Keychain`) are source-checked and syntax-parsed only on Linux; their runtime
+  behaviour, Keychain writes and SwiftUI typechecking remain unverified here.
+  `SelfCheck.run()` local entries are likewise source-checked, with pure logic
+  covered by the Linux tests.
 - `SelfCheck.run()` runtime on Linux: `SelfCheck.swift` and its
   `SelfCheckTests` class are Apple-only (excluded/guarded on Linux). The policy
   is covered by Linux `ComposerKeyPolicyTests`/`ComposerTextEditingTests` and
@@ -154,3 +278,8 @@ Research gaps and honesty notes:
   and `ChangedSwiftParseTests` pass. The composer returns a newline on Return
   and key-bar `⏎`; only the arrow sends. Linux exclusions and guards are listed
   above; `SelfCheckTests` remains Apple-only and is source-checked on Linux.
+- Sprint 2 (2026-12-22): F2 local model endpoints (connect/check, runtime
+  detection, catalogue metadata, Ollama load/unload). 396 tests pass on Linux
+  (66 new); parse check exit 0 on 41 files; `LocalModelsSourceTests` cover UI,
+  AppModel/Keychain, SelfCheck and Package.swift source rules. No S3 chat/demo,
+  download, scanning or LM Studio/llama.cpp load/unload was added.

@@ -789,6 +789,18 @@ In terminal tabs the control shortcuts go to the PTY; in chat and browser
   classification, the file's transient-error retry classification, the one-card
 Live Activity planner and same-origin matching for the server settings tab.
 
+### Local models
+
+Settings → Local models stores local model servers: Ollama, LM Studio, llama.cpp
+and any OpenAI-compatible server. Add an address such as `0.0.0.0:11434`,
+optionally an API key and press **Check**: QuackCode detects the runtime (or uses
+the chosen kind) and lists its models with context, quantization and size. The
+API key lives in the Keychain under `local-<uuid>` and travels only as a Bearer
+header; it never enters UserDefaults, URLs or logs. Saved endpoints show their
+status and catalogue; Ollama models can be loaded or unloaded, and llama.cpp
+`/props` supplies its effective context. Model download, host scanning,
+LM Studio/llama.cpp load/unload and local chat are later sprints.
+
 ## Architecture
 
 ```
@@ -996,7 +1008,8 @@ In **Settings → Self-checks** the pure-logic tests run: tab and workspace
 serialisation, layout modes when rotating, event routing by `sessionID`, the SSE
 parser and its blank-line event boundaries, subagent tracking, key table and own
 keyboard, browser URL validation, message parser, QR code reading, saved
-servers and the persistent terminal payload.
+servers, local endpoint URL normalization, Ollama tags/show parsing, local
+runtime detection and the persistent terminal payload.
 
 The unit tests live in `Tests/QuackCodeCoreTests` and run on the Mac with
 `swift test` from the repository root. `Package.swift` compiles only the pure

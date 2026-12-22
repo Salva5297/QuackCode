@@ -31,6 +31,46 @@ final class SelfCheckTests: XCTestCase {
             XCTAssertEqual(check?.passed, true, "Missing composer check in English")
         }
     }
+
+    func testLocalModelChecksArePresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Endpoint local: normaliza la dirección" }?.passed,
+                true,
+                "Falta la comprobación de dirección local"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Catálogo local: Ollama tags y show" }?.passed,
+                true,
+                "Falta la comprobación del catálogo local"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Detección local: Ollama por sus rutas" }?.passed,
+                true,
+                "Falta la comprobación de detección local"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Local endpoint: normalizes the address" }?.passed,
+                true,
+                "Missing local endpoint check"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Local catalogue: Ollama tags and show" }?.passed,
+                true,
+                "Missing local catalogue check"
+            )
+            XCTAssertEqual(
+                results.first { $0.name == "Local detection: Ollama by its routes" }?.passed,
+                true,
+                "Missing local detection check"
+            )
+        }
+    }
 }
 #endif
 

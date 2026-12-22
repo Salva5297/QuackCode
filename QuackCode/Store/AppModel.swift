@@ -80,6 +80,12 @@ final class AppModel: ObservableObject {
     /// SSH servers saved on the device, next to the OpenCode ones. Their
     /// passwords live in the Keychain.
     @Published var sshServers: [SSHProfile] = []
+
+    /// Local model endpoints saved on the device. Their API keys live in the
+    /// Keychain under `local-<uuid>`; catalogues and errors are runtime state.
+    @Published var localEndpoints: [LocalEndpoint] = []
+    @Published var localCatalogs: [UUID: LocalProbeOutcome] = [:]
+    @Published var localEndpointErrors: [UUID: LocalEndpointError] = [:]
     @Published var browsers: [UUID: BrowserModel] = [:]
     @Published var files: [UUID: FileDocument] = [:]
 
@@ -213,6 +219,7 @@ final class AppModel: ObservableObject {
 
         PermissionNotifier.shared.configure(serverName: active?.displayName)
         self.sshServers = SSHProfileStore.load()
+        self.localEndpoints = LocalEndpointStore.load()
 
         // Una notificación de un turno terminado que se pulsa abre su chat.
         NotificationCenter.default.addObserver(

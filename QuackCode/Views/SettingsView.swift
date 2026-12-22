@@ -24,6 +24,7 @@ struct SettingsView: View {
     /// itself instead of looking broken.
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
     @State private var showHelp = false
+    @State private var showLocalServers = false
     @State private var copiedDiagnostics = false
 
     private enum TestOutcome {
@@ -163,6 +164,27 @@ struct SettingsView: View {
                                 .font(OCTheme.mono(10))
                                 .foregroundStyle(OCTheme.textMuted)
                                 .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        OCFormSection(title: model.t("Modelos locales", "Local models")) {
+                            if model.localEndpoints.isEmpty {
+                                Text(model.t(
+                                    "Conecta Ollama, LM Studio, llama.cpp o un servidor compatible con OpenAI.",
+                                    "Connect Ollama, LM Studio, llama.cpp or an OpenAI-compatible server."
+                                ))
+                                    .font(OCTheme.mono(10))
+                                    .foregroundStyle(OCTheme.textMuted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                ForEach(model.localEndpoints) { endpoint in
+                                    localEndpointRow(endpoint)
+                                }
+                            }
+
+                            Button(model.t("Añadir servidor local", "Add local server")) {
+                                showLocalServers = true
+                            }
+                            .buttonStyle(OCSecondaryButtonStyle())
                         }
 
                         OCFormSection(title: model.t("Servidores SSH", "SSH servers")) {
@@ -590,6 +612,9 @@ struct SettingsView: View {
             .sheet(isPresented: $showHelp) {
                 HelpSheet()
             }
+            .sheet(isPresented: $showLocalServers) {
+                LocalServersSheet()
+            }
             .alert(model.t("Ajustes", "Settings"), isPresented: $showSaveAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -741,6 +766,61 @@ struct SettingsView: View {
                 Task { await model.removeServer(server.id) }
             }
         }
+    }
+
+    private func localEndpointRow(_ endpoint: LocalEndpoint) -> some View {
+        Button {
+            Haptics.selection()
+            showLocalServers = true
+        } label: {
+            HStack(spacing: 10) {
+                OCStatusDot(color: localEndpointTint(endpoint), size: 5)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(endpoint.displayName)
+                        .font(OCTheme.mono(12, weight: .medium))
+                        .foregroundStyle(OCTheme.textBright)
+                        .lineLimit(1)
+
+                    Text("\(endpoint.kind.displayName) · \(LocalEndpointURL.displayHost(endpoint.baseURL))")
+                        .font(OCTheme.mono(10))
+                        .foregroundStyle(OCTheme.textMuted)
+                        .lineLimit(1)
+
+                    if let outcome = model.localCatalogs[endpoint.id] {
+                        Text(localModelCount(outcome.models.count))
+                            .font(OCTheme.mono(9))
+                            .foregroundStyle(OCTheme.textMuted)
+                    }
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(OCTheme.textFaint)
+            }
+            .frame(minHeight: OCTheme.tapTarget)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(model.t(
+                "\(endpoint.displayName), \(endpoint.kind.displayName)",
+                "\(endpoint.displayName), \(endpoint.kind.displayName)"
+            ))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func localEndpointTint(_ endpoint: LocalEndpoint) -> Color {
+        if model.localEndpointErrors[endpoint.id] != nil { return OCTheme.red }
+        if model.localCatalogs[endpoint.id] != nil { return OCTheme.green }
+        return OCTheme.textFaint
+    }
+
+    private func localModelCount(_ count: Int) -> String {
+        count == 1
+            ? model.t("1 modelo", "1 model")
+            : model.t("\(count) modelos", "\(count) models")
     }
 
     private func sshServerRow(_ profile: SSHProfile) -> some View {

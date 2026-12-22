@@ -22,6 +22,51 @@ enum SelfCheck {
                     && ComposerTextEditing.canSend("hola\n")
                     && !ComposerTextEditing.canSend("  \n\t")
             },
+            check(L("Endpoint local: normaliza la dirección", "Local endpoint: normalizes the address")) {
+                LocalEndpointURL.normalize("0.0.0.0:11434/") == "http://0.0.0.0:11434"
+                    && LocalEndpointURL.normalize("http://127.0.0.1:11434/v1/?x=1#f") == "http://127.0.0.1:11434/v1"
+                    && LocalEndpointURL.resolve(
+                        baseURL: "http://127.0.0.1:1234/v1",
+                        path: "/v1/chat/completions"
+                    )?.absoluteString == "http://127.0.0.1:1234/v1/chat/completions"
+            },
+            check(L("Catálogo local: Ollama tags y show", "Local catalogue: Ollama tags and show")) {
+                let tags = Data("""
+                {"models":[{"name":"qwen2.5:7b","model":"qwen2.5:7b","size":4683075271,
+                 "details":{"format":"gguf","family":"qwen2","parameter_size":"7.6B","quantization_level":"Q4_K_M"}}]}
+                """.utf8)
+                let show = Data("""
+                {"model_info":{"llama.context_length":32768,"general.parameter_count":8030261248},
+                 "capabilities":["completion","tools","vision","thinking"]}
+                """.utf8)
+                let models = LocalModelCatalog.parseOllamaTags(tags)
+                let details = LocalModelCatalog.parseOllamaShow(show, modelID: "qwen2.5:7b")
+                return models?.first?.id == "qwen2.5:7b"
+                    && models?.first?.quantization == "Q4_K_M"
+                    && details?.contextLength == 32768
+                    && details?.capabilities == [.completion, .tools, .vision, .reasoning]
+            },
+            check(L("Detección local: Ollama por sus rutas", "Local detection: Ollama by its routes")) {
+                let body = Data(#"{"models":[{"name":"qwen2.5:7b","model":"qwen2.5:7b"}]}"#.utf8)
+                let transcript = LocalProbeTranscript(
+                    baseURL: "http://127.0.0.1:11434",
+                    responses: [
+                        "/api/tags": LocalProbeResponse(
+                            status: 200,
+                            contentType: "application/json",
+                            body: body,
+                            transportFailed: false
+                        )
+                    ]
+                )
+                if case .success(let outcome) = LocalEndpointDetector.detect(
+                    transcript: transcript,
+                    forcedKind: nil
+                ) {
+                    return outcome.kind == .ollama && outcome.models.first?.id == "qwen2.5:7b"
+                }
+                return false
+            },
             check(L("Permisos: aviso, decisión y respuesta", "Permissions: alert, decision and reply")) {
                 var store = PermissionAlertStore()
                 let alert = PendingPermissionAlert(
