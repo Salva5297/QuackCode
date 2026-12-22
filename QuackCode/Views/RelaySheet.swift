@@ -65,7 +65,6 @@ struct RelaySheet: View {
                 .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(OCGhostButtonStyle())
         .accessibilityLabel(app.t("Cerrar", "Close"))
     }
 
@@ -120,7 +119,6 @@ struct RelaySheet: View {
                 } label: {
                     Image(systemName: "trash")
                         .font(.system(size: 12, weight: .semibold))
-                        .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(OCGhostButtonStyle())
@@ -191,7 +189,6 @@ struct RelaySheet: View {
                 showPicker.toggle()
             } label: {
                 Text(app.t("Añadir destino…", "Add target…"))
-                    .frame(minHeight: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCSecondaryButtonStyle())
@@ -305,7 +302,6 @@ struct RelaySheet: View {
                 showLocalServers = true
             } label: {
                 Text(app.t("Añadir servidor local…", "Add local server…"))
-                    .frame(minHeight: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCSecondaryButtonStyle())

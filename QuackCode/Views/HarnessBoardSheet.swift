@@ -48,7 +48,6 @@ struct HarnessBoardSheet: View {
                 .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(OCGhostButtonStyle())
         .accessibilityLabel(app.t("Cerrar", "Close"))
     }
 

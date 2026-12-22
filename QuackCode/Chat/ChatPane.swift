@@ -136,7 +136,6 @@ struct ChatPane: View {
                     .font(.system(size: 11, weight: .semibold))
                 Text(app.t("Volver al agente principal", "Back to main agent"))
             }
-            .frame(minHeight: OCTheme.tapTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(OCGhostButtonStyle())
@@ -508,7 +507,6 @@ struct ChatPane: View {
                 Image(systemName: "arrowshape.turn.up.right")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(relayRuleCount > 0 ? OCTheme.accent : OCTheme.textSecondary)
-                    .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCGhostButtonStyle())

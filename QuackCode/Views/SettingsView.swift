@@ -187,7 +187,6 @@ struct SettingsView: View {
                                     showLocalServers = true
                                 } label: {
                                     Text(model.t("Añadir servidor local", "Add local server"))
-                                        .frame(minHeight: OCTheme.tapTarget)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(OCSecondaryButtonStyle())
@@ -196,7 +195,6 @@ struct SettingsView: View {
                                     showLocalActivity = true
                                 } label: {
                                     Text(model.t("Actividad local", "Local activity"))
-                                        .frame(minHeight: OCTheme.tapTarget)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(OCGhostButtonStyle())

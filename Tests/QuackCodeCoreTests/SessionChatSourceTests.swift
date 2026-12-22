@@ -197,7 +197,6 @@ final class SessionChatSourceTests: XCTestCase {
             "Image(systemName: \"arrow.uturn.backward\")",
             "app.t(\"Volver al agente principal\", \"Back to main agent\")",
             "app.backToMainAgent(sessionID: chat.sessionID)",
-            ".frame(minHeight: OCTheme.tapTarget)",
             ".contentShape(Rectangle())",
             "OCGhostButtonStyle()",
             ".accessibilityLabel(app.t(\"Volver al agente principal\", \"Back to main agent\"))",

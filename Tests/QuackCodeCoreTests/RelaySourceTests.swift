@@ -180,7 +180,6 @@ final class RelaySourceTests: XCTestCase {
             "Image(systemName: \"arrowshape.turn.up.right\")",
             ".font(.system(size: 12, weight: .semibold))",
             "relayRuleCount > 0 ? OCTheme.accent : OCTheme.textSecondary",
-            ".frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)",
             ".contentShape(Rectangle())",
             "app.t(\"Retransmitir la respuesta\", \"Relay the answer\")",
             "app.t(\"\\(relayRuleCount) reglas activas\", \"\\(relayRuleCount) active rules\")",
@@ -212,7 +211,6 @@ final class RelaySourceTests: XCTestCase {
             "Image(systemName: \"arrowshape.turn.up.right\")",
             ".font(.system(size: 12, weight: .semibold))",
             "relayRuleCount > 0 ? OCTheme.accent : OCTheme.textSecondary",
-            ".frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)",
             ".contentShape(Rectangle())",
             "app.t(\"Retransmitir la respuesta\", \"Relay the answer\")",
             "app.t(\"\\(relayRuleCount) reglas activas\", \"\\(relayRuleCount) active rules\")",
@@ -290,7 +288,7 @@ final class RelaySourceTests: XCTestCase {
         XCTAssertTrue(panel.contains("Toggle(app.t(\"Activa\", \"Enabled\")"))
         XCTAssertTrue(panel.contains("setEnabled(rule.id, $0)"))
         XCTAssertTrue(panel.contains("Image(systemName: \"trash\")"))
-        XCTAssertTrue(panel.contains(".frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)"))
+        XCTAssertFalse(panel.contains(".frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)"))
         XCTAssertTrue(panel.contains(".contentShape(Rectangle())"))
         XCTAssertTrue(panel.contains("OCGhostButtonStyle()"))
         XCTAssertTrue(panel.contains("app.t(\"Quitar\", \"Remove\")"))
@@ -312,7 +310,7 @@ final class RelaySourceTests: XCTestCase {
 
         let add = block(startingAt: "private var addSection: some View {", in: sheet)
         XCTAssertTrue(add.contains("Text(app.t(\"Añadir destino…\", \"Add target…\"))"))
-        XCTAssertTrue(add.contains(".frame(minHeight: OCTheme.tapTarget)"))
+        XCTAssertFalse(add.contains(".frame(minHeight: OCTheme.tapTarget)"))
         XCTAssertTrue(add.contains(".contentShape(Rectangle())"))
         XCTAssertTrue(add.contains("OCSecondaryButtonStyle()"))
         XCTAssertTrue(add.contains("\"relay.add\""))
@@ -349,7 +347,7 @@ final class RelaySourceTests: XCTestCase {
         XCTAssertTrue(empty.contains("There is no other harness to send to."))
         XCTAssertTrue(empty.contains("Añadir servidor local…"))
         XCTAssertTrue(empty.contains("Add local server…"))
-        XCTAssertTrue(empty.contains(".frame(minHeight: OCTheme.tapTarget)"))
+        XCTAssertFalse(empty.contains(".frame(minHeight: OCTheme.tapTarget)"))
         XCTAssertTrue(empty.contains(".contentShape(Rectangle())"))
         XCTAssertTrue(sheet.contains(".sheet(isPresented: $showLocalServers, onDismiss: {"))
         XCTAssertTrue(sheet.contains("Task { await loadOptions() }"))

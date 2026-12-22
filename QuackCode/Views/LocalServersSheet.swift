@@ -113,7 +113,6 @@ struct LocalServersSheet: View {
                 showLocalActivity = true
             } label: {
                 Text(model.t("Actividad local", "Local activity"))
-                    .frame(minHeight: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCGhostButtonStyle())
@@ -153,8 +152,6 @@ struct LocalServersSheet: View {
                     refresh(endpoint.id)
                 } label: {
                     Text(model.t("Comprobar", "Check"))
-                        .font(OCTheme.mono(11, weight: .semibold))
-                        .frame(minHeight: OCTheme.tapTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(OCGhostButtonStyle())
@@ -270,7 +267,6 @@ struct LocalServersSheet: View {
                         ? model.t("Descargar de memoria", "Unload")
                         : model.t("Cargar", "Load")
                     )
-                    .frame(minHeight: OCTheme.tapTarget)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(OCGhostButtonStyle())
@@ -347,7 +343,6 @@ struct LocalServersSheet: View {
                     checkLocal()
                 } label: {
                     Text(model.t("Comprobar", "Check"))
-                        .frame(minHeight: OCTheme.tapTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(OCSecondaryButtonStyle())
@@ -377,7 +372,6 @@ struct LocalServersSheet: View {
                 addLocal()
             } label: {
                 Text(model.t("Añadir", "Add"))
-                    .frame(minHeight: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCPrimaryButtonStyle())

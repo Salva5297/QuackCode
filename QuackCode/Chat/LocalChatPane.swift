@@ -60,8 +60,6 @@ struct LocalChatPane: View {
                         chat.stop()
                     } label: {
                         Text(app.t("parar", "stop"))
-                            .font(OCTheme.mono(10, weight: .semibold))
-                            .frame(minWidth: OCTheme.tapTarget, minHeight: OCTheme.tapTarget)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(OCGhostButtonStyle())
@@ -336,7 +334,6 @@ struct LocalChatPane: View {
                 Image(systemName: "arrowshape.turn.up.right")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(relayRuleCount > 0 ? OCTheme.accent : OCTheme.textSecondary)
-                    .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCGhostButtonStyle())
@@ -349,7 +346,6 @@ struct LocalChatPane: View {
             } label: {
                 Image(systemName: "info.circle")
                     .font(.system(size: 12, weight: .semibold))
-                    .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCGhostButtonStyle())
@@ -362,7 +358,6 @@ struct LocalChatPane: View {
             } label: {
                 Image(systemName: "chart.bar")
                     .font(.system(size: 12, weight: .semibold))
-                    .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCGhostButtonStyle())
@@ -567,8 +562,6 @@ struct LocalChatPane: View {
                 chat.retry()
             } label: {
                 Text(app.t("Reintentar", "Retry"))
-                    .font(OCTheme.mono(10, weight: .semibold))
-                    .frame(minHeight: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCSecondaryButtonStyle())
