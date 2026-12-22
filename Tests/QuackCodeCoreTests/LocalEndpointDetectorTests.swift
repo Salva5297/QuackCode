@@ -119,6 +119,38 @@ final class LocalEndpointDetectorTests: XCTestCase {
         XCTAssertEqual(v0.models.first?.isLoaded, false)
     }
 
+    func testAutoLlamaCppPreservesMetadataAndArchitecture() throws {
+        let llamaWithMeta = """
+        {"object":"list","data":[{"id":"qwen3-8b-q4.gguf","object":"model","created":1700000000,"owned_by":"llamacpp",
+         "meta":{"n_vocab":151936,"n_ctx_train":32768,"n_embd":4096,"n_params":8030261248,"size":4683075271},
+         "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}]}
+        """
+        let plain = try XCTUnwrap(outcome(LocalEndpointDetector.detect(
+            transcript: transcript(["/v1/models": response(200, llamaWithMeta)]),
+            forcedKind: nil
+        )))
+        XCTAssertEqual(plain.kind, .llamaCpp)
+        XCTAssertEqual(plain.models.first?.parameterSize, "8.0B")
+        XCTAssertEqual(plain.models.first?.sizeBytes, 4_683_075_271)
+        XCTAssertEqual(plain.models.first?.contextLength, 32768)
+        XCTAssertNil(plain.contextLengthOverride)
+        XCTAssertEqual(plain.models.first?.capabilities, [])
+
+        let visionJSON = llamaWithMeta.replacingOccurrences(
+            of: #""input_modalities":["text"]"#,
+            with: #""input_modalities":["text","image"]"#
+        )
+        let vision = try XCTUnwrap(outcome(LocalEndpointDetector.detect(
+            transcript: transcript(["/v1/models": response(200, visionJSON)]),
+            forcedKind: nil
+        )))
+        XCTAssertEqual(vision.kind, .llamaCpp)
+        XCTAssertEqual(vision.models.first?.parameterSize, "8.0B")
+        XCTAssertEqual(vision.models.first?.sizeBytes, 4_683_075_271)
+        XCTAssertEqual(vision.models.first?.contextLength, 32768)
+        XCTAssertEqual(vision.models.first?.capabilities, [.vision])
+    }
+
     func testLlamaCppDetectionWithPropsOverride() throws {
         let value = try XCTUnwrap(outcome(LocalEndpointDetector.detect(
             transcript: transcript([

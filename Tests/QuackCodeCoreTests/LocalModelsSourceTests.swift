@@ -92,13 +92,26 @@ final class LocalModelsSourceTests: XCTestCase {
         XCTAssertTrue(settings.contains("OCTheme.green"))
         XCTAssertTrue(settings.contains("OCTheme.red"))
         XCTAssertTrue(settings.contains("OCTheme.textFaint"))
-        XCTAssertTrue(settings.contains("OCTheme.tapTarget"))
+        XCTAssertGreaterThanOrEqual(occurrences(of: "OCTheme.tapTarget", in: settings), 2)
         XCTAssertTrue(settings.contains(".accessibilityElement(children: .combine)"))
         XCTAssertTrue(settings.contains(".sheet(isPresented: $showLocalServers)"))
         XCTAssertTrue(settings.contains("LocalServersSheet()"))
 
         let row = block(startingAt: "private func localEndpointRow(_ endpoint: LocalEndpoint) -> some View {", in: settings)
         XCTAssertTrue(row.contains("showLocalServers = true"), "Tocar una fila debe abrir LocalServersSheet")
+        XCTAssertTrue(row.contains("localEndpointStatusText(endpoint)"), "La etiqueta VoiceOver debe incluir estado y modelos")
+        XCTAssertTrue(row.contains(".accessibilityHidden(true)"), "El punto de estado no debe leerse suelto")
+        XCTAssertTrue(row.contains("OCTheme.mono(10)"))
+        XCTAssertFalse(row.contains("OCTheme.mono(9"), "Sin etiquetas nuevas de 9 pt")
+        XCTAssertTrue(row.contains("OCTheme.tapTarget"))
+
+        let status = block(startingAt: "private func localEndpointStatusText(_ endpoint: LocalEndpoint) -> String {", in: settings)
+        XCTAssertTrue(status.contains("model.localCatalogs[endpoint.id]"))
+        XCTAssertTrue(status.contains("model.localEndpointErrors[endpoint.id]"))
+        XCTAssertTrue(status.contains("conectado"))
+        XCTAssertTrue(status.contains("reachable"))
+        XCTAssertTrue(status.contains("sin comprobar"))
+        XCTAssertTrue(status.contains("not checked"))
 
         XCTAssertFalse(settings.contains("Actividad local"), "Sprint 2 oculta Actividad local")
         XCTAssertFalse(settings.contains("Local activity"), "Sprint 2 hides Local activity")
@@ -135,9 +148,20 @@ final class LocalModelsSourceTests: XCTestCase {
         XCTAssertFalse(sheet.contains("Color("), "Sin colores literales")
         XCTAssertFalse(sheet.contains("Color(hex:"))
         XCTAssertFalse(sheet.contains(".shadow("), "Sin sombras")
+        XCTAssertFalse(sheet.contains("OCTheme.mono(9"), "Sin etiquetas nuevas de 9 pt")
         XCTAssertFalse(sheet.contains("Demo local"), "La insignia demo se difiere a S3")
         XCTAssertFalse(sheet.contains("Local demo"), "La insignia demo se difiere a S3")
         XCTAssertFalse(sheet.contains("isDemo"), "La insignia demo se difiere a S3")
+
+        XCTAssertGreaterThanOrEqual(occurrences(of: "OCTheme.tapTarget", in: sheet), 8)
+        let close = slice(from: "Image(systemName: \"xmark\")", to: ".accessibilityLabel", in: sheet)
+        XCTAssertTrue(close.contains("OCTheme.tapTarget"), "El cierre debe alcanzar 44 pt")
+        let savedCheck = slice(from: "Button(model.t(\"Comprobar\", \"Check\")) {", to: "Image(systemName: \"trash\")", in: sheet)
+        XCTAssertTrue(savedCheck.contains("OCTheme.tapTarget"), "Comprobar en fila guardada debe alcanzar 44 pt")
+        let checkButton = slice(from: "\"localServers.check\"", to: ".disabled(checking)", in: sheet)
+        XCTAssertTrue(checkButton.contains("OCTheme.tapTarget"), "Comprobar del formulario debe alcanzar 44 pt")
+        let addButton = slice(from: "\"localServers.add\"", to: ".disabled(!canAdd)", in: sheet)
+        XCTAssertTrue(addButton.contains("OCTheme.tapTarget"), "Añadir debe alcanzar 44 pt")
     }
 
     func testLocalServersSheetCopyAndControls() {
@@ -189,8 +213,23 @@ final class LocalModelsSourceTests: XCTestCase {
 
         let addLocal = block(startingAt: "private func addLocal() {", in: sheet)
         XCTAssertTrue(addLocal.contains("model.addLocalEndpoint("))
-        XCTAssertTrue(addLocal.contains("kind: outcome.kind"))
+        XCTAssertFalse(addLocal.contains("kind:"), "addLocalEndpoint ya no recibe kind redundante")
         XCTAssertTrue(addLocal.contains("outcome: outcome"))
+
+        let status = block(startingAt: "private func endpointStatusText(_ endpoint: LocalEndpoint) -> String {", in: sheet)
+        XCTAssertTrue(status.contains("model.localCatalogs[endpoint.id]"))
+        XCTAssertTrue(status.contains("model.localEndpointErrors[endpoint.id]"))
+        XCTAssertTrue(status.contains("modelCount(outcome.models.count)"))
+        XCTAssertTrue(status.contains("sin comprobar"))
+        XCTAssertTrue(status.contains("not checked"))
+
+        let header = slice(from: "OCStatusDot(color: endpointTint(endpoint), size: 5)", to: "Button(model.t(\"Comprobar\", \"Check\"))", in: sheet)
+        XCTAssertTrue(header.contains(".accessibilityHidden(true)"))
+        XCTAssertTrue(header.contains("endpointStatusText(endpoint)"))
+        XCTAssertTrue(header.contains(".accessibilityLabel("), "VoiceOver de la fila guardada incluye estado y modelos")
+        XCTAssertTrue(sheet.contains("\"Sin cargar\", \"Not loaded\""), "VoiceOver del modelo incluye su estado")
+        XCTAssertTrue(sheet.contains("if let error = model.localEndpointErrors[endpoint.id]"))
+        XCTAssertFalse(sheet.contains("} else if let error = model.localEndpointErrors[endpoint.id]"), "El error se muestra también con catálogo obsoleto")
 
         let invalidate = block(startingAt: "private func invalidateCheck() {", in: sheet)
         XCTAssertTrue(invalidate.contains("lastOutcome = nil"))
@@ -219,6 +258,7 @@ final class LocalModelsSourceTests: XCTestCase {
         XCTAssertTrue(check.contains(".check(forcedKind: forcedKind)"))
 
         let add = block(startingAt: "func addLocalEndpoint(", in: local)
+        XCTAssertFalse(add.contains("kind: LocalRuntimeKind"), "addLocalEndpoint no debe recibir kind redundante")
         XCTAssertTrue(add.contains("outcome.kind"))
         XCTAssertTrue(add.contains("LocalEndpointStore.upsert(candidate, in: localEndpoints)"))
         XCTAssertTrue(add.contains("guard let saved = updated.first(where: { $0.id == id })"))

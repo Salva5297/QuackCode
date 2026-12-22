@@ -234,7 +234,7 @@ enum LocalEndpointDetector {
                 break
             case .json:
                 if let raw = JSONValue.parse(modelsResponse.body),
-                   let models = LocalModelCatalog.parseOpenAIModels(modelsResponse.body, kind: .openAICompatible)
+                   let models = LocalModelCatalog.parseLlamaCppModels(modelsResponse.body)
                 {
                     let items = raw["data"]?.arrayValue ?? []
                     let llamaLooking = items.contains { item in

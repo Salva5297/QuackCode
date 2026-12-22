@@ -56,6 +56,7 @@ struct LocalServersSheet: View {
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 11, weight: .semibold))
+                            .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
                     }
                     .accessibilityLabel(model.t("Cerrar", "Close"))
                 }
@@ -109,6 +110,7 @@ struct LocalServersSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 OCStatusDot(color: endpointTint(endpoint), size: 5)
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(endpoint.displayName)
@@ -122,6 +124,10 @@ struct LocalServersSheet: View {
                         .lineLimit(1)
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityLabel(model.t(
+                    "\(endpoint.displayName), \(endpoint.kind.displayName), \(endpointStatusText(endpoint))",
+                    "\(endpoint.displayName), \(endpoint.kind.displayName), \(endpointStatusText(endpoint))"
+                ))
 
                 Spacer()
 
@@ -129,6 +135,7 @@ struct LocalServersSheet: View {
                     refresh(endpoint.id)
                 }
                 .buttonStyle(OCGhostButtonStyle())
+                .frame(minHeight: OCTheme.tapTarget)
                 .disabled(refreshing.contains(endpoint.id))
 
                 Button {
@@ -162,7 +169,9 @@ struct LocalServersSheet: View {
                 ForEach(outcome.models) { item in
                     modelRow(endpoint: endpoint, model: item)
                 }
-            } else if let error = model.localEndpointErrors[endpoint.id] {
+            }
+
+            if let error = model.localEndpointErrors[endpoint.id] {
                 Text(error.errorDescription ?? "")
                     .font(OCTheme.mono(10))
                     .foregroundStyle(OCTheme.amber)
@@ -196,12 +205,17 @@ struct LocalServersSheet: View {
                             .lineLimit(2)
                     }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(model.t(
+                    "\(item.displayName), \(LocalFormat.modelSummary(item) ?? ""), \(item.isLoaded == true ? model.t("Cargado", "Loaded") : model.t("Sin cargar", "Not loaded"))",
+                    "\(item.displayName), \(LocalFormat.modelSummary(item) ?? ""), \(item.isLoaded == true ? model.t("Cargado", "Loaded") : model.t("Sin cargar", "Not loaded"))"
+                ))
 
                 Spacer()
 
                 if item.isLoaded == true {
                     Text(model.t("Cargado", "Loaded"))
-                        .font(OCTheme.mono(9, weight: .semibold))
+                        .font(OCTheme.mono(10, weight: .semibold))
                         .foregroundStyle(OCTheme.green)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
@@ -307,6 +321,7 @@ struct LocalServersSheet: View {
                 }
                 .buttonStyle(OCSecondaryButtonStyle())
                 .accessibilityIdentifier("localServers.check")
+                .frame(minHeight: OCTheme.tapTarget)
                 .disabled(checking)
 
                 if checking {
@@ -333,6 +348,7 @@ struct LocalServersSheet: View {
             }
             .buttonStyle(OCPrimaryButtonStyle())
             .accessibilityIdentifier("localServers.add")
+            .frame(minHeight: OCTheme.tapTarget)
             .disabled(!canAdd)
         }
         .onChange(of: address) { _, _ in invalidateCheck() }
@@ -397,7 +413,6 @@ struct LocalServersSheet: View {
         guard let outcome = lastOutcome, canAdd else { return }
         model.addLocalEndpoint(
             name: name,
-            kind: outcome.kind,
             baseURL: address,
             apiKey: apiKey,
             outcome: outcome
@@ -451,5 +466,19 @@ struct LocalServersSheet: View {
         if model.localEndpointErrors[endpoint.id] != nil { return OCTheme.red }
         if model.localCatalogs[endpoint.id] != nil { return OCTheme.green }
         return OCTheme.textFaint
+    }
+
+    private func endpointStatusText(_ endpoint: LocalEndpoint) -> String {
+        if let error = model.localEndpointErrors[endpoint.id] {
+            return model.t(
+                "error: \(error.errorDescription ?? "")",
+                "error: \(error.errorDescription ?? "")"
+            )
+        }
+        if let outcome = model.localCatalogs[endpoint.id] {
+            let count = modelCount(outcome.models.count)
+            return model.t("conectado, \(count)", "reachable, \(count)")
+        }
+        return model.t("sin comprobar", "not checked")
     }
 }

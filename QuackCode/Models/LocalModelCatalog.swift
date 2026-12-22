@@ -3,8 +3,14 @@ import Foundation
 /// Tolerant parsers for the local runtimes' catalogues.
 enum LocalModelCatalog {
     private static func int64(_ value: JSONValue?) -> Int64? {
-        guard let value, let double = value.doubleValue, double.isFinite else { return nil }
-        return Int64(double)
+        guard let value,
+              let double = value.doubleValue,
+              double.isFinite,
+              let converted = Int64(exactly: double)
+        else {
+            return nil
+        }
+        return converted
     }
 
     private static func orderedCapabilities(_ capabilities: Set<LocalModelCapability>) -> [LocalModelCapability] {

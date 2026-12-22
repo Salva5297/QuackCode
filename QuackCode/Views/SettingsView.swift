@@ -185,6 +185,7 @@ struct SettingsView: View {
                                 showLocalServers = true
                             }
                             .buttonStyle(OCSecondaryButtonStyle())
+                            .frame(minHeight: OCTheme.tapTarget)
                         }
 
                         OCFormSection(title: model.t("Servidores SSH", "SSH servers")) {
@@ -775,6 +776,7 @@ struct SettingsView: View {
         } label: {
             HStack(spacing: 10) {
                 OCStatusDot(color: localEndpointTint(endpoint), size: 5)
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(endpoint.displayName)
@@ -787,11 +789,11 @@ struct SettingsView: View {
                         .foregroundStyle(OCTheme.textMuted)
                         .lineLimit(1)
 
-                    if let outcome = model.localCatalogs[endpoint.id] {
-                        Text(localModelCount(outcome.models.count))
-                            .font(OCTheme.mono(9))
-                            .foregroundStyle(OCTheme.textMuted)
-                    }
+                    Text(localEndpointStatusText(endpoint))
+                        .font(OCTheme.mono(10))
+                        .foregroundStyle(OCTheme.textMuted)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer()
@@ -804,8 +806,8 @@ struct SettingsView: View {
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
             .accessibilityLabel(model.t(
-                "\(endpoint.displayName), \(endpoint.kind.displayName)",
-                "\(endpoint.displayName), \(endpoint.kind.displayName)"
+                "\(endpoint.displayName), \(endpoint.kind.displayName), \(localEndpointStatusText(endpoint))",
+                "\(endpoint.displayName), \(endpoint.kind.displayName), \(localEndpointStatusText(endpoint))"
             ))
         }
         .buttonStyle(.plain)
@@ -817,11 +819,26 @@ struct SettingsView: View {
         return OCTheme.textFaint
     }
 
+    private func localEndpointStatusText(_ endpoint: LocalEndpoint) -> String {
+        if let error = model.localEndpointErrors[endpoint.id] {
+            return model.t(
+                "error: \(error.errorDescription ?? "")",
+                "error: \(error.errorDescription ?? "")"
+            )
+        }
+        if let outcome = model.localCatalogs[endpoint.id] {
+            let count = localModelCount(outcome.models.count)
+            return model.t("conectado, \(count)", "reachable, \(count)")
+        }
+        return model.t("sin comprobar", "not checked")
+    }
+
     private func localModelCount(_ count: Int) -> String {
         count == 1
             ? model.t("1 modelo", "1 model")
             : model.t("\(count) modelos", "\(count) models")
     }
+
 
     private func sshServerRow(_ profile: SSHProfile) -> some View {
         Button {

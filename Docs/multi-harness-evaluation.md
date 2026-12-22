@@ -197,7 +197,8 @@ and is source-checked; `ChangedSwiftParseTests` dynamically parses every
 changed/new Swift file against base `9d6d2f3`.
 
 Parsed files for Sprint 2 (via `swiftc -frontend -parse` and
-`ChangedSwiftParseTests`, 41 files changed/new against base `9d6d2f3`):
+`ChangedSwiftParseTests`, 42 files changed/new against base `9d6d2f3` after the
+QA fix):
 `Package.swift`, `QuackCode/Chat/ChatPane.swift`,
 `QuackCode/Files/FilesTreeModel.swift`, `QuackCode/Models/LocalEndpointDetector.swift`,
 `QuackCode/Models/LocalEndpointModels.swift`, `QuackCode/Models/LocalEndpointStore.swift`,
@@ -206,9 +207,9 @@ Parsed files for Sprint 2 (via `swiftc -frontend -parse` and
 `QuackCode/Networking/PairingHandshake.swift`, `QuackCode/Networking/PtySocket.swift`,
 `QuackCode/Store/AppModel+Local.swift`, `QuackCode/Store/AppModel.swift`,
 `QuackCode/Support/ComposerKeyPolicy.swift`, `QuackCode/Support/ErrorText.swift`,
-`QuackCode/Support/LocalFormat.swift`, `QuackCode/Support/SelfCheck.swift`,
-`QuackCode/Views/HelpSheet.swift`, `QuackCode/Views/LocalServersSheet.swift`,
-`QuackCode/Views/SettingsView.swift`,
+`QuackCode/Support/JSONValue.swift`, `QuackCode/Support/LocalFormat.swift`,
+`QuackCode/Support/SelfCheck.swift`, `QuackCode/Views/HelpSheet.swift`,
+`QuackCode/Views/LocalServersSheet.swift`, `QuackCode/Views/SettingsView.swift`,
 `Tests/QuackCodeCoreTests/ChangedSwiftParseTests.swift`,
 `Tests/QuackCodeCoreTests/ChatTests.swift`,
 `Tests/QuackCodeCoreTests/ComposerKeyPolicyTests.swift`,
@@ -235,13 +236,13 @@ Sprint 2 verification results (2026-12-22):
   `command -v swiftc`: `/home/opencode/.local/share/swiftly/bin/swift` and
   `swiftc`; PATH includes `/home/opencode/.local/share/swiftly/bin`; runtime
   `libxml2`/`libicu72` from the user-local sysroot via `LD_LIBRARY_PATH`.
-- `swift test`: **exit 0, 396 tests, 0 failures** (old 330 + 66 new Linux tests).
+- `swift test`: **exit 0, 401 tests, 0 failures** (old 330 + 71 new Linux tests).
   New suites all passed: `LocalEndpointURLTests` 5, `LocalEndpointStoreTests` 6,
-  `LocalModelCatalogTests` 15, `LocalEndpointDetectorTests` 13,
-  `LocalFormatTests` 6, `LocalEndpointClientTests` 12,
+  `LocalModelCatalogTests` 17, `LocalEndpointDetectorTests` 14,
+  `LocalFormatTests` 6, `LocalEndpointClientTests` 14,
   `LocalEndpointSecurityTests` 2, `LocalModelsSourceTests` 7.
 - `ChangedSwiftParseTests` (both tests) and manual `swiftc -frontend -parse` on
-  the 41 files above: exit 0.
+  the 42 files above: exit 0.
 - Source checks: all seven `LocalModelsSourceTests` passed, including
   Settings row-tap/`Actividad local` absence, sheet identifiers/SecureField/
   copy/visual rules, AppModel store/Keychain/catalogue/error markers,
@@ -251,6 +252,41 @@ Sprint 2 verification results (2026-12-22):
   `LocalEndpointClient.swift` uses conditional `FoundationNetworking`; app-only
   `AppModel+Local.swift` / `LocalServersSheet.swift` are in shared exclude and
   not Linux-compiled.
+
+### Sprint 2 — QA fix verification (S2-E1..S2-E8)
+
+- **S2-E1 (MAJOR):** auto `/v1/models` now parses with
+  `LocalModelCatalog.parseLlamaCppModels` (tolerant for generic id-only
+  payloads), keeps the `llamaLooking`/props kind decision, and applies the
+  `/props` `n_ctx` override after parsing. Probe semantics are unchanged.
+  **Red → green:** added `LocalEndpointDetectorTests.testAutoLlamaCppPreservesMetadataAndArchitecture`
+  first and ran `swift test --filter LocalEndpointDetectorTests.testAutoLlamaCppPreservesMetadataAndArchitecture`
+  against old HEAD `cc22b0b`; it **failed** with `parameterSize nil` vs `"8.0B"`,
+  `sizeBytes nil` vs `4683075271`, `contextLength nil` vs `32768` and vision
+  `[]` vs `[.vision]`. After the detector fix the same test and the full suite
+  pass. It asserts metadata without `/props` and `[.vision]` with image modality.
+- **S2-E2:** `Cargado`/`Loaded` chip and Settings model/status rows use 10 pt
+  type (no new 9 pt labels); source checks assert no `mono(9` in the new local
+  row/sheet code.
+- **S2-E3:** xmark close, saved-row and form `Comprobar`/`Check`, `Añadir`,
+  load/unload, trash and Settings add button use `OCTheme.tapTarget`; source
+  checks assert tapTarget around the specific controls and count.
+- **S2-E4:** status dot is `accessibilityHidden(true)` and the combined
+  VoiceOver label includes endpoint state (catalogue/error/unknown) and model
+  count in Settings and the sheet; model rows announce loaded/not-loaded state.
+- **S2-E5:** `LocalModelCatalog.int64` uses `Int64(exactly:)`; `JSONValue.intValue`
+  range-checks before `Int(value)`. Added out-of-range fixture tests (size/context
+  1e30) asserting tolerant nil instead of traps.
+- **S2-E6:** saved endpoint panel shows the error line in addition to a stale
+  catalogue when both exist; source check rejects the old `else if` form.
+- **S2-E7:** dropped the redundant `kind` parameter from
+  `addLocalEndpoint(name:baseURL:apiKey:outcome:)`; sheet caller and source
+  checks updated; candidate still saves `outcome.kind`.
+- **S2-E8:** added `parseLlamaCppModels` garbage → nil assertions, client
+  forced `.lmStudio` unusable-v1 → v0 fallback, and explicit
+  forced `.openAICompatible` no-`/props` test with full llama-shaped models.
+- Final fix run: `swift test` exit 0, **401 tests, 0 failures**; manual parse of
+  42 changed/new Swift files exit 0; `ChangedSwiftParseTests` passes.
 
 ### What cannot be verified here
 
@@ -279,7 +315,8 @@ Sprint 2 verification results (2026-12-22):
   and key-bar `⏎`; only the arrow sends. Linux exclusions and guards are listed
   above; `SelfCheckTests` remains Apple-only and is source-checked on Linux.
 - Sprint 2 (2026-12-22): F2 local model endpoints (connect/check, runtime
-  detection, catalogue metadata, Ollama load/unload). 396 tests pass on Linux
-  (66 new); parse check exit 0 on 41 files; `LocalModelsSourceTests` cover UI,
-  AppModel/Keychain, SelfCheck and Package.swift source rules. No S3 chat/demo,
-  download, scanning or LM Studio/llama.cpp load/unload was added.
+  detection, catalogue metadata, Ollama load/unload). 401 tests pass on Linux
+  (71 new) after the QA fix cycle; parse check exit 0 on 42 files;
+  `LocalModelsSourceTests` cover UI, AppModel/Keychain, SelfCheck and
+  Package.swift source rules. No S3 chat/demo, download, scanning or
+  LM Studio/llama.cpp load/unload was added.

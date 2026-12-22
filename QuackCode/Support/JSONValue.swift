@@ -93,6 +93,9 @@ extension JSONValue {
 
     var intValue: Int? {
         guard let value = doubleValue, value.isFinite else { return nil }
+        // Range-check before converting: Int(1e30) traps instead of failing.
+        let upper = 9_223_372_036_854_775_808.0 // 2^63, outside Int.max
+        guard value >= Double(Int.min), value < upper else { return nil }
         return Int(value)
     }
 

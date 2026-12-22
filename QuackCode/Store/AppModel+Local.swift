@@ -30,13 +30,10 @@ extension AppModel {
     @discardableResult
     func addLocalEndpoint(
         name: String,
-        kind: LocalRuntimeKind,
         baseURL: String,
         apiKey: String,
         outcome: LocalProbeOutcome
     ) -> LocalEndpoint? {
-        _ = kind
-
         let normalized: String
         switch LocalEndpointURL.validate(baseURL) {
         case .success(let value):

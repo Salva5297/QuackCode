@@ -48,6 +48,15 @@ final class LocalEndpointClientTests: XCTestCase {
     private let llamaProps = """
     {"default_generation_settings":{"n_ctx":8192,"n_predict":-1},"total_slots":1}
     """
+    private let lmStudioV0 = """
+    {"data":[{"id":"qwen3-8b","object":"model","type":"llm","arch":"qwen3",
+     "quantization":"Q4_K_M","state":"not-loaded","max_context_length":32768}]}
+    """
+    private let llamaFull = """
+    {"object":"list","data":[{"id":"qwen3-8b-q4.gguf","object":"model","owned_by":"llamacpp",
+     "meta":{"n_ctx_train":32768,"n_params":8030261248,"size":4683075271},
+     "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}]}
+    """
     private let loadingBody = #"{"error":{"code":503,"message":"Loading model","type":"unavailable_error"}}"#
 
     private func success(_ status: Int, _ body: String = "", contentType: String? = "application/json") -> Result<LocalHTTPResponse, Error> {
@@ -142,6 +151,35 @@ final class LocalEndpointClientTests: XCTestCase {
             return XCTFail("Se esperaba éxito, llegó \(result)")
         }
         XCTAssertEqual(outcome.kind, .openAICompatible)
+        XCTAssertEqual(stub.requests.map { $0.url?.path }, ["/v1/models"])
+    }
+
+    func testForcedLMStudioFallsBackFromUnusableV1ToV0() async {
+        let stub = StubLocalTransport(responses: [
+            "/api/v1/models": success(200, #"{"object":"list"}"#),
+            "/api/v0/models": success(200, lmStudioV0)
+        ])
+        let result = await client(.lmStudio, baseURL: "http://127.0.0.1:1234", stub: stub).check(forcedKind: .lmStudio)
+        guard case .success(let outcome) = result else {
+            return XCTFail("Se esperaba éxito, llegó \(result)")
+        }
+        XCTAssertEqual(outcome.kind, .lmStudio)
+        XCTAssertEqual(outcome.models.first?.id, "qwen3-8b")
+        XCTAssertEqual(stub.requests.map { $0.url?.path }, ["/api/v1/models", "/api/v0/models"])
+    }
+
+    func testForcedOpenAICompatibleNeverFetchesPropsForFullLlamaModels() async {
+        let stub = StubLocalTransport(responses: [
+            "/v1/models": success(200, llamaFull),
+            "/props": success(200, llamaProps)
+        ])
+        let result = await client(.openAICompatible, baseURL: "http://127.0.0.1:8080", stub: stub)
+            .check(forcedKind: .openAICompatible)
+        guard case .success(let outcome) = result else {
+            return XCTFail("Se esperaba éxito, llegó \(result)")
+        }
+        XCTAssertEqual(outcome.kind, .openAICompatible)
+        XCTAssertNil(outcome.contextLengthOverride)
         XCTAssertEqual(stub.requests.map { $0.url?.path }, ["/v1/models"])
     }
 

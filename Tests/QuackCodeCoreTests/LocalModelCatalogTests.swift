@@ -211,6 +211,37 @@ final class LocalModelCatalogTests: XCTestCase {
         XCTAssertEqual(models[0].capabilities, [])
     }
 
+    func testLlamaCppGarbageReturnsNil() {
+        XCTAssertNil(LocalModelCatalog.parseLlamaCppModels(data("garbage")))
+        XCTAssertNil(LocalModelCatalog.parseLlamaCppModels(data(#"{"object":"list"}"#)))
+    }
+
+    func testOutOfRangeNumbersAreTolerated() throws {
+        let hugeTags = data("""
+        {"models":[{"name":"m","size":1e30,"details":{"parameter_size":"7B"}}]}
+        """)
+        let tags = try XCTUnwrap(LocalModelCatalog.parseOllamaTags(hugeTags))
+        XCTAssertEqual(tags.count, 1)
+        XCTAssertNil(tags[0].sizeBytes)
+
+        let hugeShow = data("""
+        {"model_info":{"llama.context_length":1e30,"general.parameter_count":1e30},"capabilities":[]}
+        """)
+        let details = try XCTUnwrap(LocalModelCatalog.parseOllamaShow(hugeShow, modelID: "m"))
+        XCTAssertNil(details.contextLength)
+        XCTAssertNil(details.parameterCount)
+
+        let hugeLlama = data("""
+        {"data":[{"id":"m","meta":{"n_params":1e30,"size":1e30,"n_ctx_train":1e30}}]}
+        """)
+        let llama = try XCTUnwrap(LocalModelCatalog.parseLlamaCppModels(hugeLlama))
+        XCTAssertNil(llama[0].sizeBytes)
+        XCTAssertNil(llama[0].parameterSize)
+        XCTAssertNil(llama[0].contextLength)
+
+        XCTAssertNil(JSONValue.parse(Data("1e30".utf8))?.intValue)
+    }
+
     func testApplyLlamaCppPropsOverridesFirstModel() throws {
         var models = try XCTUnwrap(LocalModelCatalog.parseLlamaCppModels(data(llamaModels)))
         models.append(LocalModel(id: "second", displayName: "second", contextLength: 4096))
