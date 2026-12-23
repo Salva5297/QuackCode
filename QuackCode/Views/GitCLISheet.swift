@@ -86,7 +86,6 @@ struct GitCLISheet: View {
             } label: {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .font(.system(size: 12, weight: .semibold))
-                    .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCGhostButtonStyle())
@@ -204,7 +203,6 @@ struct GitCLISheet: View {
                 showGitHostSheet = true
             } label: {
                 Text(model.t("Añadir servidor Git", "Add Git server"))
-                    .frame(minHeight: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCSecondaryButtonStyle())
@@ -307,7 +305,6 @@ struct GitCLISheet: View {
                 submit(quickAssignedCommand)
             } label: {
                 Text(model.t("Asignados", "Assigned"))
-                    .frame(minHeight: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCSecondaryButtonStyle())
@@ -318,7 +315,6 @@ struct GitCLISheet: View {
                 submit("help")
             } label: {
                 Text(model.t("Ayuda", "Help"))
-                    .frame(minHeight: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCGhostButtonStyle())
@@ -394,7 +390,6 @@ struct GitCLISheet: View {
                 submit(input)
             } label: {
                 Text(model.t("Ejecutar", "Run"))
-                    .frame(minHeight: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCPrimaryButtonStyle())

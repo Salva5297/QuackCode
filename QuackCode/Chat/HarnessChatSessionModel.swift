@@ -16,7 +16,7 @@ final class HarnessChatSessionModel: ObservableObject {
     private let transportProvider: (HarnessConnection) -> any HarnessCommandTransport
     private let processTransportProvider: (HarnessConnection) -> any HarnessProcessTransport
     private let passwordProvider: (HarnessConnection) -> String
-    private let onChange: (HarnessConversation) -> Void
+    private let onChange: ((HarnessConversation) -> Void)?
     private var streamTask: Task<Void, Never>?
     private var turnToken = 0
     private var interactiveHandle: HarnessProcessHandle?
@@ -53,7 +53,7 @@ final class HarnessChatSessionModel: ObservableObject {
         transportProvider: @escaping (HarnessConnection) -> any HarnessCommandTransport,
         processTransportProvider: @escaping (HarnessConnection) -> any HarnessProcessTransport,
         passwordProvider: @escaping (HarnessConnection) -> String,
-        onChange: @escaping (HarnessConversation) -> Void
+        onChange: ((HarnessConversation) -> Void)? = nil
     ) {
         let loadedConversation = HarnessQuestionPersistence.expireOnLoad(conversation, now: Date())
         self.engine = HarnessChatEngine(conversation: loadedConversation)

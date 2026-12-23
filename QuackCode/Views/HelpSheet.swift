@@ -46,6 +46,8 @@ struct HelpSheet: View {
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 11, weight: .semibold))
+                            .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel(app.t("Cerrar la ayuda", "Close the help"))
                 }

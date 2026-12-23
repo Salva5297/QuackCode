@@ -55,11 +55,11 @@ final class GitDemoFixturesTests: XCTestCase {
         XCTAssertEqual(gitlab.account, "demo")
         XCTAssertEqual(gitlab.accountName, "Demo")
 
-        let first = GitDemoFixtures.transport(provider: .github)
-        let second = GitDemoFixtures.transport(provider: .github)
+        let first: any GitHTTPTransport = GitDemoFixtures.transport(provider: .github)
+        let second: any GitHTTPTransport = GitDemoFixtures.transport(provider: .github)
         XCTAssertTrue(first is GitDemoTransport)
         XCTAssertTrue(second is GitDemoTransport)
-        XCTAssertFalse(first === second, "Each transport must be a fresh instance")
+        XCTAssertFalse((first as AnyObject) === (second as AnyObject), "Each transport must be a fresh instance")
     }
 
     // MARK: - 2. GitHub demo flow
@@ -413,11 +413,11 @@ final class GitDemoFixturesTests: XCTestCase {
         XCTAssertEqual(gitlab.account, "demo")
         XCTAssertEqual(gitlab.accountName, "Demo")
 
-        let first = GitDemoFixtures.transport(provider: .github)
-        let second = GitDemoFixtures.transport(provider: .github)
+        let first: any GitHTTPTransport = GitDemoFixtures.transport(provider: .github)
+        let second: any GitHTTPTransport = GitDemoFixtures.transport(provider: .github)
         XCTAssertTrue(first is GitDemoTransport)
         XCTAssertTrue(second is GitDemoTransport)
-        XCTAssertFalse(first === second)
+        XCTAssertFalse((first as AnyObject) === (second as AnyObject))
 
         let executor = GitCLIExecutor(transport: first)
         let created = await executor.execute(

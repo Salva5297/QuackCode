@@ -271,14 +271,15 @@ final class GitCLIViewSourceTests: XCTestCase {
         }
         XCTAssertFalse(noHost.contains("Menu"), "El selector sin host no puede ser un Menu")
 
-        // Run button reaches 44 pt.
+        // Run button follows the shared format.
         let runButton = slice(
             from: "Text(model.t(\"Ejecutar\", \"Run\"))",
             to: ".accessibilityIdentifier(\"git.cli.run\")",
             in: sheet
         )
-        XCTAssertTrue(runButton.contains("OCTheme.tapTarget"))
+        XCTAssertFalse(runButton.contains("OCTheme.tapTarget"), "Ejecutar sigue el formato común de los botones")
         XCTAssertTrue(runButton.contains("contentShape(Rectangle())"))
+        XCTAssertTrue(runButton.contains("OCPrimaryButtonStyle()"))
         XCTAssertTrue(sheet.contains("git.cli.progress"))
 
         for token in [
@@ -449,12 +450,12 @@ final class GitCLIViewSourceTests: XCTestCase {
         for marker in [
             "Probar con servidor de ejemplo",
             "Try the demo server",
-            ".frame(minHeight: OCTheme.tapTarget)",
             ".contentShape(Rectangle())",
             "OCSecondaryButtonStyle()"
         ] {
             XCTAssertTrue(demoButton.contains(marker), "Falta \(marker) en el botón demo")
         }
+        XCTAssertFalse(demoButton.contains("OCTheme.tapTarget"), "El botón demo sigue el formato común de los botones")
         XCTAssertFalse(demoButton.contains(".disabled("), "El botón demo no depende de canAdd")
     }
 

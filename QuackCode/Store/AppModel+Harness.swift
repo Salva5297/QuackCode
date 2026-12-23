@@ -370,11 +370,12 @@ extension AppModel {
         case .failure(let error):
             harnessDetailErrors[connectionID] = error
             return []
-        case .success(let output, let exitCode):
-            guard exitCode == 0 else {
-                harnessDetailErrors[connectionID] = .commandFailed(exitCode)
+        case .success(let run):
+            guard run.exitCode == 0 else {
+                harnessDetailErrors[connectionID] = .commandFailed(run.exitCode)
                 return []
             }
+            let output = run.output
             let items: [HarnessConfigItem]
             if connection.kind == .claudeCode {
                 items = ClaudeConfigParser.inventory(output: output, nonce: nonce)
@@ -417,11 +418,12 @@ extension AppModel {
         case .failure(let error):
             harnessDetailErrors[connectionID] = error
             return []
-        case .success(let output, let exitCode):
-            guard exitCode == 0 else {
-                harnessDetailErrors[connectionID] = .commandFailed(exitCode)
+        case .success(let run):
+            guard run.exitCode == 0 else {
+                harnessDetailErrors[connectionID] = .commandFailed(run.exitCode)
                 return []
             }
+            let output = run.output
             let filtered: [HarnessSessionSummary]
             if connection.kind == .claudeCode {
                 let summaries = ClaudeSessionParser.parseSummaries(output: output, nonce: nonce)
@@ -464,11 +466,12 @@ extension AppModel {
         case .failure(let error):
             harnessDetailErrors[connectionID] = error
             return nil
-        case .success(let output, let exitCode):
-            guard exitCode == 0 else {
-                harnessDetailErrors[connectionID] = .commandFailed(exitCode)
+        case .success(let run):
+            guard run.exitCode == 0 else {
+                harnessDetailErrors[connectionID] = .commandFailed(run.exitCode)
                 return nil
             }
+            let output = run.output
             let transcript: HarnessTranscript
             if connection.kind == .claudeCode {
                 transcript = ClaudeSessionParser.parseTranscript(content: output)

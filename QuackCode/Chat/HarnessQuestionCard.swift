@@ -284,7 +284,6 @@ struct HarnessQuestionCard: View {
             } label: {
                 Text(isLastQuestion ? app.t("Enviar", "Submit") : app.t("Siguiente", "Next"))
                     .contentShape(Rectangle())
-                    .frame(minHeight: OCTheme.tapTarget)
             }
             .buttonStyle(OCPrimaryButtonStyle())
             .disabled(currentQuestion == nil || !canAdvance || chat.questionSubmissionInFlight)
@@ -295,7 +294,6 @@ struct HarnessQuestionCard: View {
             } label: {
                 Text(app.t("Omitir", "Skip"))
                     .contentShape(Rectangle())
-                    .frame(minHeight: OCTheme.tapTarget)
             }
             .buttonStyle(OCSecondaryButtonStyle())
             .disabled(chat.questionSubmissionInFlight)

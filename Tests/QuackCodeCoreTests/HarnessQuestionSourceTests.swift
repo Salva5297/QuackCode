@@ -752,7 +752,7 @@ final class HarnessQuestionSourceTests: XCTestCase {
 
         let runner = source("QuackCode/Networking/SSHCommandRunner.swift")
         assertContains([
-            "private let lifecycle = HarnessProcessStartLifecycle()",
+            "private var lifecycle = HarnessProcessStartLifecycle()",
             "guard !isFinished, lifecycle.begin() else { return }",
             "let startTask = Task { @MainActor in",
             "handle.setStartTask(startTask)",

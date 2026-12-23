@@ -434,7 +434,7 @@ final class AntigravitySourceTests: XCTestCase {
             "var onOpenConversation: (() -> Void)? = nil",
             "@State private var loadingConfig = false",
             "@State private var loadingSessions = false",
-            "@State private var openingSessionID: UUID?",
+            "@State private var openingSessionID: String?",
             "openingSessionID = summary.id",
             "openingSessionID == summary.id",
             "NavigationStack",

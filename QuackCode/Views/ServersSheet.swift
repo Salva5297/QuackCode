@@ -43,6 +43,8 @@ struct ServersSheet: View {
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 11, weight: .semibold))
+                            .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel(model.t("Cerrar los servidores", "Close the servers"))
                 }

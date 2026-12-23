@@ -104,7 +104,7 @@ final class PermissionAlertsTests: XCTestCase {
     }
 
     func testNotificationCopySaysWhoAsksAndWhatFor() {
-        try? withLanguage(.spanish) {
+        withLanguage(.spanish) {
             let alert = alert()
             XCTAssertEqual(PermissionAlerts.title(alert), "Permiso · Refactor")
 
@@ -114,13 +114,13 @@ final class PermissionAlertsTests: XCTestCase {
             XCTAssertTrue(body.contains("Refactor"))
         }
 
-        try? withLanguage(.english) {
+        withLanguage(.english) {
             XCTAssertEqual(PermissionAlerts.title(alert()), "Permission · Refactor")
         }
     }
 
     func testNotificationCopyFallsBackWhenLittleIsKnown() {
-        try? withLanguage(.english) {
+        withLanguage(.english) {
             let bare = PendingPermissionAlert(id: "perm_1", sessionID: "ses_1", action: "edit")
             XCTAssertEqual(PermissionAlerts.title(bare), "QuackCode permission")
             XCTAssertEqual(PermissionAlerts.body(bare), "edit")

@@ -41,7 +41,6 @@ struct HarnessChatPane: View {
                     } label: {
                         Text(app.t("parar", "stop"))
                             .contentShape(Rectangle())
-                            .frame(minHeight: OCTheme.tapTarget)
                     }
                     .buttonStyle(OCGhostButtonStyle())
                     .accessibilityIdentifier("harness.chat.stop")

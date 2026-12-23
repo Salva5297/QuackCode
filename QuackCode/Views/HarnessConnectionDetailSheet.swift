@@ -9,7 +9,7 @@ struct HarnessConnectionDetailSheet: View {
 
     @State private var loadingConfig = false
     @State private var loadingSessions = false
-    @State private var openingSessionID: UUID?
+    @State private var openingSessionID: String?
 
     private var connection: HarnessConnection? {
         model.harnessConnections.first { $0.id == connectionID }
@@ -72,7 +72,6 @@ struct HarnessConnectionDetailSheet: View {
         } label: {
             Text(model.t("Nueva conversación", "New conversation"))
                 .contentShape(Rectangle())
-                .frame(minHeight: OCTheme.tapTarget)
         }
         .buttonStyle(OCPrimaryButtonStyle())
         .accessibilityIdentifier("harness.connection.newChat")
@@ -162,10 +161,9 @@ struct HarnessConnectionDetailSheet: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 11, weight: .semibold))
-                        .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(OCGhostButtonStyle())
                 .accessibilityLabel(model.t("Actualizar configuración", "Refresh configuration"))
                 .accessibilityIdentifier("harness.connection.config.refresh")
                 .disabled(loadingConfig)
@@ -237,10 +235,9 @@ struct HarnessConnectionDetailSheet: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 11, weight: .semibold))
-                        .frame(width: OCTheme.tapTarget, height: OCTheme.tapTarget)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(OCGhostButtonStyle())
                 .accessibilityLabel(model.t("Actualizar sesiones", "Refresh sessions"))
                 .accessibilityIdentifier("harness.connection.sessions.refresh")
                 .disabled(loadingSessions)

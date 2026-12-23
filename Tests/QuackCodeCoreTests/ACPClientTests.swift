@@ -852,7 +852,7 @@ final class ACPClientTests: XCTestCase {
         XCTAssertEqual(cancelledPromptEvents, [.mainCancelled])
         assertNoNotify(cancelledPromptEvents)
 
-        for (stopReason, detail) in [("refusal", "refusal"), ("weird", "unknownStop")] {
+        for (stopReason, _) in [("refusal", "refusal"), ("weird", "unknownStop")] {
             var refusalDriver = ACPClientDriver(connection: connection, prompt: "hola", resumeSessionID: nil)
             driveToPrompt(&refusalDriver)
             _ = refusalDriver.drainCompletionEvents()

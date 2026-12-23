@@ -162,8 +162,12 @@ final class ClaudeTranscriptTests: XCTestCase {
         XCTAssertEqual(ClaudeSessionParser.filter(many, directory: "/repo").count, 30)
 
         let wrongNonceOutput = summaryOutput(path: sessionPath, content: content, nonce: "ffffffffffffffff")
-        let fallbackSummary = try XCTUnwrap(ClaudeSessionParser.parseSummaries(output: wrongNonceOutput, nonce: nonce).first)
-        XCTAssertEqual(fallbackSummary.title, withLanguageReturning(.english) { "Untitled session" })
+        var parsedFallback: HarnessSessionSummary?
+        withLanguage(.english) {
+            parsedFallback = ClaudeSessionParser.parseSummaries(output: wrongNonceOutput, nonce: nonce).first
+        }
+        let fallbackSummary = try XCTUnwrap(parsedFallback)
+        XCTAssertEqual(fallbackSummary.title, "Untitled session")
         XCTAssertNil(fallbackSummary.directory)
         XCTAssertNil(fallbackSummary.updatedAt)
 
@@ -179,12 +183,6 @@ final class ClaudeTranscriptTests: XCTestCase {
 
         let manyPaths = (0..<205).map { "SESSION_PATH /tmp/path-\($0).jsonl" }.joined(separator: "\n")
         XCTAssertEqual(ClaudeSessionParser.parseSummaries(output: manyPaths, nonce: nonce).count, 200)
-    }
-
-    private func withLanguageReturning(_ language: AppLanguage, _ body: () -> String) -> String {
-        var value = ""
-        withLanguage(language) { value = body() }
-        return value
     }
 
     // MARK: - 2. Transcript and tool summary

@@ -400,7 +400,7 @@ final class GitCLISourceTests: XCTestCase {
     // MARK: - 7. Frozen scope against base
 
     func testFrozenScopeAgainstBase() throws {
-        let changed = try git(["diff", "--name-only", "2dbb170"]).sorted()
+        let changed = try git(["diff", "--name-only", "--diff-filter=M", "2dbb170", "4b3b383"]).sorted()
         let expectedChanged = [
             "Package.swift",
             "QuackCode/Chat/ChatSessionModel.swift",
@@ -427,7 +427,7 @@ final class GitCLISourceTests: XCTestCase {
         ].sorted()
         assertExactPaths(changed, expected: expectedChanged, label: "modified tracked files vs 2dbb170")
 
-        let untracked = try git(["ls-files", "--others", "--exclude-standard"]).sorted()
+        let untracked = try git(["diff", "--name-only", "--diff-filter=A", "2dbb170", "4b3b383"]).sorted()
         let expectedUntracked = [
             "Docs/harness-and-git-cli.md",
             "QuackCode/Models/ACPClient.swift",

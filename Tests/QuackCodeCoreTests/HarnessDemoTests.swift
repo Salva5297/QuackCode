@@ -40,7 +40,10 @@ final class HarnessDemoTests: XCTestCase {
         let output = String(decoding: data, as: UTF8.self)
         XCTAssertFalse(output.contains("claude.json"))
 
-        let items = ClaudeConfigParser.inventory(output: output, nonce: nonce)
+        var items: [HarnessConfigItem] = []
+        withLanguage(.english) {
+            items = ClaudeConfigParser.inventory(output: output, nonce: nonce)
+        }
         let hooks = items.filter { $0.category == .hooks }
         XCTAssertEqual(Set(hooks.map(\.name)), ["PreToolUse", "Stop"])
         XCTAssertEqual(hooks.count, 2)

@@ -169,7 +169,7 @@ final class AppStoreReadinessSourceTests: XCTestCase {
     }
 
     private func repositoryNames() -> [String] {
-        let skipped: Set<String> = [".git", ".build", ".opencode"]
+        let skipped: Set<String> = [".git", ".build", ".swiftpm", ".opencode", "build"]
         guard let enumerator = FileManager.default.enumerator(at: repoRoot, includingPropertiesForKeys: nil) else {
             XCTFail("No se pudo enumerar el repositorio")
             return []

@@ -198,11 +198,12 @@ final class CodexRolloutTests: XCTestCase {
         XCTAssertEqual(CodexSessionParser.filter(many, directory: "/repo").count, 30)
 
         let wrongNonceOutput = summaryOutput(path: sessionPath, content: content, nonce: "ffffffffffffffff")
-        let fallbackSummary = try XCTUnwrap(CodexSessionParser.parseSummaries(output: wrongNonceOutput, nonce: nonce).first)
-        XCTAssertEqual(
-            withLanguageReturning(.english) { fallbackSummary.title },
-            "Untitled session"
-        )
+        var parsedFallback: HarnessSessionSummary?
+        withLanguage(.english) {
+            parsedFallback = CodexSessionParser.parseSummaries(output: wrongNonceOutput, nonce: nonce).first
+        }
+        let fallbackSummary = try XCTUnwrap(parsedFallback)
+        XCTAssertEqual(fallbackSummary.title, "Untitled session")
         XCTAssertNil(fallbackSummary.directory)
         XCTAssertNil(fallbackSummary.updatedAt)
 

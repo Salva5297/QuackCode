@@ -154,7 +154,6 @@ struct GitHostSheet: View {
                 addDemoHost()
             } label: {
                 Text(model.t("Probar con servidor de ejemplo", "Try the demo server"))
-                    .frame(minHeight: OCTheme.tapTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(OCSecondaryButtonStyle())

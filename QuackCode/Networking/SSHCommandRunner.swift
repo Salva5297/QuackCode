@@ -506,7 +506,7 @@ private final class SSHInteractiveSession {
     private var channel: Channel?
     private var shellChannel: Channel?
     private var timeoutTask: Scheduled<Void>?
-    private let lifecycle = HarnessProcessStartLifecycle()
+    private var lifecycle = HarnessProcessStartLifecycle()
     private var isFinished = false
     private var startCompleted = false
     private var readyError: HarnessRunError?

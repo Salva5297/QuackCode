@@ -48,9 +48,11 @@ final class LocalReadoutTests: XCTestCase {
 
         let start = Date(timeIntervalSince1970: 100)
         let live = LocalTurnMetrics(startedAt: start)
-        let readout = LocalReadout.make(metrics: live, contextLength: nil, now: start.addingTimeInterval(1.2))
-        XCTAssertEqual(readout.elapsed, "1.2 s")
-        XCTAssertNil(readout.rate)
+        withLanguage(.english) {
+            let readout = LocalReadout.make(metrics: live, contextLength: nil, now: start.addingTimeInterval(1.2))
+            XCTAssertEqual(readout.elapsed, "1.2 s")
+            XCTAssertNil(readout.rate)
+        }
     }
 
     func testContextWithoutLimitAndUsedOnly() {
