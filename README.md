@@ -165,15 +165,18 @@ The password is stored in the iPhone's Keychain, never in plain text, with
 device backup or to another iPhone. Entries saved by earlier versions keep the
 old accessibility attribute until they are written again.
 
-App Transport Security keeps the local network exception (`IP` addresses,
+App Transport Security keeps the local network exception (LAN `IP` addresses,
 unqualified names and `.local`) and the web content exception for the browser;
-there is no global `NSAllowsArbitraryLoads`. Plain HTTP to a public host name
-therefore needs HTTPS (or a scoped domain exception). Because Basic Auth over
-`http://` sends the password without encryption, Settings, Server and the
-pairing sheet show a warning when a password is set on an `http://` address. If
-plain HTTP on a tailnet IP or MagicDNS name stops working on a device after
-this change, record the exact URL and add a scoped exception instead of
-restoring the global key.
+there is no global `NSAllowsArbitraryLoads`. Two scoped exceptions in
+`NSExceptionDomains` cover the user's Tailscale VPN, whose WireGuard tunnel
+encrypts the connection: the Tailscale address ranges (`100.64.0.0/10` and
+`fd7a:115c:a1e0::/48`) and its MagicDNS names (`ts.net` with its subdomains,
+so `spark-d645.tail1c8043.ts.net` loads over `http://`). Plain HTTP to any
+other public host name therefore needs HTTPS (or its own scoped exception).
+Because Basic Auth over `http://` sends the password without encryption,
+Settings, Server, the pairing sheet, the local models form and the Git host
+form show a warning when a password, key or token is set on an `http://`
+address outside Tailscale.
 
 ## Usage guide
 

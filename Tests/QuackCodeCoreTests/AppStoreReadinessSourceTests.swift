@@ -276,6 +276,27 @@ final class AppStoreReadinessSourceTests: XCTestCase {
         XCTAssertEqual(ats["NSAllowsLocalNetworking"] as? Bool, true)
         XCTAssertEqual(ats["NSAllowsArbitraryLoadsInWebContent"] as? Bool, true)
         XCTAssertNil(ats["NSAllowsArbitraryLoads"], "No debe existir NSAllowsArbitraryLoads global")
+        let exceptions = ats["NSExceptionDomains"] as? [String: Any] ?? [:]
+        XCTAssertEqual(
+            Set(exceptions.keys),
+            ["100.64.0.0/10", "fd7a:115c:a1e0::/48", "ts.net"],
+            "Solo las excepciones ATS acotadas de Tailscale"
+        )
+        for range in ["100.64.0.0/10", "fd7a:115c:a1e0::/48"] {
+            XCTAssertEqual(
+                exceptions[range] as? [String: Any] as NSDictionary?,
+                ["NSExceptionAllowsInsecureHTTPLoads": true] as NSDictionary,
+                "\(range) permite http:// en su rango"
+            )
+        }
+        XCTAssertEqual(
+            exceptions["ts.net"] as? [String: Any] as NSDictionary?,
+            [
+                "NSExceptionAllowsInsecureHTTPLoads": true,
+                "NSIncludesSubdomains": true
+            ] as NSDictionary,
+            "El dominio MagicDNS cubre sus subdominios (spark-d645.tail1c8043.ts.net)"
+        )
 
         let expectedUsage: Set<String> = [
             "NSCameraUsageDescription",

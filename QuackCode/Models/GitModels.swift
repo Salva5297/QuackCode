@@ -673,9 +673,16 @@ enum GitError: Error, Equatable, Sendable, LocalizedError {
 }
 
 enum GitTokenSecurity {
-    /// `true` only when a token is present and the normalized base is plain http.
+    /// `true` only when a token is present, the normalized base is plain http,
+    /// and the host is not reached through the Tailscale VPN (its WireGuard
+    /// tunnel encrypts the connection).
     static func sendsTokenUnencrypted(baseURL: String, hasToken: Bool) -> Bool {
-        guard hasToken, let normalized = GitHostURL.normalize(baseURL) else { return false }
-        return URLComponents(string: normalized)?.scheme?.lowercased() == "http"
+        guard hasToken, let normalized = GitHostURL.normalize(baseURL),
+              let components = URLComponents(string: normalized),
+              components.scheme?.lowercased() == "http"
+        else {
+            return false
+        }
+        return !TailscaleHost.isHost(components.host ?? "")
     }
 }

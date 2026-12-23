@@ -150,6 +150,34 @@ final class AddressTextTests: XCTestCase {
     }
 }
 
+final class TailscaleHostTests: XCTestCase {
+    func testAddressRanges() {
+        XCTAssertTrue(TailscaleHost.isAddress("100.64.0.1"))
+        XCTAssertTrue(TailscaleHost.isAddress("100.117.3.125"))
+        XCTAssertTrue(TailscaleHost.isAddress("100.127.255.254"))
+        XCTAssertFalse(TailscaleHost.isAddress("100.128.0.1"))
+        XCTAssertFalse(TailscaleHost.isAddress("100.63.0.1"))
+        XCTAssertFalse(TailscaleHost.isAddress("192.168.1.198"))
+        XCTAssertFalse(TailscaleHost.isAddress("0.0.0.0"))
+        XCTAssertTrue(TailscaleHost.isAddress("fd7a:115c:a1e0::1"))
+        XCTAssertFalse(TailscaleHost.isAddress("fd00::1"))
+    }
+
+    func testMagicDNSHostsAndURLs() {
+        XCTAssertTrue(TailscaleHost.isHost("spark-d645.tail1c8043.ts.net"))
+        XCTAssertTrue(TailscaleHost.isHost("SPARK-D645.TAIL1C8043.TS.NET"))
+        XCTAssertTrue(TailscaleHost.isHost("100.117.3.125"))
+        XCTAssertFalse(TailscaleHost.isHost("mac.local"))
+        XCTAssertFalse(TailscaleHost.isHost("192.168.1.198"))
+        XCTAssertTrue(
+            TailscaleHost.isURL(URL(string: "http://spark-d645.tail1c8043.ts.net:8000"))
+        )
+        XCTAssertTrue(TailscaleHost.isURL(URL(string: "http://100.117.3.125:8000/v1")))
+        XCTAssertFalse(TailscaleHost.isURL(URL(string: "http://192.168.1.198:8000")))
+        XCTAssertFalse(TailscaleHost.isURL(nil))
+    }
+}
+
 #if canImport(Darwin)
 final class TailscaleStatusTests: XCTestCase {
     func testIPv4Range() {

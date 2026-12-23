@@ -8,6 +8,24 @@ final class LocalEndpointSecurityTests: XCTestCase {
         XCTAssertFalse(LocalEndpointSecurity.sendsKeyUnencrypted(baseURL: "http://127.0.0.1:11434", hasKey: false))
     }
 
+    func testTailscaleEncryptsPlainHTTPKey() {
+        XCTAssertTrue(LocalEndpointSecurity.sendsKeyUnencrypted(baseURL: "http://192.168.1.198:8000", hasKey: true))
+        XCTAssertTrue(LocalEndpointSecurity.sendsKeyUnencrypted(baseURL: "http://10.0.0.2:8000", hasKey: true))
+        XCTAssertFalse(LocalEndpointSecurity.sendsKeyUnencrypted(baseURL: "http://100.117.3.125:8000", hasKey: true))
+        XCTAssertFalse(
+            LocalEndpointSecurity.sendsKeyUnencrypted(
+                baseURL: "http://spark-d645.tail1c8043.ts.net:8000",
+                hasKey: true
+            )
+        )
+        XCTAssertFalse(
+            LocalEndpointSecurity.sendsKeyUnencrypted(
+                baseURL: "http://spark-d645.tail1c8043.ts.net:8000",
+                hasKey: false
+            )
+        )
+    }
+
     func testErrorDescriptionsAreBilingual() {
         let cases: [(LocalEndpointError, String, String)] = [
             (

@@ -296,9 +296,18 @@ enum LocalEndpointError: Error, Equatable, Sendable, LocalizedError {
 }
 
 enum LocalEndpointSecurity {
+    /// `true` when the normalized address is plain HTTP and the key would
+    /// travel in the `Authorization` header without encryption. HTTPS, an empty
+    /// key and a host reached through the Tailscale VPN (its WireGuard tunnel
+    /// encrypts the connection) never warn.
     static func sendsKeyUnencrypted(baseURL: String, hasKey: Bool) -> Bool {
-        guard hasKey, let normalized = LocalEndpointURL.normalize(baseURL) else { return false }
-        return URLComponents(string: normalized)?.scheme?.lowercased() == "http"
+        guard hasKey, let normalized = LocalEndpointURL.normalize(baseURL),
+              let components = URLComponents(string: normalized),
+              components.scheme?.lowercased() == "http"
+        else {
+            return false
+        }
+        return !TailscaleHost.isHost(components.host ?? "")
     }
 }
 

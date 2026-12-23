@@ -89,11 +89,13 @@ struct ConnectionSettings: Codable, Equatable {
     }
 
     /// `true` when the normalized address is plain HTTP and `password` would
-    /// travel in the Basic Auth header without encryption. HTTPS and an empty
-    /// password never warn.
+    /// travel in the Basic Auth header without encryption. HTTPS, an empty
+    /// password and a host reached through the Tailscale VPN (its WireGuard
+    /// tunnel encrypts the connection) never warn.
     func sendsPasswordUnencrypted(_ password: String) -> Bool {
         guard !password.isEmpty else { return false }
-        return normalizedBaseURL?.scheme?.lowercased() == "http"
+        guard normalizedBaseURL?.scheme?.lowercased() == "http" else { return false }
+        return !TailscaleHost.isURL(normalizedBaseURL)
     }
 }
 

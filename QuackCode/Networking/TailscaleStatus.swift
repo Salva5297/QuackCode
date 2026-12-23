@@ -34,27 +34,13 @@ enum TailscaleStatus {
 
     /// IPv4 address in the 100.64.0.0/10 range or a Tailscale IPv6 one.
     static func isTailscaleAddress(_ address: String) -> Bool {
-        let value = address.lowercased()
-        if value.hasPrefix("fd7a:115c:a1e0:") {
-            return true
-        }
-
-        let octets = value.split(separator: ".")
-        guard octets.count == 4,
-              octets[0] == "100",
-              let second = Int(octets[1])
-        else {
-            return false
-        }
-
-        return (64...127).contains(second)
+        TailscaleHost.isAddress(address)
     }
 
     /// Server reachable over Tailscale: a Tailscale address or a MagicDNS name
     /// (`machine.tailnet.ts.net`).
     static func isTailscaleHost(_ host: String) -> Bool {
-        let value = host.lowercased()
-        return value.hasSuffix(".ts.net") || isTailscaleAddress(value)
+        TailscaleHost.isHost(host)
     }
 
     private static func numericAddress(_ address: UnsafeMutablePointer<sockaddr>) -> String? {

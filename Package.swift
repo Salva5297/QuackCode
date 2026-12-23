@@ -54,6 +54,7 @@ let coreSources = [
     "Networking/OpenCodeClient.swift",
     "Networking/PairingHandshake.swift",
     "Networking/PtySocket.swift",
+    "Networking/TailscaleHost.swift",
     "Networking/TailscaleStatus.swift",
     "Browser/BrowserURL.swift",
     "Files/FilesTreeModel.swift",

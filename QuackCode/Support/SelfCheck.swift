@@ -975,6 +975,19 @@ enum SelfCheck {
                 TailscaleStatus.isTailscaleHost("mac.tailnet.ts.net")
                     && !TailscaleStatus.isTailscaleHost("mac.local")
             },
+            check(L("Clave y contraseña sin cifrar solo fuera de Tailscale", "Key and password unencrypted only outside Tailscale")) {
+                LocalEndpointSecurity.sendsKeyUnencrypted(baseURL: "http://192.168.1.198:8000", hasKey: true)
+                    && !LocalEndpointSecurity.sendsKeyUnencrypted(baseURL: "http://100.117.3.125:8000", hasKey: true)
+                    && !LocalEndpointSecurity.sendsKeyUnencrypted(
+                        baseURL: "http://spark-d645.tail1c8043.ts.net:8000",
+                        hasKey: true
+                    )
+                    && !ConnectionSettings(baseURL: "http://100.117.3.125:4096").sendsPasswordUnencrypted("secreto")
+                    && !GitTokenSecurity.sendsTokenUnencrypted(
+                        baseURL: "http://spark-d645.tail1c8043.ts.net",
+                        hasToken: true
+                    )
+            },
             check(L("Terminal: PTY persistente por su id", "Terminal: persistent PTY by its id")) {
                 PtyInfo.parse(JSONValue.parse(Data("""
                 {"id":"pty_persistent_123","title":"t","cwd":"/tmp","status":"running","exitCode":0}

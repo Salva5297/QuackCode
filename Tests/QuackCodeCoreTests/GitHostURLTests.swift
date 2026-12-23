@@ -174,6 +174,13 @@ final class GitHostURLTests: XCTestCase {
         XCTAssertFalse(GitTokenSecurity.sendsTokenUnencrypted(baseURL: "https://ghe.local", hasToken: true))
         XCTAssertFalse(GitTokenSecurity.sendsTokenUnencrypted(baseURL: "http://ghe.local", hasToken: false))
         XCTAssertFalse(GitTokenSecurity.sendsTokenUnencrypted(baseURL: "ftp://x", hasToken: true))
+        XCTAssertFalse(GitTokenSecurity.sendsTokenUnencrypted(baseURL: "http://100.117.3.125:3000", hasToken: true))
+        XCTAssertFalse(
+            GitTokenSecurity.sendsTokenUnencrypted(
+                baseURL: "http://spark-d645.tail1c8043.ts.net",
+                hasToken: true
+            )
+        )
     }
 
     func testErrorDescriptionsAreBilingual() {

@@ -83,13 +83,18 @@ handoff, and one-hop **relay** rules. The composer keeps **Return** as a
 
 ### Network and App Transport Security
 
-QuackCode talks to the user's own OpenCode v2 server, which is commonly
-plain HTTP on the local network or over Tailscale/VPN; `NSAllowsLocalNetworking`
-is on and `NSAllowsArbitraryLoadsInWebContent` lets the in-app **WKWebView**
-open the user's local web services. `NSAllowsArbitraryLoads` is not set
-globally. Connections use `URLSession` (IPv6 and Happy Eyeballs supported) and
-the address is the one the user enters; the demo only listens on IPv4 loopback
-inside the device.
+QuackCode talks to the user's own OpenCode v2 server and local model servers,
+which are commonly plain HTTP on the local network or over Tailscale/VPN;
+`NSAllowsLocalNetworking` is on and `NSAllowsArbitraryLoadsInWebContent` lets
+the in-app **WKWebView** open the user's local web services.
+`NSAllowsArbitraryLoads` is not set globally. Two scoped exceptions in
+`NSExceptionDomains` cover the Tailscale VPN, which encrypts the connection
+with WireGuard and is how the user reaches a machine away from home: the
+Tailscale address ranges (`100.64.0.0/10` and `fd7a:115c:a1e0::/48`) and its
+MagicDNS names (`ts.net` and its subdomains, such as
+`spark-d645.tail1c8043.ts.net`). Connections use `URLSession` (IPv6 and Happy
+Eyeballs supported) and the address is the one the user enters; the demo only
+listens on IPv4 loopback inside the device.
 
 ### Background and foreground
 
@@ -301,13 +306,19 @@ actividad; incluye **Tablero de arneses**, **Enviar a…** y reglas de
 
 ### Red y App Transport Security
 
-QuackCode habla con el servidor OpenCode v2 del usuario, que suele ser HTTP
-sin cifrar en la red local o por Tailscale/VPN; `NSAllowsLocalNetworking` está
-activado y `NSAllowsArbitraryLoadsInWebContent` permite que el **WKWebView**
-integrado abra los servicios web locales del usuario. `NSAllowsArbitraryLoads`
-no está activado globalmente. Las conexiones usan `URLSession` (compatible con
-IPv6 y Happy Eyeballs) y la dirección es la que escribe el usuario; la demo solo
-escucha en loopback IPv4 dentro del dispositivo.
+QuackCode habla con el servidor OpenCode v2 del usuario y con sus servidores de
+modelos locales, que suelen ser HTTP sin cifrar en la red local o por
+Tailscale/VPN; `NSAllowsLocalNetworking` está activado y
+`NSAllowsArbitraryLoadsInWebContent` permite que el **WKWebView** integrado
+abra los servicios web locales del usuario. `NSAllowsArbitraryLoads` no está
+activado globalmente. Dos excepciones acotadas en `NSExceptionDomains` cubren
+la VPN Tailscale, que cifra la conexión con WireGuard y es como el usuario
+llega a una máquina fuera de casa: los rangos de direcciones de Tailscale
+(`100.64.0.0/10` y `fd7a:115c:a1e0::/48`) y sus nombres MagicDNS (`ts.net` y
+sus subdominios, como `spark-d645.tail1c8043.ts.net`). Las conexiones usan
+`URLSession` (compatible con IPv6 y Happy Eyeballs) y la dirección es la que
+escribe el usuario; la demo solo escucha en loopback IPv4 dentro del
+dispositivo.
 
 ### Segundo plano y primer plano
 

@@ -88,6 +88,15 @@ final class ConnectionSettingsTests: XCTestCase {
         XCTAssertFalse(
             ConnectionSettings(baseURL: "").sendsPasswordUnencrypted("secreto")
         )
+        XCTAssertFalse(
+            ConnectionSettings(baseURL: "http://100.117.3.125:4096").sendsPasswordUnencrypted("secreto")
+        )
+        XCTAssertFalse(
+            ConnectionSettings(baseURL: "http://spark-d645.tail1c8043.ts.net").sendsPasswordUnencrypted("secreto")
+        )
+        XCTAssertTrue(
+            ConnectionSettings(baseURL: "http://192.168.1.198:4096").sendsPasswordUnencrypted("secreto")
+        )
     }
 }
 

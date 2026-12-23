@@ -643,7 +643,11 @@ final class NotificationSourceTests: XCTestCase {
             XCTAssertFalse(plist.contains(needle), "Info.plist contiene \(needle)")
             XCTAssertFalse(entitlements.contains(needle), "QuackCode.entitlements contiene \(needle)")
         }
-        XCTAssertEqual(data("QuackCode/Info.plist"), try gitShow("QuackCode/Info.plist"), "Info.plist debe ser idéntico a 2dbb170")
+        XCTAssertEqual(
+            try plistWithoutATSExceptions(data("QuackCode/Info.plist")),
+            try plistWithoutATSExceptions(try gitShow("QuackCode/Info.plist")),
+            "Info.plist solo puede añadir las excepciones ATS de Tailscale a 2dbb170"
+        )
         XCTAssertEqual(data("QuackCode/QuackCode.entitlements"), try gitShow("QuackCode/QuackCode.entitlements"), "QuackCode.entitlements debe ser idéntico a 2dbb170")
 
         let allowed = Set([
@@ -669,6 +673,22 @@ final class NotificationSourceTests: XCTestCase {
         let docs = source("Docs/harness-and-git-cli.md")
         XCTAssertTrue(readme.contains("APNs"), "README debe documentar la ausencia de APNs")
         XCTAssertTrue(docs.contains("APNs"), "Docs debe documentar la ausencia de APNs")
+    }
+
+    /// The plist 2dbb170 had, with the ATS exception domains left out: the only
+    /// change allowed since then is the scoped Tailscale exceptions the
+    /// App Store readiness checks pin.
+    private func plistWithoutATSExceptions(_ data: Data) throws -> NSDictionary {
+        let plist = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+            "El plist no es un diccionario"
+        )
+        var result = plist
+        if var ats = result["NSAppTransportSecurity"] as? [String: Any] {
+            ats.removeValue(forKey: "NSExceptionDomains")
+            result["NSAppTransportSecurity"] = ats
+        }
+        return result as NSDictionary
     }
 
     private func gitShow(_ path: String) throws -> Data {
