@@ -212,7 +212,15 @@ extension AppModel {
         }
         let connection = harnessConnections.first { $0.id == conversation.connectionID }
         if let existing = harnessChats[conversationID] {
-            existing.updateConnection(connection)
+            // The tab body asks for its session while SwiftUI draws a view:
+            // publishing its connection there warns ("Publishing changes from
+            // within view updates is not allowed"). A change (or its removal)
+            // is applied right after this update.
+            if existing.connection != connection {
+                Task { @MainActor [weak existing] in
+                    existing?.updateConnection(connection)
+                }
+            }
             return existing
         }
         let session = HarnessChatSessionModel(

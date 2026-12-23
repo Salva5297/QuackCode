@@ -482,6 +482,18 @@ final class HarnessBoardSourceTests: XCTestCase {
 
         let model = block(startingAt: "func harnessChatModel(for conversationID: UUID) -> HarnessChatSessionModel? {", in: harness)
         XCTAssertTrue(model.contains("harnessConversations.first(where: { $0.id == conversationID }) ?? harnessChats[conversationID]?.conversation"))
+        XCTAssertTrue(model.contains("if existing.connection != connection"))
+        XCTAssertTrue(model.contains("existing?.updateConnection(connection)"))
+        if let taskRange = model.range(of: "Task { @MainActor [weak existing] in"),
+           let updateRange = model.range(of: "existing?.updateConnection(connection)") {
+            XCTAssertLessThan(
+                taskRange.lowerBound,
+                updateRange.lowerBound,
+                "La conexión se publica después de la actualización de la vista"
+            )
+        } else {
+            XCTFail("No se encontró la actualización diferida de la sesión del arnés")
+        }
 
         let pane = source("QuackCode/Chat/HarnessChatPane.swift")
         let transcript = block(startingAt: "private var transcript: some View {", in: pane)

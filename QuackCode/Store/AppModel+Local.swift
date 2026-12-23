@@ -281,8 +281,17 @@ extension AppModel {
         let model = endpoint.flatMap { localModel(for: $0, id: conversation.modelID) }
 
         if let existing = localChats[conversationID] {
-            existing.updateEndpoint(endpoint)
-            existing.updateModel(model)
+            // The tab body asks for its session while SwiftUI draws a view:
+            // publishing its endpoint or model there warns ("Publishing changes
+            // from within view updates is not allowed"). A real change is
+            // applied right after this update, and nothing is published when
+            // the session already has them.
+            if existing.endpoint != endpoint || existing.model != model {
+                Task { @MainActor [weak existing] in
+                    existing?.updateEndpoint(endpoint)
+                    existing?.updateModel(model)
+                }
+            }
             return existing
         }
 

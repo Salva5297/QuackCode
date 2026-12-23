@@ -364,6 +364,19 @@ final class LocalChatSourceTests: XCTestCase {
         let modelBlock = block(startingAt: "func localChatModel(for conversationID: UUID) -> LocalChatSessionModel? {", in: local)
         XCTAssertTrue(modelBlock.contains("if let endpoint {"))
         XCTAssertTrue(modelBlock.contains("await self?.refreshLocalModels(endpointID: endpoint.id)"))
+        XCTAssertTrue(modelBlock.contains("if existing.endpoint != endpoint || existing.model != model"))
+        XCTAssertTrue(modelBlock.contains("existing?.updateEndpoint(endpoint)"))
+        XCTAssertTrue(modelBlock.contains("existing?.updateModel(model)"))
+        if let taskRange = modelBlock.range(of: "Task { @MainActor [weak existing] in"),
+           let updateRange = modelBlock.range(of: "existing?.updateEndpoint(endpoint)") {
+            XCTAssertLessThan(
+                taskRange.lowerBound,
+                updateRange.lowerBound,
+                "El endpoint y el modelo se publican después de la actualización de la vista"
+            )
+        } else {
+            XCTFail("No se encontró la actualización diferida de la sesión")
+        }
         XCTAssertFalse(appModel.contains("for endpoint in self.localEndpoints where !endpoint.isDemo"))
         XCTAssertTrue(appModel.contains("for endpoint in self.localEndpoints {"))
         let initBlock = block(startingAt: "init() {", in: appModel)
