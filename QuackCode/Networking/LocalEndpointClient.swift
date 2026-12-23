@@ -126,7 +126,10 @@ struct LocalEndpointClient: Sendable {
         transport: any LocalHTTPTransport = URLSessionLocalTransport()
     ) {
         self.endpoint = endpoint
-        self.apiKey = apiKey
+        // A key pasted from a terminal or a file can carry a line end or
+        // spaces around it, which no server sees in a header: it is sent as the
+        // key itself, without them.
+        self.apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         self.transport = transport
     }
 

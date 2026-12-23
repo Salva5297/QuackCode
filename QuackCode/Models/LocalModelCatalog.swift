@@ -233,9 +233,9 @@ enum LocalModelCatalog {
                 if let parameters = int64(meta["n_params"]) {
                     model.parameterSize = LocalFormat.parameterCount(parameters)
                 }
-                if let context = meta["n_ctx_train"]?.intValue, context > 0 {
-                    model.contextLength = context
-                }
+            }
+            if let context = modelContext(item) {
+                model.contextLength = context
             }
             if let modalities = item["architecture"]?["input_modalities"]?.arrayValue?.compactMap(\.stringValue) {
                 let lowered = Set(modalities.map { $0.lowercased() })
@@ -245,6 +245,24 @@ enum LocalModelCatalog {
             }
             return model
         }
+    }
+
+    /// The context a server publishes for a model in `/v1/models`:
+    /// llama.cpp's trained context (`meta.n_ctx_train`), or the limit the
+    /// server reports while it runs it (`max_model_len`, `context_length`,
+    /// `max_context_length`: the names vLLM, llama-swap and Strata use, and
+    /// llama.cpp's `meta.n_ctx`).
+    private static func modelContext(_ item: JSONValue) -> Int? {
+        if let trained = item["meta"]?["n_ctx_train"]?.intValue, trained > 0 {
+            return trained
+        }
+        for key in ["max_model_len", "context_length", "max_context_length"] {
+            if let value = item[key]?.intValue, value > 0 { return value }
+        }
+        if let running = item["meta"]?["n_ctx"]?.intValue, running > 0 {
+            return running
+        }
+        return nil
     }
 
     /// Overrides the first model's context with llama.cpp's loaded `/props` n_ctx.

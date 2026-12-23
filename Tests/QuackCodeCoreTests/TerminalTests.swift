@@ -273,3 +273,49 @@ final class PtyModelTests: XCTestCase {
         XCTAssertNil(PtyControl.parse(#"{"no":"type"}"#))
     }
 }
+
+final class TerminalEraseScannerTests: XCTestCase {
+    func testClearScreenAndScrollbackAreFound() {
+        var scanner = TerminalEraseScanner()
+        let scan = scanner.consume("\u{1B}[3J\u{1B}[H\u{1B}[2J")
+        XCTAssertTrue(scan.clearedScreen)
+        XCTAssertTrue(scan.clearedScrollback)
+        XCTAssertEqual(scanner.tail, "")
+    }
+
+    func testScreenOnlyClearAndReset() {
+        var scanner = TerminalEraseScanner()
+        let screen = scanner.consume("x\u{1B}[2J")
+        XCTAssertTrue(screen.clearedScreen)
+        XCTAssertFalse(screen.clearedScrollback)
+
+        var reset = TerminalEraseScanner()
+        let resetScan = reset.consume("\u{1B}c")
+        XCTAssertTrue(resetScan.clearedScreen)
+        XCTAssertTrue(resetScan.clearedScrollback)
+    }
+
+    func testSequenceSplitBetweenChunksIsFoundOnce() {
+        var scanner = TerminalEraseScanner()
+        let first = scanner.consume("hola\u{1B}[")
+        XCTAssertFalse(first.clearedScreen)
+        XCTAssertEqual(scanner.tail, "\u{1B}[")
+
+        let second = scanner.consume("3J")
+        XCTAssertTrue(second.clearedScreen)
+        XCTAssertTrue(second.clearedScrollback)
+        XCTAssertEqual(scanner.tail, "")
+
+        let next = scanner.consume("prompt$ ")
+        XCTAssertFalse(next.clearedScreen)
+        XCTAssertFalse(next.clearedScrollback)
+    }
+
+    func testOrdinaryOutputAndCursorKeysDoNotClear() {
+        var scanner = TerminalEraseScanner()
+        let scan = scanner.consume("$ ls\u{1B}[A\r\nREADME.md\r\n")
+        XCTAssertFalse(scan.clearedScreen)
+        XCTAssertFalse(scan.clearedScrollback)
+        XCTAssertEqual(scanner.tail, "")
+    }
+}

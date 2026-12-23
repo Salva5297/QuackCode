@@ -73,6 +73,14 @@ enum SelfCheck {
                         baseURL: "http://127.0.0.1:1234/v1",
                         path: "/v1/chat/completions"
                     )?.absoluteString == "http://127.0.0.1:1234/v1/chat/completions"
+                    && LocalEndpointURL.resolve(
+                        baseURL: "http://127.0.0.1:8080/v1",
+                        path: "/props"
+                    )?.absoluteString == "http://127.0.0.1:8080/props"
+                    && LocalEndpointURL.resolve(
+                        baseURL: "http://127.0.0.1:8080/v1",
+                        path: "/api/tags"
+                    )?.absoluteString == "http://127.0.0.1:8080/api/tags"
             },
             check(L("Catálogo local: Ollama tags y show", "Local catalogue: Ollama tags and show")) {
                 let tags = Data("""
@@ -83,12 +91,19 @@ enum SelfCheck {
                 {"model_info":{"llama.context_length":32768,"general.parameter_count":8030261248},
                  "capabilities":["completion","tools","vision","thinking"]}
                 """.utf8)
+                let strata = Data("""
+                {"object":"list","data":[{"id":"qwen4-35b-a3b","object":"model","owned_by":"strata",
+                 "max_model_len":1048576,"meta":{"n_ctx":1048576},
+                 "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}]}
+                """.utf8)
                 let models = LocalModelCatalog.parseOllamaTags(tags)
                 let details = LocalModelCatalog.parseOllamaShow(show, modelID: "qwen2.5:7b")
+                let listed = LocalModelCatalog.parseLlamaCppModels(strata)
                 return models?.first?.id == "qwen2.5:7b"
                     && models?.first?.quantization == "Q4_K_M"
                     && details?.contextLength == 32768
                     && details?.capabilities == [.completion, .tools, .vision, .reasoning]
+                    && listed?.first?.contextLength == 1048576
             },
             check(L("Detección local: Ollama por sus rutas", "Local detection: Ollama by its routes")) {
                 let body = Data(#"{"models":[{"name":"qwen2.5:7b","model":"qwen2.5:7b"}]}"#.utf8)

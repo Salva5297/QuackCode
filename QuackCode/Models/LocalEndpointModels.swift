@@ -92,6 +92,11 @@ enum LocalEndpointURL {
     }
 
     /// Joins a base URL and an API path without duplicating `/v1` or `/api`.
+    ///
+    /// A base URL that names the OpenAI API (`http://host:8080/v1`, as Strata
+    /// and llama-server document it) keeps the server's own routes (`/props`,
+    /// `/api/tags`, `/api/v1/models`…) at its root: those are joined to the
+    /// base without the `/v1`, so they are not looked for under it.
     static func resolve(baseURL: String, path: String) -> URL? {
         guard let normalized = normalize(baseURL),
               var components = URLComponents(string: normalized)
@@ -99,8 +104,13 @@ enum LocalEndpointURL {
             return nil
         }
 
-        let basePath = components.path
+        var basePath = components.path
         let requested = path.hasPrefix("/") ? path : "/" + path
+        if !requested.hasPrefix("/v1/"),
+           basePath == "/v1" || basePath.hasSuffix("/v1")
+        {
+            basePath.removeLast(3)
+        }
         let joined: String
         if basePath.isEmpty {
             joined = requested

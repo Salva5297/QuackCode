@@ -216,6 +216,39 @@ final class LocalModelCatalogTests: XCTestCase {
         XCTAssertNil(LocalModelCatalog.parseLlamaCppModels(data(#"{"object":"list"}"#)))
     }
 
+    func testStrataV1ModelsPublishesItsContextAndVision() throws {
+        let strata = data("""
+        {"object":"list","data":[{"id":"qwen4-35b-a3b-custom","object":"model","created":1700000000,
+         "owned_by":"strata","status":{"value":"loaded"},"max_model_len":1048576,
+         "context_length":1048576,"max_context_length":1048576,
+         "meta":{"n_ctx":1048576},
+         "architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}}]}
+        """)
+        let models = try XCTUnwrap(LocalModelCatalog.parseLlamaCppModels(strata))
+        XCTAssertEqual(models.count, 1)
+        XCTAssertEqual(models[0].id, "qwen4-35b-a3b-custom")
+        XCTAssertEqual(models[0].contextLength, 1048576)
+        XCTAssertEqual(models[0].capabilities, [.vision])
+        XCTAssertNil(models[0].sizeBytes)
+        XCTAssertNil(models[0].parameterSize)
+
+        let runningOnly = data("""
+        {"object":"list","data":[{"id":"m","meta":{"n_ctx":8192}}]}
+        """)
+        XCTAssertEqual(
+            try XCTUnwrap(LocalModelCatalog.parseLlamaCppModels(runningOnly)).first?.contextLength,
+            8192
+        )
+
+        let trainedWins = data("""
+        {"object":"list","data":[{"id":"m","max_model_len":4096,"meta":{"n_ctx":2048,"n_ctx_train":32768}}]}
+        """)
+        XCTAssertEqual(
+            try XCTUnwrap(LocalModelCatalog.parseLlamaCppModels(trainedWins)).first?.contextLength,
+            32768
+        )
+    }
+
     func testOutOfRangeNumbersAreTolerated() throws {
         let hugeTags = data("""
         {"models":[{"name":"m","size":1e30,"details":{"parameter_size":"7B"}}]}

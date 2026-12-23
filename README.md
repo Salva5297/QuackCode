@@ -814,13 +814,17 @@ Live Activity planner and same-origin matching for the server settings tab.
 ### Modelos locales / Local models
 
 Settings → Local models stores local model servers: Ollama, LM Studio, llama.cpp
-and any OpenAI-compatible server. Add an address such as `0.0.0.0:11434`,
+and any OpenAI-compatible server. Add an address such as `0.0.0.0:11434`, or the
+OpenAI base URL that Strata and llama-server document (`http://host:8080/v1`: its
+own routes, `/props` and `/api/…`, are looked for at the server's root),
 optionally an API key and press **Check**: QuackCode detects the runtime (or uses
 the chosen kind) and lists its models with context, quantization and size. The
 API key lives in the Keychain under `local-<uuid>` and travels only as a Bearer
-header; it never enters UserDefaults, URLs or logs. Saved endpoints show their
-status and catalogue; Ollama models can be loaded or unloaded, and llama.cpp
-`/props` supplies its effective context.
+header; it never enters UserDefaults, URLs or logs, and the spaces and line ends
+around a pasted key are dropped. A key the server refuses is told apart from a
+server that asks for one. Saved endpoints show their status and catalogue; Ollama
+models can be loaded or unloaded, and llama.cpp `/props` supplies its effective
+context.
 
 ### Chat local / Local chat
 

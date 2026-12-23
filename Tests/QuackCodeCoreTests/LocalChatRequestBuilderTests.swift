@@ -117,4 +117,15 @@ final class LocalChatRequestBuilderTests: XCTestCase {
         let bodyText = String(decoding: try XCTUnwrap(request.httpBody), as: UTF8.self)
         XCTAssertFalse(bodyText.contains(key))
     }
+
+    func testRequestTrimsTheKeyAndKeepsTheV1BaseURL() throws {
+        let request = try XCTUnwrap(LocalChatRequestBuilder.request(
+            baseURL: "http://192.168.1.198:8000/v1",
+            model: "m",
+            messages: [LocalChatRequestMessage(role: "user", content: "hola")],
+            apiKey: "  sk-strata-secret\n"
+        ))
+        XCTAssertEqual(request.url?.absoluteString, "http://192.168.1.198:8000/v1/chat/completions")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer sk-strata-secret")
+    }
 }

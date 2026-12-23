@@ -219,6 +219,46 @@ final class LocalEndpointClientTests: XCTestCase {
         )
     }
 
+    func testStrataServerOverHTTPWithV1BaseURLAndKey() async throws {
+        let strataModels = """
+        {"object":"list","data":[{"id":"qwen4-35b-a3b-custom","object":"model","created":1700000000,
+         "owned_by":"strata","status":{"value":"loaded"},"max_model_len":1048576,
+         "meta":{"n_ctx":1048576},
+         "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}]}
+        """
+        let strataProps = """
+        {"default_generation_settings":{"n_ctx":1048576,"n_predict":-1},"total_slots":1}
+        """
+        let notFound = success(404, #"{"error":{"message":"not found"}}"#)
+        let stub = StubLocalTransport(responses: [
+            "/api/tags": notFound,
+            "/api/v1/models": notFound,
+            "/api/v0/models": notFound,
+            "/v1/models": success(200, strataModels),
+            "/props": success(200, strataProps)
+        ])
+        let result = await client(
+            .openAICompatible,
+            baseURL: "http://192.168.1.198:8000/v1",
+            key: "  sk-strata-secret\n",
+            stub: stub
+        ).check(forcedKind: nil)
+        guard case .success(let outcome) = result else {
+            return XCTFail("Se esperaba éxito, llegó \(result)")
+        }
+        XCTAssertEqual(outcome.kind, .llamaCpp)
+        XCTAssertEqual(outcome.contextLengthOverride, 1048576)
+        XCTAssertEqual(outcome.models.first?.id, "qwen4-35b-a3b-custom")
+        XCTAssertEqual(outcome.models.first?.contextLength, 1048576)
+        XCTAssertEqual(
+            stub.requests.map { $0.url?.path },
+            ["/api/tags", "/api/v1/models", "/api/v0/models", "/v1/models", "/props"]
+        )
+        for request in stub.requests {
+            assertJSONHeaders(request, key: "sk-strata-secret", expectsBody: false)
+        }
+    }
+
     func testAutoHTMLTagsFallsBackToGeneric() async {
         let notFound = success(404, "{}")
         let stub = StubLocalTransport(responses: [

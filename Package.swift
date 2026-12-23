@@ -86,6 +86,7 @@ let coreSources = [
     "Support/SelfCheck.swift",
     "Support/TurnActivityPlan.swift",
     "Support/VoiceText.swift",
+    "Terminal/TerminalEraseScanner.swift",
     "Terminal/TerminalKeyTable.swift",
     "Terminal/TerminalKeyboardState.swift",
     "Views/LayoutMode.swift"

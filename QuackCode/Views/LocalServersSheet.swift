@@ -362,7 +362,7 @@ struct LocalServersSheet: View {
 
                 detectedPreview(lastOutcome)
             } else if let lastError {
-                Text(lastError.errorDescription ?? "")
+                Text(errorText(lastError))
                     .font(OCTheme.mono(11))
                     .foregroundStyle(OCTheme.amber)
                     .fixedSize(horizontal: false, vertical: true)
@@ -465,6 +465,20 @@ struct LocalServersSheet: View {
             await model.refreshLocalEndpoint(id: id)
             refreshing.remove(id)
         }
+    }
+
+    /// A key that was sent and refused is told apart from a server that asks
+    /// for one: the key did travel, and the server did not take it.
+    private func errorText(_ error: LocalEndpointError) -> String {
+        if case .unauthorized = error,
+           !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
+            return model.t(
+                "El servidor rechazó la clave API.",
+                "The server rejected the API key."
+            )
+        }
+        return error.errorDescription ?? ""
     }
 
     private func detectedText(_ outcome: LocalProbeOutcome) -> String {

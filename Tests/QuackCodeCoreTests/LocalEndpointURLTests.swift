@@ -81,4 +81,39 @@ final class LocalEndpointURLTests: XCTestCase {
         )
         XCTAssertNil(LocalEndpointURL.resolve(baseURL: "ftp://h", path: "/api/tags"))
     }
+
+    func testResolveKeepsTheServersOwnRoutesAtTheRootOfAV1Base() {
+        XCTAssertEqual(
+            LocalEndpointURL.resolve(baseURL: "http://h:8080/v1", path: "/props")?.absoluteString,
+            "http://h:8080/props"
+        )
+        XCTAssertEqual(
+            LocalEndpointURL.resolve(baseURL: "http://h:8080/v1", path: "/api/tags")?.absoluteString,
+            "http://h:8080/api/tags"
+        )
+        XCTAssertEqual(
+            LocalEndpointURL.resolve(baseURL: "http://h:8080/v1", path: "/api/v1/models")?.absoluteString,
+            "http://h:8080/api/v1/models"
+        )
+        XCTAssertEqual(
+            LocalEndpointURL.resolve(baseURL: "http://h:8080/v1", path: "/api/v0/models")?.absoluteString,
+            "http://h:8080/api/v0/models"
+        )
+        XCTAssertEqual(
+            LocalEndpointURL.resolve(baseURL: "http://h:8080/v1", path: "/v1/models")?.absoluteString,
+            "http://h:8080/v1/models"
+        )
+        XCTAssertEqual(
+            LocalEndpointURL.resolve(baseURL: "http://h:8080/llama/v1", path: "/props")?.absoluteString,
+            "http://h:8080/llama/props"
+        )
+        XCTAssertEqual(
+            LocalEndpointURL.resolve(baseURL: "http://h:8080/llama/v1", path: "/v1/chat/completions")?.absoluteString,
+            "http://h:8080/llama/v1/chat/completions"
+        )
+        XCTAssertEqual(
+            LocalEndpointURL.resolve(baseURL: "http://h:8080/proxy", path: "/api/tags")?.absoluteString,
+            "http://h:8080/proxy/api/tags"
+        )
+    }
 }

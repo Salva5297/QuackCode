@@ -80,6 +80,8 @@ final class TerminalSession: ObservableObject {
     /// terminal, which left the whole app without answering.
     private var feedBuffer = Data()
     private var feedTask: Task<Void, Never>?
+    /// The erase sequences (`clear`, Ctrl+L) of the text fed to the view.
+    private var eraseScanner = TerminalEraseScanner()
     private var reconnectTask: Task<Void, Never>?
     private var reconnectAttempt = 0
     private var isClosed = false
@@ -421,7 +423,7 @@ final class TerminalSession: ObservableObject {
         while !carriedBytes.isEmpty {
             if let text = String(data: carriedBytes, encoding: .utf8) {
                 carriedBytes.removeAll(keepingCapacity: true)
-                view.feed(text: text)
+                deliver(text, into: view)
                 return
             }
 
@@ -432,7 +434,7 @@ final class TerminalSession: ObservableObject {
                 let head = carriedBytes.prefix(carriedBytes.count - cut)
                 if !head.isEmpty, let text = String(data: head, encoding: .utf8) {
                     carriedBytes = Data(carriedBytes.suffix(cut))
-                    view.feed(text: text)
+                    deliver(text, into: view)
                     fed = true
                     break
                 }
@@ -447,6 +449,39 @@ final class TerminalSession: ObservableObject {
                 return
             }
             carriedBytes = Data(carriedBytes.dropFirst())
+        }
+    }
+
+    /// Gives the text to SwiftTerm and, when it clears the screen or the
+    /// scrollback (the shell's `clear`: `ESC [ 3 J ESC [ H ESC [ 2 J`), takes
+    /// the view to the first row of the screen: the erased text leaves the
+    /// prompt at the top, but SwiftTerm keeps the view's old scroll offset and
+    /// the prompt would wait at the top until scrolled there by hand.
+    private func deliver(_ text: String, into view: KeyCommandTerminalView) {
+        view.feed(text: text)
+
+        let erase = eraseScanner.consume(text)
+        guard erase.clearedScreen else { return }
+        scrollToScreen(in: view, scrollbackCleared: erase.clearedScrollback)
+    }
+
+    private func scrollToScreen(in view: KeyCommandTerminalView, scrollbackCleared: Bool) {
+        let terminal = view.getTerminal()
+        let rows = max(1, terminal.rows)
+        guard view.bounds.height > 0 else { return }
+        let cellHeight = view.bounds.height / CGFloat(rows)
+
+        // `clear` trims the scrollback: the lines left are the screen.
+        if scrollbackCleared {
+            let height = CGFloat(rows) * cellHeight
+            if view.contentSize.height != height {
+                view.contentSize = CGSize(width: view.contentSize.width, height: height)
+            }
+        }
+
+        let top = CGPoint(x: view.contentOffset.x, y: CGFloat(terminal.buffer.yDisp) * cellHeight)
+        if view.contentOffset != top {
+            view.contentOffset = top
         }
     }
 
