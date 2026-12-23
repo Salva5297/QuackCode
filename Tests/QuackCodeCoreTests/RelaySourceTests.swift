@@ -519,4 +519,36 @@ final class RelaySourceTests: XCTestCase {
         XCTAssertTrue(chatPane.contains("private var handoffSource: HandoffSource {"))
         XCTAssertTrue(localPane.contains("private var handoffSource: HandoffSource {"))
     }
+
+    func testCompletionNotificationGateAndRelaySchedulingAreIndependent() {
+        let appModel = source("QuackCode/Store/AppModel.swift")
+        let announce = block(
+            startingAt: "private func announceTurnEnd(sessionID: String, outcome: TurnOutcome) {",
+            in: appModel
+        )
+        XCTAssertTrue(announce.contains("if let decision = chat.lastCompletionDecision, decision.shouldNotify {"))
+        XCTAssertTrue(announce.contains("TurnNotifier.shared.announce("))
+        XCTAssertTrue(announce.contains("decision: decision,"))
+        XCTAssertTrue(announce.contains("title: visibleTitle(for: chat)"))
+        XCTAssertTrue(announce.contains("if outcome == .finished {"))
+        XCTAssertTrue(announce.contains("scheduleOpenCodeRelays(chat: chat, turnToken: chat.turnToken)"))
+        XCTAssertFalse(announce.contains("announce(sessionID:"))
+        XCTAssertFalse(announce.contains("outcome: outcome"))
+        XCTAssertFalse(announce.contains(".failed("))
+        XCTAssertFalse(announce.contains(".interrupted("))
+        XCTAssertEqual(occurrences(of: "TurnNotifier.shared.announce(", in: appModel), 1)
+        XCTAssertEqual(occurrences(of: "scheduleOpenCodeRelays(", in: appModel), 1)
+
+        let harnesses = source("QuackCode/Store/AppModel+Harnesses.swift")
+        XCTAssertFalse(harnesses.contains("TurnNotifier"))
+        XCTAssertFalse(harnesses.contains("CompletionNotificationGate"))
+        let open = block(startingAt: "func scheduleOpenCodeRelays(chat: ChatSessionModel, turnToken: Int) {", in: harnesses)
+        XCTAssertTrue(open.contains("guard let last = chat.messages.last,"))
+        XCTAssertTrue(open.contains("chat.lastError == nil"))
+        XCTAssertTrue(open.contains("outcome: .completed"))
+        XCTAssertTrue(open.contains("await self?.runRelays(for: turn)"))
+        XCTAssertFalse(open.contains("shouldNotify"))
+        XCTAssertFalse(open.contains("lastCompletionDecision"))
+    }
+
 }

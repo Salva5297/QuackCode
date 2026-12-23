@@ -3,17 +3,15 @@ import UIKit
 import UserNotifications
 
 extension Notification.Name {
-    /// A notification of a finished turn was tapped: its object is the session.
+    /// A notification of a completed turn was tapped: its object is the target.
     static let turnNotificationOpened = Notification.Name("opencode.turnNotificationOpened")
 }
 
-/// Notifications for the end of a turn, so with the app in the background the
-/// phone says that the agent has finished, failed or been stopped.
-///
-/// They are local notifications, posted by the app while iOS still runs it —and
-/// also when it comes back—, because the app has no server of its own to push
-/// them. The one that is tapped opens its chat: `PermissionNotifier`, which is
-/// the notifications' delegate, hands it over with `receive`.
+/// Local completion notifications for the end of a turn. Only a full
+/// main-agent completion reaches this notifier: `CompletionNotificationGate`
+/// decides whether to post, and `announce` refuses any non-notifying decision.
+/// They are local notifications posted while iOS still runs the app; tapping
+/// one opens its chat (`PermissionNotifier` is the notifications' delegate).
 @MainActor
 final class TurnNotifier {
     static let shared = TurnNotifier()
@@ -39,11 +37,19 @@ final class TurnNotifier {
         set { Self.storeEnabled(newValue) }
     }
 
-    static func notificationID(for sessionID: String) -> String {
-        notificationPrefix + sessionID
+    static func notificationID(forKey key: String) -> String {
+        notificationPrefix + key
     }
 
-    /// The session of a notification of a finished turn, if it is one.
+    static func notificationID(for sessionID: String) -> String {
+        notificationID(forKey: sessionID)
+    }
+
+    static func notificationID(for source: CompletionSource) -> String {
+        notificationID(forKey: source.notificationKey)
+    }
+
+    /// The session of a legacy notification of a finished turn, if it is one.
     static func sessionID(in userInfo: [AnyHashable: Any]) -> String? {
         guard let value = userInfo["turnSessionID"] as? String, !value.isEmpty else {
             return nil
@@ -51,7 +57,26 @@ final class TurnNotifier {
         return value
     }
 
+    /// The chat a completion notification points at, if it is one.
+    static func target(in userInfo: [AnyHashable: Any]) -> CompletionNotificationTarget? {
+        if let conversation = userInfo["turnConversationID"] as? String,
+           let conversationID = UUID(uuidString: conversation),
+           let connection = userInfo["turnConnectionID"] as? String,
+           let connectionID = UUID(uuidString: connection),
+           let key = userInfo["turnKey"] as? String,
+           key == CompletionSource.harnessKey(conversationID: conversationID)
+        {
+            return .harness(conversationID: conversationID, connectionID: connectionID)
+        }
+        if let sessionID = userInfo["turnSessionID"] as? String, !sessionID.isEmpty {
+            return .openCode(sessionID: sessionID)
+        }
+        return nil
+    }
+
     /// The chat on screen: its end is not announced, it is already seen.
+    /// `visibleSessionID` carries the visibility/notification key (OpenCode
+    /// session id or `harness-<uuid>`).
     func setForeground(_ foreground: Bool, visibleSessionID: String?) {
         isForeground = foreground
         self.visibleSessionID = foreground ? visibleSessionID : nil
@@ -69,22 +94,45 @@ final class TurnNotifier {
         Task { _ = await PermissionNotifier.shared.requestAuthorization() }
     }
 
-    /// The turn ended: a notification says how, unless the chat is on screen.
-    func announce(sessionID: String, chatTitle: String, outcome: TurnOutcome) {
+    /// Posts a completion notification only when the gate approved a full
+    /// main-agent completion. Failures, stops and blocked turns never post.
+    func announce(
+        decision: CompletionNotificationDecision,
+        title: String,
+        conversationID: UUID? = nil,
+        connectionID: UUID? = nil
+    ) {
         guard isEnabled else { return }
-        if isForeground, sessionID == visibleSessionID { return }
+        guard decision.shouldNotify, let source = decision.source else { return }
+        let key = source.notificationKey
+        guard !key.isEmpty else { return }
+        if isForeground, key == visibleSessionID { return }
+
+        let userInfo: [String: String]
+        switch source.kind {
+        case .openCode:
+            userInfo = [
+                "turnSessionID": key,
+                "turnKey": key
+            ]
+        case .claudeCode, .codex, .antigravity:
+            guard let conversationID, let connectionID else { return }
+            userInfo = [
+                "turnConversationID": conversationID.uuidString,
+                "turnConnectionID": connectionID.uuidString,
+                "turnKey": key
+            ]
+        }
 
         let content = UNMutableNotificationContent()
-        content.title = Self.title(chatTitle: chatTitle)
-        content.body = Self.body(outcome)
+        content.title = Self.title(chatTitle: title)
+        content.body = Self.body(.finished)
         content.sound = .default
-        content.threadIdentifier = sessionID
-        content.userInfo = [
-            "turnSessionID": sessionID
-        ]
+        content.threadIdentifier = key
+        content.userInfo = userInfo
 
         let request = UNNotificationRequest(
-            identifier: Self.notificationID(for: sessionID),
+            identifier: Self.notificationID(for: source),
             content: content,
             trigger: nil
         )
@@ -93,18 +141,34 @@ final class TurnNotifier {
 
     /// One of the notifications was tapped: it goes away and the app opens the
     /// chat it belongs to.
-    func receive(sessionID: String) {
+    func receive(target: CompletionNotificationTarget) {
+        let key: String
+        switch target {
+        case .openCode(let sessionID):
+            key = sessionID
+        case .harness(let conversationID, _):
+            key = CompletionSource.harnessKey(conversationID: conversationID)
+        }
         UNUserNotificationCenter.current()
-            .removeDeliveredNotifications(withIdentifiers: [Self.notificationID(for: sessionID)])
-        NotificationCenter.default.post(name: .turnNotificationOpened, object: sessionID)
+            .removeDeliveredNotifications(withIdentifiers: [Self.notificationID(forKey: key)])
+        NotificationCenter.default.post(name: .turnNotificationOpened, object: target)
+    }
+
+    func receive(sessionID: String) {
+        receive(target: .openCode(sessionID: sessionID))
+    }
+
+    /// Withdraws a notification by its visibility/notification key.
+    func clear(key: String) {
+        let identifier = Self.notificationID(forKey: key)
+        let center = UNUserNotificationCenter.current()
+        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 
     /// Withdraws a chat's notification (its turn started again, say).
     func clear(sessionID: String) {
-        let identifier = Self.notificationID(for: sessionID)
-        let center = UNUserNotificationCenter.current()
-        center.removeDeliveredNotifications(withIdentifiers: [identifier])
-        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        clear(key: sessionID)
     }
 
     private static func title(chatTitle: String) -> String {

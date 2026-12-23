@@ -280,3 +280,133 @@ final class SubagentMessageIDTests: XCTestCase {
         }
     }
 }
+
+final class OpenCodeCompletionClassifierTests: XCTestCase {
+    private let key = CompletionTurnKey.openCode(sessionID: "ses_main", turnToken: 1)
+
+    private func evidence(
+        observedActive: Bool = true,
+        resultInThread: Bool = true,
+        heldBySubagents: Bool = false,
+        permissionsEmpty: Bool = true,
+        isCompacting: Bool = false,
+        outcome: CompletionOutcome = .completed
+    ) -> OpenCodeCompletionEvidence {
+        OpenCodeCompletionEvidence(
+            observedActive: observedActive,
+            resultInThread: resultInThread,
+            heldBySubagents: heldBySubagents,
+            permissionsEmpty: permissionsEmpty,
+            isCompacting: isCompacting,
+            outcome: outcome
+        )
+    }
+
+    func testOpenCodeCompletionEvidenceFullCompletionOnly() {
+        let complete = OpenCodeCompletionClassifier.signals(
+            for: evidence(),
+            turnKey: key
+        )
+        XCTAssertEqual(complete, [.mainFinalCompleted(
+            turnKey: key,
+            outcome: .completed,
+            finalAnswerSettled: true
+        )])
+        var gate = CompletionNotificationGate(source: .openCode(sessionID: "ses_main"))
+        _ = gate.apply(.mainRunStarted(turnKey: key))
+        var decision: CompletionNotificationDecision?
+        for signal in complete {
+            decision = gate.apply(signal)
+        }
+        XCTAssertEqual(decision?.shouldNotify, true)
+        XCTAssertEqual(gate.notifiedTurnKeys, [key])
+
+        let inactive = OpenCodeCompletionClassifier.signals(
+            for: evidence(observedActive: false),
+            turnKey: key
+        )
+        XCTAssertTrue(inactive.isEmpty)
+        var coldGate = CompletionNotificationGate(source: .openCode(sessionID: "ses_main"))
+        for signal in inactive {
+            _ = coldGate.apply(signal)
+        }
+        XCTAssertTrue(coldGate.notifiedTurnKeys.isEmpty)
+        XCTAssertNil(coldGate.currentTurnKey)
+    }
+
+    func testOpenCodeCompletionEvidenceSubagentCompactionPermissionsTimeoutAndFailure() {
+        let held = OpenCodeCompletionClassifier.signals(
+            for: evidence(heldBySubagents: true),
+            turnKey: key
+        )
+        XCTAssertEqual(held, [.mainFinalCompleted(
+            turnKey: key,
+            outcome: .completed,
+            finalAnswerSettled: false
+        )])
+
+        let permissions = OpenCodeCompletionClassifier.signals(
+            for: evidence(permissionsEmpty: false),
+            turnKey: key
+        )
+        XCTAssertEqual(permissions, [.mainFinalCompleted(
+            turnKey: key,
+            outcome: .completed,
+            finalAnswerSettled: false
+        )])
+
+        let compacting = OpenCodeCompletionClassifier.signals(
+            for: evidence(isCompacting: true),
+            turnKey: key
+        )
+        XCTAssertEqual(compacting, [.mainFinalCompleted(
+            turnKey: key,
+            outcome: .completed,
+            finalAnswerSettled: false
+        )])
+        var compactGate = CompletionNotificationGate(source: .openCode(sessionID: "ses_main"))
+        _ = compactGate.apply(.mainRunStarted(turnKey: key))
+        for signal in compacting {
+            let decision = compactGate.apply(signal)
+            XCTAssertFalse(decision.shouldNotify)
+        }
+        XCTAssertTrue(compactGate.notifiedTurnKeys.isEmpty)
+
+        let timedOut = OpenCodeCompletionClassifier.signals(
+            for: evidence(resultInThread: false),
+            turnKey: key
+        )
+        XCTAssertEqual(timedOut, [.mainFinalCompleted(
+            turnKey: key,
+            outcome: .completed,
+            finalAnswerSettled: false
+        )])
+
+        XCTAssertEqual(
+            OpenCodeCompletionClassifier.signals(
+                for: evidence(outcome: .failed("boom")),
+                turnKey: key
+            ),
+            [.mainFailed(turnKey: key)]
+        )
+        XCTAssertEqual(
+            OpenCodeCompletionClassifier.signals(
+                for: evidence(outcome: .cancelled),
+                turnKey: key
+            ),
+            [.mainCancelled(turnKey: key)]
+        )
+        XCTAssertTrue(OpenCodeCompletionClassifier.signals(
+            for: evidence(observedActive: false, isCompacting: true),
+            turnKey: key
+        ).isEmpty)
+        XCTAssertTrue(OpenCodeCompletionClassifier.signals(
+            for: evidence(observedActive: false, outcome: .failed("boom")),
+            turnKey: key
+        ).isEmpty)
+        XCTAssertTrue(OpenCodeCompletionClassifier.signals(
+            for: evidence(observedActive: false, outcome: .cancelled),
+            turnKey: key
+        ).isEmpty)
+    }
+}

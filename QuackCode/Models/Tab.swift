@@ -9,6 +9,7 @@ enum Tab: Hashable {
     case browser(url: String, title: String)
     case file(path: String, directory: String)
     case localChat(conversationID: UUID, endpointID: UUID)
+    case harness(conversationID: UUID, connectionID: UUID)
 }
 
 enum TabKind: String, Codable {
@@ -18,6 +19,7 @@ enum TabKind: String, Codable {
     case browser
     case file
     case localChat
+    case harness
 
     var label: String {
         switch self {
@@ -33,6 +35,8 @@ enum TabKind: String, Codable {
             return L("Archivo", "File")
         case .localChat:
             return L("Local", "Local")
+        case .harness:
+            return L("Arnés", "Harness")
         }
     }
 }
@@ -52,6 +56,8 @@ extension Tab {
             return .file
         case .localChat:
             return .localChat
+        case .harness:
+            return .harness
         }
     }
 
@@ -69,6 +75,8 @@ extension Tab {
             return "doc.text"
         case .localChat:
             return "cpu"
+        case .harness:
+            return "hammer"
         }
     }
 
@@ -101,6 +109,16 @@ extension Tab {
         if case .localChat(_, let endpointID) = self { return endpointID }
         return nil
     }
+
+    var harnessConversationID: UUID? {
+        if case .harness(let conversationID, _) = self { return conversationID }
+        return nil
+    }
+
+    var harnessConnectionID: UUID? {
+        if case .harness(_, let connectionID) = self { return connectionID }
+        return nil
+    }
 }
 
 extension Tab: Codable {
@@ -116,6 +134,7 @@ extension Tab: Codable {
         case directory
         case conversationID
         case endpointID
+        case connectionID
     }
 
     private enum Kind: String, Codable {
@@ -125,6 +144,7 @@ extension Tab: Codable {
         case browser
         case file
         case localChat
+        case harness
     }
 
     init(from decoder: Decoder) throws {
@@ -154,6 +174,11 @@ extension Tab: Codable {
                 conversationID: try container.decode(UUID.self, forKey: .conversationID),
                 endpointID: try container.decode(UUID.self, forKey: .endpointID)
             )
+        case .harness:
+            self = .harness(
+                conversationID: try container.decode(UUID.self, forKey: .conversationID),
+                connectionID: try container.decode(UUID.self, forKey: .connectionID)
+            )
         }
     }
 
@@ -182,6 +207,10 @@ extension Tab: Codable {
             try container.encode(Kind.localChat, forKey: .kind)
             try container.encode(conversationID, forKey: .conversationID)
             try container.encode(endpointID, forKey: .endpointID)
+        case .harness(let conversationID, let connectionID):
+            try container.encode(Kind.harness, forKey: .kind)
+            try container.encode(conversationID, forKey: .conversationID)
+            try container.encode(connectionID, forKey: .connectionID)
         }
     }
 }

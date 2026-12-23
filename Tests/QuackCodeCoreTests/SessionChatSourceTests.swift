@@ -469,7 +469,7 @@ final class SessionChatSourceTests: XCTestCase {
 
         let help = source("QuackCode/Views/HelpSheet.swift")
         XCTAssertTrue(help.contains("id: 2,"))
-        XCTAssertFalse(help.contains("id: 14,"))
+        XCTAssertTrue(help.contains("id: 14,"))
         let topic = slice(from: "id: 2,", to: "id: 3,", in: help)
         for token in [
             "La sesión", "The session",

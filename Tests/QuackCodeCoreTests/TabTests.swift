@@ -339,4 +339,45 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(decoded.tabs.map(\.tab), [.localChat(conversationID: conversationID, endpointID: endpointID)])
         XCTAssertEqual(decoded.activeTabID, item.id)
     }
+
+    func testHarnessTabRoundTripKindIconAndAccessors() throws {
+        let conversationID = UUID()
+        let connectionID = UUID()
+        let tab = Tab.harness(conversationID: conversationID, connectionID: connectionID)
+        let data = try JSONEncoder().encode(tab)
+        XCTAssertEqual(try JSONDecoder().decode(Tab.self, from: data), tab)
+
+        XCTAssertEqual(tab.kind, .harness)
+        XCTAssertEqual(tab.iconName, "hammer")
+        withLanguage(.spanish) { XCTAssertEqual(TabKind.harness.label, "Arnés") }
+        withLanguage(.english) { XCTAssertEqual(TabKind.harness.label, "Harness") }
+
+        XCTAssertEqual(tab.harnessConversationID, conversationID)
+        XCTAssertEqual(tab.harnessConnectionID, connectionID)
+        XCTAssertNil(tab.chatSessionID)
+        XCTAssertNil(tab.terminalPtyID)
+        XCTAssertNil(tab.terminalCwd)
+        XCTAssertNil(tab.sshProfile)
+        XCTAssertNil(tab.localChatConversationID)
+        XCTAssertNil(tab.localEndpointID)
+
+        let chat = Tab.chat(sessionID: "ses_1")
+        XCTAssertNil(chat.harnessConversationID)
+        XCTAssertNil(chat.harnessConnectionID)
+
+        let item = TabItem(tab: tab)
+        let itemData = try JSONEncoder().encode(item)
+        let decodedItem = try JSONDecoder().decode(TabItem.self, from: itemData)
+        XCTAssertEqual(decodedItem.id, item.id)
+        XCTAssertEqual(decodedItem.tab, tab)
+
+        let legacy = try JSONDecoder().decode(
+            Tab.self,
+            from: Data(#"{"kind":"chat","sessionID":"ses_1"}"#.utf8)
+        )
+        XCTAssertEqual(legacy, .chat(sessionID: "ses_1"))
+        XCTAssertThrowsError(
+            try JSONDecoder().decode(Tab.self, from: Data(#"{"kind":"unknownKind"}"#.utf8))
+        )
+    }
 }

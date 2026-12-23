@@ -96,6 +96,25 @@ final class AppModel: ObservableObject {
     @Published var handoffRequest: HandoffRequest?
     @Published var handoffs: [HandoffRecord] = []
     @Published var relayRules: [RelayRule] = []
+    /// Saved Git hosts (GitHub/GitLab). Their tokens live in the Keychain under
+    /// `git-<uuid>`; check errors are runtime state.
+    @Published var gitHosts: [GitHost] = []
+    @Published var activeGitHostID: UUID?
+    @Published var gitHostErrors: [UUID: GitError] = [:]
+    /// Host requested when opening the Git CLI console (nil = active/first host).
+    @Published var gitConsoleHostID: UUID?
+    /// In-memory demo transports keyed by demo host id; never persisted.
+    var gitDemoTransports: [UUID: GitDemoTransport] = [:]
+    /// Saved CLI-harness SSH connections. Their passwords live in the Keychain
+    /// under `harness-<uuid>`; check results/errors are runtime state.
+    @Published var harnessConnections: [HarnessConnection] = []
+    @Published var harnessCheckResults: [UUID: HarnessCheckResult] = [:]
+    @Published var harnessErrors: [UUID: HarnessRunError] = [:]
+    @Published var harnessConversations: [HarnessConversation] = []
+    @Published var harnessChats: [UUID: HarnessChatSessionModel] = [:]
+    @Published var harnessConfigItems: [UUID: [HarnessConfigItem]] = [:]
+    @Published var harnessNativeSessions: [UUID: [HarnessSessionSummary]] = [:]
+    @Published var harnessDetailErrors: [UUID: HarnessRunError] = [:]
     var lastLocalSelection: LocalSelection?
     @Published var browsers: [UUID: BrowserModel] = [:]
     @Published var files: [UUID: FileDocument] = [:]
@@ -243,6 +262,14 @@ final class AppModel: ObservableObject {
         self.localRuns = LocalRunLog.load()
         self.handoffs = HandoffLog.load()
         self.relayRules = RelayStore.load()
+        let storedGitHosts = GitHostStore.load()
+        let storedActiveGitHost = GitHostStore.loadActiveID()
+        self.gitHosts = storedGitHosts
+        self.activeGitHostID = storedGitHosts.contains { $0.id == storedActiveGitHost }
+            ? storedActiveGitHost
+            : storedGitHosts.first?.id
+        self.harnessConnections = HarnessConnectionStore.load()
+        self.harnessConversations = HarnessConversationStore.load()
         self.lastLocalSelection = LocalSelectionStore.load()
         Task { [weak self] in
             guard let self else { return }
@@ -257,8 +284,15 @@ final class AppModel: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] note in
-            guard let sessionID = note.object as? String else { return }
-            Task { await self?.openSession(sessionID) }
+            guard let target = note.object as? CompletionNotificationTarget else { return }
+            switch target {
+            case .openCode(let sessionID):
+                Task { await self?.openSession(sessionID) }
+            case .harness(let conversationID, _):
+                Task { @MainActor in
+                    self?.openHarnessConversation(conversationID: conversationID)
+                }
+            }
         }
 
         // El servidor de fondo ha respondido: si es el activo, se resincroniza
@@ -428,6 +462,7 @@ final class AppModel: ObservableObject {
 
         PermissionNotifier.shared.configure(serverName: activeBookmark?.displayName)
         PermissionNotifier.shared.setForeground(true, visibleSessionID: activeTab?.tab.chatSessionID)
+        TurnNotifier.shared.setForeground(true, visibleSessionID: visibleNotificationKey(for: activeTab?.tab))
         TurnLiveActivity.shared.setForeground(true, visibleSessionID: activeTab?.tab.chatSessionID)
         TurnLiveActivity.shared.dismissFinished()
     }
@@ -437,7 +472,10 @@ final class AppModel: ObservableObject {
         case .active:
             let visible = activeTab?.tab.chatSessionID
             PermissionNotifier.shared.setForeground(true, visibleSessionID: visible)
-            TurnNotifier.shared.setForeground(true, visibleSessionID: visible)
+            TurnNotifier.shared.setForeground(
+                true,
+                visibleSessionID: visibleNotificationKey(for: activeTab?.tab)
+            )
             TurnNotifier.shared.prepare()
             TurnLiveActivity.shared.setForeground(true, visibleSessionID: visible)
 
@@ -1248,7 +1286,7 @@ final class AppModel: ObservableObject {
             // entonces se suelta el turno. Antes se soltaba con una sola
             // lectura, y el chat se quedaba «en espera» sin resultado.
             guard let client else {
-                chat.markIdle()
+                chat.markIdle(allowNotification: false)
                 return
             }
 
@@ -1507,6 +1545,8 @@ final class AppModel: ObservableObject {
                 continue
             case .localChat:
                 ensureReady(item)
+            case .harness:
+                ensureReady(item)
             }
         }
 
@@ -1696,6 +1736,12 @@ final class AppModel: ObservableObject {
                 ?? ""
             let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? t("Chat local", "Local chat") : title
+        case .harness(let conversationID, _):
+            let title = harnessConversations.first { $0.id == conversationID }?.title
+                ?? harnessChats[conversationID]?.conversation.title
+                ?? ""
+            let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? t("Charla con arnés", "Harness chat") : title
         }
     }
 
@@ -1712,6 +1758,12 @@ final class AppModel: ObservableObject {
         case .localChat(let conversationID, _):
             guard let chat = localChats[conversationID] else { return nil }
             if chat.isGenerating { return t("generando", "generating") }
+            if chat.failure != nil { return t("error", "error") }
+            return nil
+        case .harness(let conversationID, _):
+            guard let chat = harnessChats[conversationID] else { return nil }
+            if chat.isRunning { return t("generando", "generating") }
+            if chat.failure == .cancelled { return t("detenido", "stopped") }
             if chat.failure != nil { return t("error", "error") }
             return nil
         }
@@ -1765,6 +1817,12 @@ final class AppModel: ObservableObject {
             if chat.failure != nil { return .offline }
             if chat.unreadCount > 0 { return .idle }
             return .none
+        case .harness(let conversationID, _):
+            guard let chat = harnessChats[conversationID] else { return .none }
+            if chat.isRunning { return .running }
+            if chat.failure == .cancelled { return .none }
+            if chat.failure != nil { return .offline }
+            return .none
         }
     }
 
@@ -1774,6 +1832,8 @@ final class AppModel: ObservableObject {
             return chats[sessionID]?.unreadCount ?? 0
         case .localChat(let conversationID, _):
             return localChats[conversationID]?.unreadCount ?? 0
+        case .harness:
+            return 0
         default:
             return 0
         }
@@ -1781,6 +1841,17 @@ final class AppModel: ObservableObject {
 
     func isActiveChat(_ sessionID: String) -> Bool {
         activeTab?.tab.chatSessionID == sessionID
+    }
+
+    func visibleNotificationKey(for tab: Tab?) -> String? {
+        guard let tab else { return nil }
+        if let sessionID = tab.chatSessionID {
+            return sessionID
+        }
+        if let conversationID = tab.harnessConversationID {
+            return CompletionSource.harnessKey(conversationID: conversationID)
+        }
+        return nil
     }
 
     func addsTab(_ item: TabItem) {
@@ -1800,12 +1871,15 @@ final class AppModel: ObservableObject {
         // The chat on screen shows its permissions in the chat card, so no
         // banner is posted on top of it.
         PermissionNotifier.shared.setVisibleChat(item.tab.chatSessionID)
-        TurnNotifier.shared.setVisibleChat(item.tab.chatSessionID)
+        TurnNotifier.shared.setVisibleChat(visibleNotificationKey(for: item.tab))
         TurnLiveActivity.shared.setVisibleChat(item.tab.chatSessionID)
 
         // El chat se abre: el aviso de su último turno ya no hace falta.
         if let sessionID = item.tab.chatSessionID {
             TurnNotifier.shared.clear(sessionID: sessionID)
+        }
+        if let conversationID = item.tab.harnessConversationID {
+            TurnNotifier.shared.clear(key: CompletionSource.harnessKey(conversationID: conversationID))
         }
 
         if splitTabID == id { splitTabID = nil }
@@ -1838,6 +1912,8 @@ final class AppModel: ObservableObject {
             chats[sessionID]?.unreadCount = 0
         case .localChat(let conversationID, _):
             markLocalChatRead(conversationID)
+        case .harness:
+            break
         default:
             break
         }
@@ -1857,6 +1933,9 @@ final class AppModel: ObservableObject {
                 }
                 chat.onTurnEnd = { [weak self] outcome in
                     self?.announceTurnEnd(sessionID: sessionID, outcome: outcome)
+                }
+                chat.onTurnStarted = {
+                    TurnNotifier.shared.clear(sessionID: sessionID)
                 }
             }
 
@@ -1947,6 +2026,22 @@ final class AppModel: ObservableObject {
                 }
                 persist()
             }
+
+        case .harness(let conversationID, _):
+            if harnessConversations.contains(where: { $0.id == conversationID }) {
+                _ = harnessChatModel(for: conversationID)
+            } else {
+                harnessChats.removeValue(forKey: conversationID)
+                let removedIDs = tabs.filter { $0.tab.harnessConversationID == conversationID }.map(\.id)
+                tabs.removeAll { removedIDs.contains($0.id) }
+                if let active = activeTabID, removedIDs.contains(active) {
+                    activeTabID = tabs.first?.id
+                }
+                if let split = splitTabID, removedIDs.contains(split) {
+                    splitTabID = nil
+                }
+                persist()
+            }
         }
     }
 
@@ -1998,11 +2093,12 @@ final class AppModel: ObservableObject {
     /// se está viendo.
     private func announceTurnEnd(sessionID: String, outcome: TurnOutcome) {
         guard let chat = chats[sessionID] else { return }
-        TurnNotifier.shared.announce(
-            sessionID: sessionID,
-            chatTitle: visibleTitle(for: chat),
-            outcome: outcome
-        )
+        if let decision = chat.lastCompletionDecision, decision.shouldNotify {
+            TurnNotifier.shared.announce(
+                decision: decision,
+                title: visibleTitle(for: chat)
+            )
+        }
         if outcome == .finished {
             scheduleOpenCodeRelays(chat: chat, turnToken: chat.turnToken)
         }
@@ -2090,6 +2186,12 @@ final class AppModel: ObservableObject {
             }
         }
 
+        if case .harness(let conversationID, _) = item.tab {
+            harnessChats[conversationID]?.stop()
+            harnessChats[conversationID] = nil
+            TurnNotifier.shared.clear(key: CompletionSource.harnessKey(conversationID: conversationID))
+        }
+
         browsers[id] = nil
         files[id] = nil
         tabs.remove(at: index)
@@ -2103,6 +2205,7 @@ final class AppModel: ObservableObject {
             // The tab that takes over cannot be the split pane at the same
             // time: it would be drawn twice, one pane beside the other.
             if splitTabID == activeTabID { splitTabID = nil }
+            TurnNotifier.shared.setVisibleChat(visibleNotificationKey(for: activeTab?.tab))
         }
         if splitTabID == id { splitTabID = nil }
 
@@ -2154,6 +2257,9 @@ final class AppModel: ObservableObject {
             }
             chat.onTurnEnd = { [weak self] outcome in
                 self?.announceTurnEnd(sessionID: created.id, outcome: outcome)
+            }
+            chat.onTurnStarted = {
+                TurnNotifier.shared.clear(sessionID: created.id)
             }
 
             let item = TabItem(tab: .chat(sessionID: created.id))
@@ -2689,6 +2795,9 @@ final class AppModel: ObservableObject {
         }
         chat.onTurnEnd = { [weak self] outcome in
             self?.announceTurnEnd(sessionID: session.id, outcome: outcome)
+        }
+        chat.onTurnStarted = {
+            TurnNotifier.shared.clear(sessionID: session.id)
         }
 
         addsTab(TabItem(tab: .chat(sessionID: session.id)))

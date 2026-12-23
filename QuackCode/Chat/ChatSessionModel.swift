@@ -147,6 +147,11 @@ final class ChatSessionModel: ObservableObject {
     /// El turno acaba de terminar, con lo que pasó: la app lo avisa con una
     /// notificación cuando no lo está mirando.
     var onTurnEnd: ((TurnOutcome) -> Void)?
+    var onTurnStarted: (() -> Void)?
+    private var completionGate: CompletionNotificationGate
+    private var completionTurnKey: String?
+    private var compactionTurn = false
+    private(set) var lastCompletionDecision: CompletionNotificationDecision?
 
     /// Last reading of the thread kept on disk, so the chat shows at once when
     /// the app comes back while the server is read again.
@@ -155,6 +160,7 @@ final class ChatSessionModel: ObservableObject {
     init(sessionID: String, title: String? = nil) {
         self.sessionID = sessionID
         self.title = title ?? L("Sesión", "Session")
+        self.completionGate = CompletionNotificationGate(source: .openCode(sessionID: sessionID))
 
         let cached = messageCache.load(sessionID: sessionID)
         if !cached.isEmpty {
@@ -185,7 +191,12 @@ final class ChatSessionModel: ObservableObject {
     /// A server event: reduced into the turn's state. Duplicates and late ones
     /// are discarded by the reducer itself.
     func apply(event: ServerEvent) {
+        let wasCompacting = activityState.signals.compacting
         AgentActivityReducer.apply(event, to: &activityState, parts: &partsState)
+        syncCompactionCompletion(
+            previous: wasCompacting,
+            current: activityState.signals.compacting
+        )
         schedulePublish()
     }
 
@@ -300,6 +311,9 @@ final class ChatSessionModel: ObservableObject {
                ChatRunState.hasSubagentReport(messages)
                 || ChatRunState.hasFinalAnswerAfterReport(messages) {
                 turnGate.reportArrived()
+                if let key = completionTurnKey {
+                    _ = completionGate.apply(.reportArrived(turnKey: key))
+                }
             }
 
             settleCompaction()
@@ -388,6 +402,10 @@ final class ChatSessionModel: ObservableObject {
         if compaction.compaction?.isRunning == false {
             isCompacting = false
             compactionBaseline = nil
+            syncCompactionCompletion(
+                previous: true,
+                current: isCompacting || activityState.signals.compacting
+            )
         }
     }
 
@@ -529,6 +547,9 @@ final class ChatSessionModel: ObservableObject {
         compactionBaseline = messages.last(where: { $0.compaction != nil })?.id
         isCompacting = true
         markTurnStarted()
+        compactionTurn = true
+        completionTurnKey = nil
+        lastCompletionDecision = nil
         status = .running
 
         do {
@@ -551,7 +572,12 @@ final class ChatSessionModel: ObservableObject {
                 requestID: permission.id,
                 reply: value
             )
+            let previousPermissions = permissions
             permissions.removeAll { $0.id == permission.id }
+            applyPermissionCompletionSignals(
+                previous: previousPermissions,
+                current: permissions
+            )
             if permissions.isEmpty {
                 status = .running
             }
@@ -568,7 +594,14 @@ final class ChatSessionModel: ObservableObject {
         // The same list is not published again: with the poll every 1.5 s the
         // chat was invalidated for nothing.
         let wasWaiting = status.isAwaitingPermission
-        if values != permissions { permissions = values }
+        if values != permissions {
+            let previousPermissions = permissions
+            permissions = values
+            applyPermissionCompletionSignals(
+                previous: previousPermissions,
+                current: permissions
+            )
+        }
         let next = PermissionSync.nextStatus(current: status, hasPermissions: !values.isEmpty)
         if next != status { status = next }
         if values.isEmpty, wasWaiting {
@@ -581,12 +614,22 @@ final class ChatSessionModel: ObservableObject {
 
     func addPermission(_ permission: PermissionRequest) {
         guard !permissions.contains(where: { $0.id == permission.id }) else { return }
+        let previousPermissions = permissions
         permissions.append(permission)
+        applyPermissionCompletionSignals(
+            previous: previousPermissions,
+            current: permissions
+        )
         status = .awaitingPermission
     }
 
     func removePermission(id: String) {
+        let previousPermissions = permissions
         permissions.removeAll { $0.id == id }
+        applyPermissionCompletionSignals(
+            previous: previousPermissions,
+            current: permissions
+        )
         if permissions.isEmpty, status.isAwaitingPermission {
             status = .running
         }
@@ -597,8 +640,44 @@ final class ChatSessionModel: ObservableObject {
         clearError()
     }
 
+    private func ensureCompletionTurnStarted() {
+        if completionTurnKey == nil {
+            let key = CompletionTurnKey.openCode(sessionID: sessionID, turnToken: turnToken)
+            completionTurnKey = key
+            _ = completionGate.apply(.mainRunStarted(turnKey: key))
+        }
+    }
+
+    private func applyPermissionCompletionSignals(
+        previous: [PermissionRequest],
+        current: [PermissionRequest]
+    ) {
+        guard let key = completionTurnKey else { return }
+        let before = Set(previous.map(\.id))
+        let after = Set(current.map(\.id))
+        for id in before.subtracting(after).sorted() {
+            _ = completionGate.apply(.permissionResolved(turnKey: key, id: id))
+        }
+        for id in after.subtracting(before).sorted() {
+            _ = completionGate.apply(.permissionRequested(turnKey: key, id: id))
+        }
+    }
+
+    private func syncCompactionCompletion(previous: Bool, current: Bool) {
+        guard let key = completionTurnKey else { return }
+        if !previous, current {
+            _ = completionGate.apply(.compactionStarted(turnKey: key))
+        } else if previous, !current {
+            _ = completionGate.apply(.compactionEnded(turnKey: key))
+        }
+    }
+
     /// The main session started, or was woken by a subagent report.
     func parentStarted() {
+        ensureCompletionTurnStarted()
+        if let key = completionTurnKey {
+            _ = completionGate.apply(.parentWoke(turnKey: key))
+        }
         if !parentExecuting { snapshotExecution() }
         parentExecuting = true
         turnGate.parentStarted()
@@ -613,6 +692,9 @@ final class ChatSessionModel: ObservableObject {
     /// stays running while it works.
     func subagentStarted(_ id: String) {
         guard id != sessionID else { return }
+        if let key = completionTurnKey {
+            _ = completionGate.apply(.subagentStarted(turnKey: key, id: id))
+        }
         let inserted = turnGate.subagentStarted(id)
         if !parentExecuting {
             holdForSubagents()
@@ -629,6 +711,9 @@ final class ChatSessionModel: ObservableObject {
     /// round right now, this one is not the final one: it still has to be
     /// woken by the report.
     func subagentFinished(_ id: String) {
+        if let key = completionTurnKey {
+            _ = completionGate.apply(.subagentFinished(turnKey: key, id: id))
+        }
         turnGate.subagentFinished(id)
         if !status.isRunning && !status.isAwaitingPermission {
             markRunning()
@@ -677,7 +762,8 @@ final class ChatSessionModel: ObservableObject {
     /// Reconciles the subagent state with the server's active sessions when
     /// a chat is opened or the stream reconnects.
     func syncSubagents(active: Set<String>, parentRunning: Bool) {
-        let changed = active != turnGate.active
+        let oldActive = turnGate.active
+        let changed = active != oldActive
         if changed { turnGate.replaceActive(active) }
 
         if parentRunning {
@@ -690,6 +776,14 @@ final class ChatSessionModel: ObservableObject {
             parentExecuting = false
         }
 
+        if let key = completionTurnKey {
+            for id in active.subtracting(oldActive).sorted() {
+                _ = completionGate.apply(.subagentStarted(turnKey: key, id: id))
+            }
+            for id in oldActive.subtracting(active).sorted() {
+                _ = completionGate.apply(.subagentFinished(turnKey: key, id: id))
+            }
+        }
         if heldBySubagents { holdForSubagents() }
         reconcileStatus()
     }
@@ -701,6 +795,12 @@ final class ChatSessionModel: ObservableObject {
         // aviso seguía «terminando» —o un settle del turno previo aún andaba—
         // el turno nuevo no empezaba y se quedaba sin resultado.
         turnToken += 1
+        compactionTurn = false
+        let completionKey = CompletionTurnKey.openCode(sessionID: sessionID, turnToken: turnToken)
+        completionTurnKey = completionKey
+        _ = completionGate.apply(.mainRunStarted(turnKey: completionKey))
+        lastCompletionDecision = nil
+        onTurnStarted?()
         turnStartedAt = Date()
         turnSettled = false
         settlingToken = nil
@@ -724,6 +824,12 @@ final class ChatSessionModel: ObservableObject {
     /// Undoes a turn the app marked as started whose request failed: there is
     /// nothing to wait for and no end to announce.
     private func cancelTurnStart() {
+        if let key = completionTurnKey {
+            _ = completionGate.apply(.mainFailed(turnKey: key))
+        }
+        completionTurnKey = nil
+        compactionTurn = false
+        lastCompletionDecision = nil
         turnToken += 1
         turnStartedAt = nil
         turnSettled = true
@@ -740,11 +846,15 @@ final class ChatSessionModel: ObservableObject {
         if heldBySubagents { holdForSubagents() }
     }
 
-    func markIdle() {
+    func markIdle(allowNotification: Bool = true) {
         // Lo que pasó en el turno que acaba de terminar: la tarjeta lo cuenta
         // y la app avisa de ello con una notificación.
         let resultInThread = threadHasResult
         let wasRunning = status.isRunning || activityState.isActive
+        let held = heldBySubagents
+        let permissionsEmpty = permissions.isEmpty
+        let hadCompaction = isCompacting || activityState.signals.compacting || compactionTurn
+        let key = completionTurnKey
         let outcome: TurnOutcome
 
         switch activityState.phase {
@@ -779,6 +889,27 @@ final class ChatSessionModel: ObservableObject {
             activityState = AgentActivity()
             publishActivity()
         }
+
+        var decision: CompletionNotificationDecision?
+        if let key {
+            let evidence = OpenCodeCompletionEvidence(
+                observedActive: allowNotification && wasRunning && key == completionTurnKey,
+                resultInThread: resultInThread,
+                heldBySubagents: held,
+                permissionsEmpty: permissionsEmpty,
+                isCompacting: hadCompaction,
+                outcome: CompletionOutcome(turnOutcome: outcome)
+            )
+            for signal in OpenCodeCompletionClassifier.signals(for: evidence, turnKey: key) {
+                decision = completionGate.apply(signal)
+            }
+        }
+        lastCompletionDecision = decision
+        compactionTurn = false
+        if hadCompaction, let key {
+            _ = completionGate.apply(.compactionEnded(turnKey: key))
+        }
+        completionTurnKey = nil
 
         // Si el turno ni siquiera había empezado no hay nada que contar.
         guard wasRunning else { return }

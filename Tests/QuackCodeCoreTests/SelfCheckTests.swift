@@ -271,6 +271,190 @@ final class SelfCheckTests: XCTestCase {
             )
         }
     }
+
+    func testGitCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Git: direcciones y /user por proveedor" }?.passed,
+                true,
+                "Falta la comprobación de Git"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Git: addresses and /user per provider" }?.passed,
+                true,
+                "Missing Git check"
+            )
+        }
+    }
+
+    func testGitCLICheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Git CLI: comandos, plan y salida" }?.passed,
+                true,
+                "Falta la comprobación de Git CLI"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Git CLI: commands, plan and output" }?.passed,
+                true,
+                "Missing Git CLI check"
+            )
+        }
+    }
+
+    func testGitCLIConsoleCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Git CLI: historial y host de ejemplo" }?.passed,
+                true,
+                "Falta la comprobación del historial y host de ejemplo de Git CLI"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Git CLI: history and sample host" }?.passed,
+                true,
+                "Missing Git CLI history and sample host check"
+            )
+        }
+    }
+
+    func testHarnessCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Arneses: comillas, framer y validación" }?.passed,
+                true,
+                "Falta la comprobación de arneses"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Harnesses: quoting, framer and validation" }?.passed,
+                true,
+                "Missing harness check"
+            )
+        }
+    }
+
+    func testClaudeHarnessCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Claude Code: configuración, stream y comando" }?.passed,
+                true,
+                "Falta la comprobación de Claude Code"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Claude Code: config, stream and command" }?.passed,
+                true,
+                "Missing Claude Code check"
+            )
+        }
+    }
+
+    func testCodexHarnessCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Codex: configuración, rollout y stream" }?.passed,
+                true,
+                "Falta la comprobación de Codex"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Codex: config, rollout and stream" }?.passed,
+                true,
+                "Missing Codex check"
+            )
+        }
+    }
+
+    func testAntigravityHarnessCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Antigravity: configuración, stream y comando" }?.passed,
+                true,
+                "Falta la comprobación de Antigravity"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Antigravity: config, stream and command" }?.passed,
+                true,
+                "Missing Antigravity check"
+            )
+        }
+    }
+
+    func testClaudeQuestionsCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(results.first { $0.name == "Preguntas de Claude: codec y cola" }?.passed, true, "Falta la comprobación de preguntas de Claude")
+        }
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(results.first { $0.name == "Claude questions: codec and queue" }?.passed, true, "Missing Claude questions check")
+        }
+    }
+
+    func testCodexAppServerQuestionsCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(results.first { $0.name == "Codex app-server: JSON-RPC y preguntas" }?.passed, true, "Falta la comprobación de preguntas de Codex")
+        }
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(results.first { $0.name == "Codex app-server: JSON-RPC and questions" }?.passed, true, "Missing Codex app-server questions check")
+        }
+    }
+
+    func testAntigravityACPQuestionsCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(results.first { $0.name == "Antigravity ACP: formularios y preguntas" }?.passed, true, "Falta la comprobación de preguntas ACP de Antigravity")
+        }
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(results.first { $0.name == "Antigravity ACP: forms and questions" }?.passed, true, "Missing Antigravity ACP questions check")
+        }
+    }
+
+    func testCompletionNotificationCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(results.first { $0.name == "Notificaciones: solo final completo" }?.passed, true, "Falta la comprobación de notificaciones de final completo")
+        }
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(results.first { $0.name == "Notifications: full completion only" }?.passed, true, "Missing completion notifications check")
+        }
+    }
 }
 #endif
 

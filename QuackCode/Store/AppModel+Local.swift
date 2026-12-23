@@ -458,6 +458,8 @@ extension AppModel {
                 || localChats[conversationID] != nil
             guard endpointExists || conversationExists else { return }
             openLocalChat(conversationID: conversationID, endpointID: endpointID)
+        case .harness(let conversationID, _):
+            openHarnessConversation(conversationID: conversationID)
         }
     }
 
@@ -533,6 +535,7 @@ extension AppModel {
                 updatedAt: conversation.updatedAt
             )
         }
-        return HarnessBoardBuilder.items(openCode: openCode, local: local)
+        let harness = harnessBoardInputs()
+        return HarnessBoardBuilder.items(openCode: openCode, local: local, harness: harness)
     }
 }

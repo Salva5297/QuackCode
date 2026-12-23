@@ -247,7 +247,7 @@ appear in the vertical rail on the right.
 The top strip (or the bottom one on the outer screen) shows every open tab with
 a status dot and, where it applies, the number of unread messages.
 
-- **+** opens the menu: new chat session, the **Harness board** (*Tablero de arneses* — active OpenCode chats and local model conversations, needs-you first), local model chat, new terminal, new terminal over SSH, new browser, the **Servidores** list (OpenCode servers and SSH servers in two separate lists) or reopen the terminals that are still alive on the server.
+- **+** opens the menu: new chat session, the **Harness board** (*Tablero de arneses* — active OpenCode chats, local model conversations and harness conversations with pending questions, needs-you first), local model chat, new terminal, new terminal over SSH, new browser, **GitLab / GitHub CLI** (*GitLab / GitHub CLI*), **Arneses CLI** (*CLI harnesses*), the **Servidores** list (OpenCode servers and SSH servers in two separate lists) or reopen the terminals that are still alive on the server.
 - Tap a tab to activate it; tabs and their order are kept across launches.
 - Long-press a tab to see its menu: close, close and terminate (terminals only),
   move left or right, or open beside. When the screen turns tall or compact
@@ -256,6 +256,8 @@ a status dot and, where it applies, the number of unread messages.
   the window is wide again.
 - Closing a tab closes neither the session nor kills the terminal. **Close and
   terminate** does call `DELETE /api/pty/{id}`.
+- A saved Claude Code, Codex or Antigravity connection's **Nueva conversación / New conversation** opens a
+  harness tab (`Arnés` / `Harness`); closing it keeps the conversation saved.
 
 ### Servers
 
@@ -764,6 +766,8 @@ In terminal tabs the control shortcuts go to the PTY; in chat and browser
 - Saved servers: OpenCode servers (add with QR, share QR, forget) and SSH
   servers (tap to open, long-press to forget); both keep their passwords in the
   Keychain.
+- **Servidores Git / Git servers**: saved GitHub/GitLab hosts (tap a row to open the **GitLab / GitHub CLI** console; **Comprobar / Check** checks `/user`; long-press forgets); **Añadir servidor Git** saves the token in the Keychain and **Probar con servidor de ejemplo / Try the demo server** adds a demo host.
+- **Arneses CLI / CLI harnesses**: saved Claude Code, Codex and Antigravity connections (name, kind, user@host, directory, version/status); tap a saved row to open its detail sheet (version, discovered Claude Code, Codex or Antigravity configuration and native sessions — none for Antigravity, **Nueva conversación / New conversation**); **Añadir conexión / Add connection** opens the add/manage sheet with kind picker, password `SecureField` kept in the Keychain, directory/command/model, read-only or workspace-edit posture, **Comprobar / Check** and **Conexión de ejemplo / Demo connection**. **Help topics 14–18** cover GitLab/GitHub, Claude Code, Codex, Antigravity and harness questions; the harness board lists harness conversations and pending questions.
 - URL, user and password of the active server.
 - **OpenCode settings**: opens the server's web UI in a browser tab, over HTTPS
   if it is a Tailscale address; if that tab is already open for the same
@@ -845,11 +849,14 @@ load/unload are not included.
 ### Tablero de arneses / Harness board
 
 `+` → **Tablero de arneses** / **Harness board** opens one sheet listing the
-active OpenCode server's open chats and every local-model conversation, sorted
-with what needs you first: *Needs you* (`Te necesita`), *Working*, *Done*,
-*Failed* and *Idle*. Each row shows the harness label, title, subtitle or
-pending permission, unread count or local rate; tapping it dismisses the sheet
-and opens or focuses its tab. The board does not query other saved OpenCode servers.
+active OpenCode server's open chats, every local-model conversation and saved
+**harness conversations** (Claude Code, Codex, Antigravity), sorted with what
+needs you first: *Needs you* (`Te necesita`), *Working*, *Done*, *Failed* and
+*Idle*. Pending questions appear under **Needs you** with the question header;
+tapping a row dismisses the sheet and opens or focuses its tab (including the
+**harness tab**). Each row shows the harness label, title, subtitle or
+pending permission/question, unread count or local rate. The board does not
+query other saved OpenCode servers.
 When there are no items the empty state offers **Nueva sesión** /
 **New session** (only when a server is configured) and **Chat local** /
 **Local chat**, which uses the same logic as the `+` menu local entry. The board
@@ -895,6 +902,220 @@ implemented. Known limitation for external clients: `chat.turnToken` increments
 only on app-initiated sends, compaction or `markTurnStarted`, so an OpenCode
 turn driven entirely by another client can reuse a token and the duplicate
 guard may suppress a legitimate relay.
+
+### GitLab and GitHub CLI
+
+Settings → **Servidores Git / Git servers** stores GitHub, GitLab and
+self-hosted hosts. Each host keeps a normalized base URL (`github.com`,
+`gitlab.com`, `https://example.com/gitlab`) and a personal access token in the
+Keychain under `git-<uuid>`; hosts are stored in `opencode.git.hosts.v1`
+without tokens. **Comprobar / Check** calls `GET /user` (GitHub `login`,
+GitLab `username`) before **Añadir / Add** is enabled; plain `http://` shows
+the unencrypted-token warning. **Probar con servidor de ejemplo /
+Try the demo server** creates `Demo GitHub` or `Demo GitLab` (`isDemo`, no token); the
+console uses the in-memory `GitDemoTransport` fixture transport and forgets its
+state when the host is removed.
+
+Tokens are personal access tokens sent only in request headers: GitHub needs `repo` (or `public_repo` for public-only repositories); GitLab needs `api` (or `read_api` for read-only access). There is no OAuth.
+
+Open the console with **+ → GitLab / GitHub CLI** or by tapping a host row in
+Settings. The sheet shows the selected host (switch hosts from the host menu),
+a transcript with copy support, quick actions **Asignados / Assigned** and
+**Ayuda / Help**, a single-line input where Return runs the command, an
+**Ejecutar / Run** button, and the last five commands from
+`opencode.git.history.v1` (at most 50 entries, consecutive duplicates
+collapsed). `help` prints the localized help and `clear` empties the
+transcript; everything else runs through `GitCLIExecutor` with the host token
+only in the request headers and demo hosts using `GitDemoTransport`.
+
+Example commands: `gh auth status`, `gh issue list`, `glab issue list --repo
+group/sub/project`, `gh issue view 12 --repo owner/repo`, `gh issue create
+--repo owner/repo --title "Bug" --body "Detalles" --label bug --assignee @me`,
+`gh pr list --repo owner/repo`, `gh pr create --repo owner/repo --title "T"
+--head feat --base main --draft`, `gh pr review 12 --repo owner/repo --approve
+--body "LGTM"`, `gh pr merge 12 --repo owner/repo --method squash`,
+`glab mr list --repo group/sub/project --state all`.
+
+API assumptions and known limitations: GitLab has no documented
+request-changes endpoint, so `--request-changes` returns an explicit
+unsupported error and `--method rebase` is GitHub-only; there is no OAuth,
+clone, checkout, branch, commit, push, file diff, inline review comment,
+GraphQL/search, global PR/MR list, webhook or notification. The phone has no
+git working tree, so repo-scoped commands need `--repo`; host-wide issue lists
+show issues assigned to the authenticated account and PR/MR lists are
+repo-scoped. Demo fixture data is in-memory and resets on relaunch.
+
+### Arneses CLI / CLI harnesses
+
+Settings → **Arneses CLI / CLI harnesses** stores SSH connections for **Claude Code**,
+**Codex** and **Antigravity**. Their default commands are `claude`, `codex` and `agy`;
+each connection keeps the host, port, username, an absolute directory, command, optional
+model and posture (`Solo lectura` / `Read only` or `Permitir cambios` /
+`Allow workspace edits`). Connections live in `opencode.harness.connections.v1` with no
+password; the SSH password lives only in the Keychain under `harness-<uuid>`.
+
+Open the add/manage sheet from Settings or from **+ → Arneses CLI** (`CLI harnesses`).
+Press **Comprobar / Check** before **Añadir / Add**: the app connects over SSH (password
+authentication; the host key is accepted automatically) and runs `command -v` plus
+`--version` in the directory, framing the output with a random sentinel. The result
+shows the executable and version or an inline error; Add stays disabled until the fields
+match a successful check. **Conexión de ejemplo / Demo connection** creates a `/demo`
+connection without SSH or password; saved connections can be forgotten from the sheet
+with confirmation.
+
+SSH is password-only: no key files, no `known_hosts` verification and no SFTP. S4 added
+saving and checks only: it had no harness chat, no interactive questions and no adapter
+config/session/run features. S5 adds the Claude Code adapter and chat (below); S6 adds
+the Codex adapter and chat (below); S7 adds the Antigravity adapter and chat
+(below); S8 adds interactive questions (the shared question card and Claude Code questions, below); S9 adds Codex app-server questions (below); S10 adds Antigravity ACP questions (below); S11 adds main-agent completion notifications. There is
+no permission-prompt UI or bypass-permission flag.
+
+Prompt exposure: interactive Claude, Codex app-server and Antigravity ACP runs send the prompt over the SSH process `stdin`, not in the process list; one-shot fallback runs pass the quoted prompt as a process argument, visible in the remote `process list`. There are no bypass flags in any harness mode.
+
+#### Claude Code (S5)
+
+Toca una conexión guardada / Tap a saved connection in Settings or the harness sheet to
+open its detail: check/version, the discovered configuration (instructions, settings,
+hooks, MCP and agents; `CLAUDE.md`, `AGENTS.md`, `.claude/settings.json`,
+`.claude/settings.local.json`, `.mcp.json`, `.claude/agents`, user `~/.claude/settings.json`
+and user agent names; capped at 64 KB per file and 256 KB total; MCP shows names and types
+only, never env/headers/secrets; hooks show events and counts, never hook commands or
+URLs; it **never** reads the account config file `~/.claude.json`), and the **Sesiones nativas / Native sessions** list (`~/.claude/projects` JSONL files, newest 30 shown and
+filtered by `cwd` when present; bounded previews and a 512 KB read).
+
+**Nueva conversación / New conversation** opens a `.harness` tab; a native session seeds
+the transcript and stays read-only until the first send, then resumes with `--resume`
+(new conversations have no native session). Runs use `claude -p --output-format stream-json --verbose --include-partial-messages` with optional `--model`, `--resume` and
+`--permission-mode plan` (read only) or `acceptEdits` (workspace edits), always followed by
+`--` end-of-options before the quoted prompt; this `--` end-of-options behaviour is an
+assumption because **no live binary** was available to verify it. There are no bypass
+flags and `--continue` is never used. Live deltas and tool rows stream into the chat;
+**parar / stop** stops the run and keeps the partial answer with a stopped/cancelled
+status. The composer follows the chat rule: Return añade una línea nueva y la flecha envía
+/ Return adds a new line and the send arrow sends the message. Conversations are saved in
+`opencode.harness.conversations.v1`, newest first, max 30, and never contain passwords.
+The demo connection serves deterministic fixtures for config, sessions, a canned stream and the scripted S8 question flow. Claude Code interactive questions are available from S8 (`AskUserQuestion` over the interactive session below); tool approvals are not shown: non-question permission requests are denied automatically. Completion notifications arrive only when the main agent fully finishes the turn (`S11`); no relays/handoff, no hooks/MCP writes, no cost display, and the connection list/detail is read-only.
+
+**Questions (S8):** When Claude Code needs clarification, a question card (`harness.question.card`) appears above the composer with the question, its options and descriptions, multi-select, and `Type your own answer` when needed. Choose and press `Next`; on the last question press `Submit`. `Skip` declines the question and the run continues; `Stop` in the header stops the run. The card survives tab switches; if the app closes or relaunches, a pending question is shown as expired and cannot be answered. Secret answers are masked as `••••`; secret answers are never saved. Claude Code questions are available from S8; Codex app-server questions are available from S9 (single-select; Skip sends empty answer arrays; approvals are auto-declined with a notice; `codex exec --json` fallback) and Antigravity ACP form questions are available from S10 (`agy acp` `elicitation/create` forms mapped to the same card; Skip sends `decline`; approvals are auto-rejected with a notice; S7 headless fallback never shows a question card). Tool approvals are not shown (no approval UI): non-question `can_use_tool` requests are auto-denied (denied automatically) with a notice. S11 adds completion notifications only when the main agent fully completes its turn; before S11 there were no completion notifications. Interactive runs use `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages` (never `--permission-prompt-tool`, `--dangerously-skip-permissions`, bypass flags, `--allowedTools` or `--continue`), send the prompt as the initial NDJSON user message, read `control_request` events and answer with `control_response`; this wire envelope is an unofficial assumption (`#24594`) because no live binary was available. If the CLI fails before `system/init`, the run uses the S5 one-shot fallback once with a questions unavailable notice. The `/demo` connection serves a deterministic scripted question flow.
+
+#### Codex (S6)
+
+Toca una conexión guardada / Tap a saved connection in Settings or the harness sheet to
+open its detail: check/version, the discovered configuration (`config.toml` and
+`AGENTS.md` for the project and `${CODEX_HOME:-$HOME/.codex}`, and
+`.agents/skills` / `~/.agents/skills` `SKILL.md` folders; `[mcp_servers.<name>]`
+shows names and types only — `stdio` for `command`, `http` for `url` — never
+env, headers, bearer tokens or args; capped at 64 KB per file, 256 KB total and
+50 skills per scope; it **never** reads `auth.json`), and the **Sesiones nativas /
+Native sessions** list (`rollout-*.jsonl` files under `$CODEX_HOME/sessions`,
+newest first by `ls -t`, bounded previews and a 512 KB read plus one byte to
+prove truncation).
+
+**Nueva conversación / New conversation** opens a `.harness` tab; a native session seeds
+the transcript and stays read-only until the first send, then resumes with `thread/resume`
+(new conversations have no native session). Runs use the minimal `codex app-server`
+JSON-RPC flow over the interactive SSH session: `initialize` with `experimentalApi: true`,
+`initialized`, `thread/start` for a new conversation or `thread/resume` for an existing
+one, then `turn/start` with the prompt input, `cwd`, optional model,
+`approvalPolicy: "never"` and the read-only or workspace-write sandbox policy;
+`turn/interrupt` stops an active turn. The `thread.id` becomes the native session id,
+and `item/tool/requestUserInput` questions use the shared question card (single-select
+only; `isOther` or empty options allow free text; `isSecret` is masked `••••` and never
+saved); `serverRequest/resolved` clears a pending batch. Tool approvals and MCP
+elicitations are auto-declined with a notice and never shown as questions; unknown
+server requests get `-32601` (`-32602` for invalid question params). If app-server fails
+before `turn/start` is emitted, the run falls back once to the S6
+`codex exec --json --sandbox read-only` or `workspace-write` path with a questions
+unavailable notice and no card; after `turn/start` a failure is a normal run failure.
+In the one-shot path, optional `-m` comes before `resume` (flags always before `resume`;
+the quoted session id is omitted when it starts with `-` or has control characters; a
+standalone `--` end-of-options token is never emitted) and the quoted prompt is last.
+Prompts whose trimmed text starts with `-` are rejected before anything runs
+(option-injection rule); `--trust`, `--skip-git-repo-check`, `danger-full-access`,
+`--full-auto`, `--approve-for-me` and `--continue` are never used. Live tool rows and
+the answer stream into the chat; **parar / stop** sends `turn/interrupt` when a turn is
+active and keeps the partial answer with a stopped/cancelled status.
+The composer follows the chat rule: Return añade una línea nueva y la flecha envía /
+Return adds a new line and the send arrow sends the message. Conversations are saved in
+`opencode.harness.conversations.v1`, newest first, max 30, and never contain passwords.
+The demo connection serves deterministic fixtures for config, sessions, a canned
+stream, the scripted S9 app-server question flow and an approval auto-decline fallback.
+Completion notifications arrive only when the main agent fully finishes the turn (`S11`); no approval UI, hooks/MCP writes or cost display.
+
+`docs` and `local` are demo MCP names, not required servers. The Codex read
+command asks for `524289` bytes (`head -c 524289`) so a session larger than
+512 KB is marked as truncated instead of looking complete. The S5 Claude read
+command still asks for `524288` bytes (`ClaudeHarnessCommandBuilder.readSession`)
+and can report `truncated == false` over 512 KB; that S5 residual is recorded in
+`Docs/harness-and-git-cli.md`.
+
+#### Antigravity (S7)
+
+Toca una conexión guardada / Tap a saved connection in Settings or the harness sheet to
+open its detail: check/version, the discovered configuration (`.agents/hooks.json`,
+`~/.gemini/config/hooks.json`, `mcp_config.json`, `~/.gemini/config/mcp_config.json`,
+`.agents/skills`, `~/.gemini/config/skills` and `~/.agents/skills`; hooks show
+names, events, enabled and handler type/count only, MCP shows names and transport with
+**URL host only** and never headers, env, OAuth or command values; capped at 64 KB per
+file, 256 KB total and 50 skills per root) and `AGENTS.md` presence as
+**instructions file present** (not parsed). **Antigravity has no native sessions**:
+no native sessions list, no native session list refresh and no resume.
+
+**Nueva conversación / New conversation** opens a `.harness` tab; from S10 messages
+use `agy acp` as the primary ACP path (`initialize`, `session/new` or `session/load`
+when the agent advertises `loadSession`, `session/set_mode` and `session/prompt`;
+stop sends `session/cancel`), where form `elicitation/create` questions use the shared
+question card (single-select, multi-select arrays, free text, booleans, numeric
+validation, password secret masked `••••` and never saved). Tool approvals
+(`session/request_permission`) are rejected automatically (prefer `reject_once`, then
+`reject_always`, else cancelled) with a bilingual notice and never shown as a question;
+unknown `fs/*`/`terminal/*` requests get `-32601`; unsupported schemas are declined and
+URL-mode elicitation is rejected with `-32602`, both with a notice. The ACP session id
+becomes the native session id; one process runs per send and closes when the turn ends
+or stop is pressed. If ACP fails before `session/prompt` is emitted, the run falls back
+once to the S7 headless path using `agy -p --output-format stream-json`, with
+`--mode plan` (read only) or `accept-edits` (workspace edits), optional `--model`,
+and the single-quoted prompt right after `-p`. Prompts whose trimmed text starts with
+`-` are rejected before anything runs; a standalone `--` token is never emitted and
+`-c`, `--continue`, `--conversation`, `--sandbox`, `--project`, `--input-format`,
+`--mode auto` and bypass flags are never used. Output is decoded as NDJSON (`init`,
+`step_update` and `result` events); if no NDJSON arrives, non-empty plain text is
+accepted as a **text fallback** for older CLI versions. In headless mode `agy` cannot
+answer `ask_question` (it dismisses it on its own): headless runs never show a question
+card. There is **no app-server**, no hooks/MCP/skills writes, no OAuth or Remote Control, and no native session/resume support. Completion notifications arrive only when the main agent fully finishes the turn (`S11`). The demo connection uses `/demo` with no SSH.
+
+#### Completion notifications (S11)
+
+These completion notifications are local only and use the existing Settings switch
+(`opencode.turn.notifications`), sound, authorization and `opencode.turn.end.` identifier
+prefix; there is no push, no APNs, no new entitlements and no background modes (no new
+notification permission). A single notification is posted **only on full completion by
+the main agent**, at most once per turn (`CompletionNotificationGate`), and never for a subagent, an
+intermediate task or step/tool completion, a question card, a permission request or
+auto-denial, compaction, a failed/error/interrupted/cancelled/stopped turn, a duplicate
+final signal or a cold/relaunched turn not observed active. OpenCode notifies on a settled
+thread result (`.finished` with a result in the thread, no pending subagents/wake,
+permissions or server-side compaction); Claude on a top-level success `result` plus clean
+exit 0 (`parent_tool_use_id`/sidechain subagent output, error results and non-zero exits
+never notify); Codex on app-server `turn/completed` with status completed or exec
+`turn.completed` plus exit 0 and a final agent message (`turn.failed`/error/interrupt
+never notify); Antigravity on ACP `session/prompt` `end_turn` or headless `result`
+`SUCCESS` plus exit 0 (plain text fallback exit 0 with non-empty output; cancelled,
+refusal, error and Stop never notify; headless `ask_question` never creates a blocker).
+Question asked, question settled alone, permission resolution, compaction and
+intermediate updates never notify. A visible foreground OpenCode or harness chat is
+suppressed (`harness-<conversationID>` key); switching tabs, closing a tab or starting a
+new turn clears the notification; tapping opens/focuses the chat or harness tab. The local chat unchanged rule holds: local chats do not notify and make no `TurnNotifier` call. Relays still
+schedule on OpenCode `.finished` independently of notification permission or visible
+suppression. Notification content carries only the chat/conversation title (localized
+fallback "Sesión terminada"/"Session finished"), completion body and chat/conversation
+identifiers — no answer text, no question text and no secret text.
+
+API assumptions and known limitations: the check script always prints the sentinel
+(`__QC_DONE_<nonce> <exitCode>`) and frames output with a 4 MB payload cap; check/discovery
+has a 15 s timeout; password auth uses the same SwiftNIO-SSH path as direct SSH terminals;
+the demo transport returns the fixed `demo` version without network. Harness connections
+do not use OAuth, push notifications, background execution or relay/handoff rules.
 
 ## Architecture
 
@@ -1204,3 +1425,9 @@ build on the `xcode-27` runner (Xcode 27.1) with `CODE_SIGNING_ALLOWED=NO`.
   **Not authorised. Check the password in Settings.** or a terminal error. No
   **in-flight** local chat completion is auto-resumed or resent, pending queued
   prompts are not retried, and a non-retryable error waits for a manual retry.
+- Git CLI: no clone/branch/commit/push, diffs, inline review comments,
+  GraphQL/search, global PR/MR lists, OAuth or webhooks; GitLab has no
+  request-changes/rebase; demo fixture data lives in memory and resets on
+  relaunch; console history stores only command text in UserDefaults (no
+  tokens) under `opencode.git.history.v1`.
+- Harness connections: password-only SSH (no key files, no known_hosts verification, host key accepted automatically, no SFTP); the demo connection uses /demo; S5 adds Claude Code config inventory, native sessions and one-shot/resume chat; S6 adds Codex config inventory, native sessions and one-shot/resume chat; S7 adds Antigravity config inventory and one-shot headless stream-json chat on the S6/S7 adapter roadmap (no native sessions list or resume; headless ask_question auto-dismissed); S8 adds Claude Code interactive questions; S9 adds Codex app-server questions (single-select; exec fallback; approvals auto-declined); S10 adds Antigravity ACP questions (ACP form elicitation; approvals auto-rejected; headless ask_question limit; no native session list); tool approvals are not shown (no approval UI; non-question can_use_tool requests are denied automatically); pending questions expire on relaunch; secret answers are masked as •••• and never saved; S11 adds completion notifications only for main-agent full completion (never subagents, intermediate tasks, questions, permissions, compaction, failures, cancels or stops; local chat unchanged; no push/APNs/new entitlements/background modes); S12 adds the harness board with harness conversations and pending questions under Needs you; there are no handoff/relay targets for harnesses and no unread badges for harnesses; no hooks/MCP writes or account/auth reads.

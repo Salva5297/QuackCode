@@ -404,4 +404,267 @@ final class HarnessBoardBuilderTests: XCTestCase {
             XCTAssertEqual(try JSONDecoder().decode(HarnessTarget.self, from: data), target)
         }
     }
+
+    // MARK: - Sprint 12 harness board integration
+
+    private func harness(
+        conversationID: UUID = UUID(uuidString: "00000000-0000-0000-0000-000000000101")!,
+        connectionID: UUID = UUID(uuidString: "00000000-0000-0000-0000-000000000201")!,
+        connectionName: String = "Mac",
+        kind: HarnessKind = .claudeCode,
+        title: String = "Conversación",
+        isWorking: Bool = false,
+        isFailed: Bool = false,
+        hasPendingQuestion: Bool = false,
+        pendingQuestionHeader: String? = nil,
+        lastFailure: String? = nil,
+        lastMessageAt: Date? = nil,
+        model: String? = nil,
+        updatedAt: Date? = nil
+    ) -> HarnessBoardInput {
+        HarnessBoardInput(
+            conversationID: conversationID,
+            connectionID: connectionID,
+            connectionName: connectionName,
+            kind: kind,
+            title: title,
+            isWorking: isWorking,
+            isFailed: isFailed,
+            hasPendingQuestion: hasPendingQuestion,
+            pendingQuestionHeader: pendingQuestionHeader,
+            lastFailure: lastFailure,
+            lastMessageAt: lastMessageAt,
+            model: model,
+            updatedAt: updatedAt
+        )
+    }
+
+    private func harnessItems(_ inputs: [HarnessBoardInput]) -> [HarnessBoardItem] {
+        HarnessBoardBuilder.items(openCode: [], local: [], harness: inputs)
+    }
+
+    func testHarnessPresenceQuestionWorkingFailedIdleAndPrecedence() {
+        let questionID = UUID(uuidString: "00000000-0000-0000-0000-000000000101")!
+        let workingID = UUID(uuidString: "00000000-0000-0000-0000-000000000102")!
+        let failedID = UUID(uuidString: "00000000-0000-0000-0000-000000000103")!
+        let idleID = UUID(uuidString: "00000000-0000-0000-0000-000000000104")!
+
+        XCTAssertEqual(
+            harnessItems([harness(
+                isWorking: true,
+                isFailed: true,
+                hasPendingQuestion: true,
+                pendingQuestionHeader: "Rama",
+                updatedAt: t0
+            )]).first?.presence,
+            .needsYou,
+            "La pregunta pendiente gana a trabajar, fallar y esperar"
+        )
+        XCTAssertEqual(
+            harnessItems([harness(
+                hasPendingQuestion: true,
+                pendingQuestionHeader: "  Rama  ",
+                updatedAt: t0
+            )]).first?.detail,
+            "Rama"
+        )
+        XCTAssertEqual(
+            harnessItems([harness(isWorking: true, isFailed: true, updatedAt: t0)]).first?.presence,
+            .working
+        )
+        XCTAssertEqual(
+            harnessItems([harness(isFailed: true, updatedAt: t0)]).first?.presence,
+            .failed,
+            "La conexión ausente o el fallo del turno cuenta como fallido"
+        )
+        XCTAssertEqual(harnessItems([harness(updatedAt: t0)]).first?.presence, .idle)
+
+        withLanguage(.english) {
+            XCTAssertEqual(
+                harnessItems([harness(hasPendingQuestion: true, pendingQuestionHeader: "   ")])
+                    .first?.detail,
+                "Question waiting"
+            )
+        }
+        withLanguage(.spanish) {
+            XCTAssertEqual(
+                harnessItems([harness(hasPendingQuestion: true, pendingQuestionHeader: nil)])
+                    .first?.detail,
+                "Pregunta pendiente"
+            )
+        }
+
+        let items = HarnessBoardBuilder.items(
+            openCode: [openCode(sessionID: "open-working", title: "Open working", isRunning: true, updatedAt: t0)],
+            local: [local(title: "Local failed", isFailed: true, updatedAt: t0)],
+            harness: [
+                harness(conversationID: idleID, title: "H idle", updatedAt: t0),
+                harness(conversationID: failedID, title: "H failed", isFailed: true, updatedAt: t0),
+                harness(conversationID: workingID, title: "H working", isWorking: true, updatedAt: t0),
+                harness(
+                    conversationID: questionID,
+                    title: "H question",
+                    isWorking: true,
+                    isFailed: true,
+                    hasPendingQuestion: true,
+                    pendingQuestionHeader: "Rama",
+                    updatedAt: t0
+                )
+            ]
+        )
+        XCTAssertEqual(
+            items.map(\.presence),
+            [.needsYou, .working, .working, .failed, .failed, .idle]
+        )
+        XCTAssertEqual(items.first?.id, "harness:\(questionID.uuidString)")
+        XCTAssertEqual(items.first?.detail, "Rama")
+    }
+
+    func testHarnessLabelsTitlesSubtitlesDetailSortingAndGrouping() {
+        let connectionID = UUID(uuidString: "00000000-0000-0000-0000-000000000201")!
+        let claudeID = UUID(uuidString: "00000000-0000-0000-0000-000000000301")!
+        let codexID = UUID(uuidString: "00000000-0000-0000-0000-000000000302")!
+        let antigravityID = UUID(uuidString: "00000000-0000-0000-0000-000000000303")!
+
+        let claude = harnessItems([harness(
+            conversationID: claudeID,
+            connectionID: connectionID,
+            connectionName: "Mac",
+            kind: .claudeCode,
+            title: "  Chat con espacios  ",
+            model: "  sonnet  ",
+            updatedAt: t0
+        )]).first
+        XCTAssertEqual(claude?.id, "harness:\(claudeID.uuidString)")
+        XCTAssertEqual(claude?.kind, .claudeCode)
+        XCTAssertEqual(claude?.harnessLabel, "Claude Code · Mac")
+        XCTAssertEqual(claude?.title, "  Chat con espacios  ")
+        XCTAssertEqual(claude?.subtitle, "sonnet")
+        XCTAssertEqual(claude?.unread, 0)
+        XCTAssertNil(claude?.rate)
+        XCTAssertEqual(claude?.updatedAt, t0)
+        XCTAssertEqual(
+            claude?.target,
+            .harness(conversationID: claudeID, connectionID: connectionID)
+        )
+
+        XCTAssertEqual(
+            harnessItems([harness(conversationID: codexID, connectionName: "Box", kind: .codex)]).first?.harnessLabel,
+            "Codex · Box"
+        )
+        XCTAssertEqual(
+            harnessItems([harness(conversationID: antigravityID, connectionName: "Studio", kind: .antigravity)]).first?.harnessLabel,
+            "Antigravity · Studio"
+        )
+        XCTAssertNil(harnessItems([harness(model: "   ")]).first?.subtitle)
+        XCTAssertNil(harnessItems([harness(model: nil)]).first?.subtitle)
+
+        withLanguage(.english) {
+            XCTAssertEqual(harnessItems([harness(title: "   ")]).first?.title, "Conversation")
+        }
+        withLanguage(.spanish) {
+            XCTAssertEqual(harnessItems([harness(title: "")]).first?.title, "Conversación")
+        }
+
+        XCTAssertEqual(
+            harnessItems([harness(lastFailure: "  boom\n\n  bad  ", updatedAt: t0)]).first?.detail,
+            "boom bad"
+        )
+        let longFailure = String(repeating: "a", count: 250)
+        XCTAssertEqual(
+            harnessItems([harness(lastFailure: longFailure, updatedAt: t0)]).first?.detail,
+            String(repeating: "a", count: 200)
+        )
+        XCTAssertNil(harnessItems([harness(lastFailure: "  \n ", updatedAt: t0)]).first?.detail)
+        XCTAssertNil(harnessItems([harness(updatedAt: t0)]).first?.detail)
+
+        let olderID = UUID(uuidString: "00000000-0000-0000-0000-000000000401")!
+        let newerID = UUID(uuidString: "00000000-0000-0000-0000-000000000402")!
+        let unreadDateID = UUID(uuidString: "00000000-0000-0000-0000-000000000403")!
+        let dated = harnessItems([
+            harness(conversationID: unreadDateID, title: "A", updatedAt: nil),
+            harness(conversationID: olderID, title: "B", updatedAt: t0),
+            harness(
+                conversationID: newerID,
+                title: "C",
+                lastMessageAt: t0.addingTimeInterval(10),
+                updatedAt: t0
+            )
+        ])
+        XCTAssertEqual(dated.map(\.id), [
+            "harness:\(newerID.uuidString)",
+            "harness:\(olderID.uuidString)",
+            "harness:\(unreadDateID.uuidString)"
+        ])
+        XCTAssertEqual(dated.first?.updatedAt, t0.addingTimeInterval(10))
+        XCTAssertNil(dated.last?.updatedAt)
+
+        let alphaID = UUID(uuidString: "00000000-0000-0000-0000-000000000501")!
+        let betaID = UUID(uuidString: "00000000-0000-0000-0000-000000000502")!
+        let titles = harnessItems([
+            harness(conversationID: betaID, title: "Beta", updatedAt: t0),
+            harness(conversationID: alphaID, title: "Alpha", updatedAt: t0)
+        ])
+        XCTAssertEqual(titles.map(\.title), ["Alpha", "Beta"])
+
+        let idOne = UUID(uuidString: "00000000-0000-0000-0000-000000000601")!
+        let idTwo = UUID(uuidString: "00000000-0000-0000-0000-000000000602")!
+        let ids = harnessItems([
+            harness(conversationID: idTwo, title: "Same", updatedAt: t0),
+            harness(conversationID: idOne, title: "Same", updatedAt: t0)
+        ])
+        XCTAssertEqual(ids.map(\.id), [
+            "harness:\(idOne.uuidString)",
+            "harness:\(idTwo.uuidString)"
+        ])
+
+        let sections = HarnessBoardBuilder.grouped(
+            harnessItems([
+                harness(title: "Idle", updatedAt: t0),
+                harness(title: "Failed", isFailed: true, updatedAt: t0),
+                harness(title: "Working", isWorking: true, updatedAt: t0),
+                harness(hasPendingQuestion: true, pendingQuestionHeader: "Rama", updatedAt: t0)
+            ])
+        )
+        XCTAssertEqual(sections.map(\.presence), [.needsYou, .working, .failed, .idle])
+        XCTAssertEqual(sections.first?.items.first?.detail, "Rama")
+    }
+
+    func testHarnessTargetCodableAndDefaultHarnessParameter() throws {
+        let conversationID = UUID(uuidString: "00000000-0000-0000-0000-000000000701")!
+        let connectionID = UUID(uuidString: "00000000-0000-0000-0000-000000000702")!
+        let endpointID = UUID(uuidString: "00000000-0000-0000-0000-000000000703")!
+        let targets: [HarnessTarget] = [
+            .openCode(sessionID: "ses_1"),
+            .localChat(conversationID: conversationID, endpointID: endpointID),
+            .harness(conversationID: conversationID, connectionID: connectionID)
+        ]
+        for target in targets {
+            let data = try JSONEncoder().encode(target)
+            XCTAssertEqual(try JSONDecoder().decode(HarnessTarget.self, from: data), target)
+        }
+
+        let harnessItem = harnessItems([harness(
+            conversationID: conversationID,
+            connectionID: connectionID,
+            connectionName: "Mac",
+            kind: .codex,
+            title: "Revisa",
+            model: "gpt-5.2-codex",
+            updatedAt: t0
+        )]).first
+        XCTAssertEqual(harnessItem?.id, "harness:\(conversationID.uuidString)")
+        XCTAssertEqual(harnessItem?.kind, .codex)
+        XCTAssertEqual(harnessItem?.target, .harness(conversationID: conversationID, connectionID: connectionID))
+        XCTAssertEqual(harnessItem?.unread, 0)
+        XCTAssertNil(harnessItem?.rate)
+
+        let open = openCode(sessionID: "ses_default", title: "Open", updatedAt: t0)
+        let localInput = local(title: "Local", updatedAt: t0)
+        XCTAssertEqual(
+            HarnessBoardBuilder.items(openCode: [open], local: [localInput]),
+            HarnessBoardBuilder.items(openCode: [open], local: [localInput], harness: [])
+        )
+    }
+
 }

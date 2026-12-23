@@ -72,6 +72,8 @@ enum RelayStore {
             return lhs.serverID == rhs.serverID && lhs.sessionID == rhs.sessionID
         case .localModel:
             return lhs.endpointID == rhs.endpointID && lhs.conversationID == rhs.conversationID
+        case .claudeCode, .codex, .antigravity:
+            return false
         }
     }
 

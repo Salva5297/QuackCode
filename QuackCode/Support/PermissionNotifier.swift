@@ -362,10 +362,10 @@ final class PermissionNotifier: NSObject, UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse
     ) async {
         guard let decision = PermissionDecision(actionID: response.actionIdentifier) else {
-            if let sessionID = TurnNotifier.sessionID(
+            if let target = TurnNotifier.target(
                 in: response.notification.request.content.userInfo
             ) {
-                TurnNotifier.shared.receive(sessionID: sessionID)
+                TurnNotifier.shared.receive(target: target)
             }
             return
         }

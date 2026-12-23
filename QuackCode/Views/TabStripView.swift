@@ -9,6 +9,8 @@ struct TabStripView: View {
     var onServers: (() -> Void)?
     var onNewLocalChat: (() -> Void)?
     var onHarnessBoard: (() -> Void)?
+    var onGitCLI: (() -> Void)?
+    var onHarnesses: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -27,7 +29,9 @@ struct TabStripView: View {
                 onNewSSH: onNewSSH,
                 onServers: onServers,
                 onNewLocalChat: onNewLocalChat,
-                onHarnessBoard: onHarnessBoard
+                onHarnessBoard: onHarnessBoard,
+                onGitCLI: onGitCLI,
+                onHarnesses: onHarnesses
             )
                 .padding(.horizontal, 8)
         }
@@ -179,6 +183,8 @@ struct NewTabMenu: View {
     var onServers: (() -> Void)?
     var onNewLocalChat: (() -> Void)?
     var onHarnessBoard: (() -> Void)?
+    var onGitCLI: (() -> Void)?
+    var onHarnesses: (() -> Void)?
 
     var body: some View {
         Menu {
@@ -227,6 +233,26 @@ struct NewTabMenu: View {
             } label: {
                 Label(model.t("Nuevo navegador", "New browser"), systemImage: "globe")
             }
+
+            Button {
+                onGitCLI?()
+            } label: {
+                Label(
+                    model.t("GitLab / GitHub CLI", "GitLab / GitHub CLI"),
+                    systemImage: "chevron.left.forwardslash.chevron.right"
+                )
+            }
+            .disabled(onGitCLI == nil)
+
+            Button {
+                onHarnesses?()
+            } label: {
+                Label(
+                    model.t("Arneses CLI", "CLI harnesses"),
+                    systemImage: "hammer"
+                )
+            }
+            .disabled(onHarnesses == nil)
 
             Divider()
 

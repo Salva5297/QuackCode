@@ -8,6 +8,7 @@ struct SettingsView: View {
 
     /// Inside the native tab there is no sheet to close.
     var embedded = false
+    var onOpenGitCLI: ((UUID) -> Void)? = nil
 
     @State private var draft = ConnectionSettings()
     @State private var password = ""
@@ -26,6 +27,10 @@ struct SettingsView: View {
     @State private var showHelp = false
     @State private var showLocalServers = false
     @State private var showLocalActivity = false
+    @State private var showGitHosts = false
+    @State private var showHarnessConnections = false
+    @State private var detailConnection: HarnessConnection?
+    @State private var refreshingGitHosts: Set<UUID> = []
     @State private var copiedDiagnostics = false
 
     private enum TestOutcome {
@@ -201,6 +206,40 @@ struct SettingsView: View {
                             }
                         }
 
+                        OCFormSection(title: model.t("Servidores Git", "Git servers")) {
+                            if model.gitHosts.isEmpty {
+                                Text(model.t(
+                                    "Guarda un servidor de GitHub o GitLab con su token para consultar incidencias y MR/PR desde la app.",
+                                    "Save a GitHub or GitLab server with its token to review issues and PRs/MRs from the app."
+                                ))
+                                    .font(OCTheme.mono(10))
+                                    .foregroundStyle(OCTheme.textMuted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                ForEach(model.gitHosts) { host in
+                                    gitServerRow(host)
+                                }
+                            }
+
+                            Button {
+                                showGitHosts = true
+                            } label: {
+                                Text(model.t("Añadir servidor Git", "Add Git server"))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(OCSecondaryButtonStyle())
+                            .accessibilityIdentifier("git.servers.add")
+
+                            Text(model.t(
+                                "El token se guarda en el Llavero. Mantén pulsado un servidor para olvidarlo.",
+                                "The token is kept in the Keychain. Long-press a server to forget it."
+                            ))
+                                .font(OCTheme.mono(10))
+                                .foregroundStyle(OCTheme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityIdentifier("git.servers")
+
                         OCFormSection(title: model.t("Servidores SSH", "SSH servers")) {
                             if model.sshServers.isEmpty {
                                 Text(model.t(
@@ -224,6 +263,45 @@ struct SettingsView: View {
                                 .foregroundStyle(OCTheme.textMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+
+                        OCFormSection(title: model.t("Arneses CLI", "CLI harnesses")) {
+                            if model.harnessConnections.isEmpty {
+                                Text(model.t(
+                                    "Sin conexiones CLI. Añade Claude Code, Codex o Antigravity por SSH.",
+                                    "No CLI connections. Add Claude Code, Codex or Antigravity over SSH."
+                                ))
+                                .font(OCTheme.mono(10))
+                                .foregroundStyle(OCTheme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                ForEach(model.harnessConnections) { connection in
+                                    HarnessConnectionRow(
+                                        connection: connection,
+                                        result: model.harnessCheckResults[connection.id],
+                                        error: model.harnessErrors[connection.id],
+                                        onOpen: { detailConnection = connection }
+                                    )
+                                }
+                            }
+
+                            Button {
+                                showHarnessConnections = true
+                            } label: {
+                                Text(model.t("Añadir conexión", "Add connection"))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(OCSecondaryButtonStyle())
+                            .accessibilityIdentifier("harness.connections.add")
+
+                            Text(model.t(
+                                "La contraseña se guarda en el Llavero; la clave del servidor SSH se acepta automáticamente.",
+                                "The password is kept in the Keychain; the SSH server's key is accepted automatically."
+                            ))
+                            .font(OCTheme.mono(10))
+                            .foregroundStyle(OCTheme.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityIdentifier("harness.connections")
 
                         OCFormSection(title: model.activeServerID == nil
                             ? model.t("Nuevo servidor", "New server")
@@ -433,8 +511,8 @@ struct SettingsView: View {
                             .tint(OCTheme.accent)
 
                             Text(model.t(
-                                "Cuando el agente termina —o falla— con la app en segundo plano o cerrada, llega una notificación con el nombre del chat y cómo fue; al pulsarla se abre esa conversación.",
-                                "When the agent finishes —or fails— with the app in the background or closed, a notification arrives with the chat's name and how it went; tapping it opens that conversation."
+                                "Cuando el agente principal termina el turno completo con la app en segundo plano o cerrada, llega una notificación con el nombre del chat; al pulsarla se abre esa conversación. No se avisa de subagentes, tareas intermedias, preguntas, permisos, fallos ni paradas; los chats locales no avisan.",
+                                "When the main agent fully finishes a turn with the app in the background or closed, a notification arrives with the chat's name; tapping it opens that conversation. Subagents, intermediate tasks, questions, permissions, failures and stops do not notify; local chats do not notify."
                             ))
                                 .font(OCTheme.mono(10))
                                 .foregroundStyle(OCTheme.textMuted)
@@ -631,6 +709,15 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showLocalActivity) {
                 LocalActivitySheet()
+            }
+            .sheet(isPresented: $showGitHosts) {
+                GitHostSheet()
+            }
+            .sheet(isPresented: $showHarnessConnections) {
+                HarnessConnectionsSheet()
+            }
+            .sheet(item: $detailConnection) { connection in
+                HarnessConnectionDetailSheet(connectionID: connection.id)
             }
             .alert(model.t("Ajustes", "Settings"), isPresented: $showSaveAlert) {
                 Button("OK", role: .cancel) {}
@@ -867,6 +954,116 @@ struct SettingsView: View {
             : model.t("\(count) modelos", "\(count) models")
     }
 
+    private func gitServerRow(_ host: GitHost) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                onOpenGitCLI?(host.id)
+            } label: {
+                HStack(spacing: 10) {
+                    OCStatusDot(color: gitHostTint(host), size: 5)
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(host.displayName)
+                                .font(OCTheme.mono(12, weight: .medium))
+                                .foregroundStyle(OCTheme.textBright)
+                                .lineLimit(1)
+
+                            if host.isDemo {
+                                Text(model.t("Demo", "Demo"))
+                                    .font(OCTheme.mono(10, weight: .semibold))
+                                    .foregroundStyle(OCTheme.textMuted)
+                                    .accessibilityIdentifier("git.server.demoBadge")
+                            }
+                        }
+
+                        Text("\(host.provider.displayName) · \(GitHostURL.displayHost(host.baseURL))")
+                            .font(OCTheme.mono(10))
+                            .foregroundStyle(OCTheme.textMuted)
+                            .lineLimit(1)
+
+                        Text(gitHostStatusText(host))
+                            .font(OCTheme.mono(10))
+                            .foregroundStyle(OCTheme.textMuted)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(gitHostAccessibilityLabel(host))
+
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minHeight: OCTheme.tapTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("git.server.open")
+
+            if !host.isDemo {
+                Button {
+                    refreshGitHost(host.id)
+                } label: {
+                    Text(model.t("Comprobar", "Check"))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(OCGhostButtonStyle())
+                .disabled(refreshingGitHosts.contains(host.id))
+
+                if refreshingGitHosts.contains(host.id) {
+                    ProgressView()
+                }
+            }
+        }
+        .frame(minHeight: OCTheme.tapTarget)
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button(model.t("Olvidar servidor Git", "Forget Git server"), role: .destructive) {
+                model.removeGitHost(id: host.id)
+            }
+        }
+    }
+
+    private func gitHostTint(_ host: GitHost) -> Color {
+        if host.isDemo { return OCTheme.accent }
+        if model.gitHostErrors[host.id] != nil { return OCTheme.red }
+        if let account = host.account, !account.isEmpty { return OCTheme.green }
+        return OCTheme.textFaint
+    }
+
+    private func gitHostStatusText(_ host: GitHost) -> String {
+        if host.isDemo {
+            return model.t("servidor de ejemplo · sin token", "sample server · no token")
+        }
+        if let error = model.gitHostErrors[host.id] {
+            return model.t(
+                "error: \(error.errorDescription ?? "")",
+                "error: \(error.errorDescription ?? "")"
+            )
+        }
+        if let account = host.account, !account.isEmpty {
+            return "@\(account)"
+        }
+        return model.t("sin comprobar", "not checked")
+    }
+
+    private func gitHostAccessibilityLabel(_ host: GitHost) -> String {
+        [
+            host.displayName,
+            host.provider.displayName,
+            GitHostURL.displayHost(host.baseURL),
+            gitHostStatusText(host)
+        ].joined(separator: ", ")
+    }
+
+    private func refreshGitHost(_ id: UUID) {
+        refreshingGitHosts.insert(id)
+        Task {
+            await model.refreshGitHost(id: id)
+            refreshingGitHosts.remove(id)
+        }
+    }
 
     private func sshServerRow(_ profile: SSHProfile) -> some View {
         Button {

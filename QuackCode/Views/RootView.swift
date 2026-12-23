@@ -25,6 +25,8 @@ struct RootView: View {
     @State private var showServers = false
     @State private var showLocalServers = false
     @State private var showHarnessBoard = false
+    @State private var showGitCLI = false
+    @State private var showHarnessConnections = false
     @State private var newBrowserURL = ""
 
     var body: some View {
@@ -52,7 +54,9 @@ struct RootView: View {
                 }
 
                 SwiftUI.Tab(model.t("Ajustes", "Settings"), systemImage: "slider.horizontal.3", value: RootSection.settings) {
-                    SettingsView(embedded: true)
+                    SettingsView(embedded: true, onOpenGitCLI: { hostID in
+                        openGitCLI(hostID: hostID)
+                    })
                 }
             }
             .duoSidebarTabBar()
@@ -106,6 +110,12 @@ struct RootView: View {
                 openLocalChatEntry()
             })
         }
+        .sheet(isPresented: $showGitCLI) {
+            GitCLISheet()
+        }
+        .sheet(isPresented: $showHarnessConnections) {
+            HarnessConnectionsSheet()
+        }
         .background(alignment: .topLeading) {
             ShortcutLayer()
                 .frame(width: 1, height: 1)
@@ -130,7 +140,9 @@ struct RootView: View {
                         onNewSSH: { showSSHPrompt = true },
                         onServers: { showServers = true },
                         onNewLocalChat: { openLocalChatEntry() },
-                        onHarnessBoard: { showHarnessBoard = true }
+                        onHarnessBoard: { showHarnessBoard = true },
+                        onGitCLI: { openGitCLI(hostID: nil) },
+                        onHarnesses: { showHarnessConnections = true }
                     )
                         .dismissAllKeyboardsOnTap()
                 }
@@ -148,7 +160,9 @@ struct RootView: View {
                         onNewSSH: { showSSHPrompt = true },
                         onServers: { showServers = true },
                         onNewLocalChat: { openLocalChatEntry() },
-                        onHarnessBoard: { showHarnessBoard = true }
+                        onHarnessBoard: { showHarnessBoard = true },
+                        onGitCLI: { openGitCLI(hostID: nil) },
+                        onHarnesses: { showHarnessConnections = true }
                     )
                         .dismissAllKeyboardsOnTap()
                 }
@@ -307,6 +321,15 @@ struct RootView: View {
                 loading
                     .onAppear { model.ensureReady(item) }
             }
+
+        case .harness(let conversationID, _):
+            if let chat = model.harnessChatModel(for: conversationID) {
+                HarnessChatPane(chat: chat)
+                    .onAppear { model.ensureReady(item) }
+            } else {
+                loading
+                    .onAppear { model.ensureReady(item) }
+            }
         }
     }
 
@@ -318,6 +341,11 @@ struct RootView: View {
         if model.newLocalChat() == nil {
             showLocalServers = true
         }
+    }
+
+    private func openGitCLI(hostID: UUID?) {
+        model.gitConsoleHostID = hostID
+        showGitCLI = true
     }
 
     private var loading: some View {

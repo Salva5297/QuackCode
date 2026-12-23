@@ -326,7 +326,7 @@ final class HarnessBoardSourceTests: XCTestCase {
             board.contains("endpointName: endpoint?.displayName ?? L(\"Servidor no guardado\", \"Server not saved\")")
         )
         XCTAssertTrue(board.contains("runtimeKind: endpoint?.kind ?? .openAICompatible"))
-        XCTAssertTrue(board.contains("return HarnessBoardBuilder.items(openCode: openCode, local: local)"))
+        XCTAssertTrue(board.contains("return HarnessBoardBuilder.items(openCode: openCode, local: local, harness: harness)"))
         XCTAssertTrue(board.contains("isGenerating: live?.isGenerating ?? false"))
         XCTAssertTrue(board.contains("unread: live?.unreadCount ?? 0"))
         XCTAssertTrue(board.contains("updatedAt: conversation.updatedAt"))
@@ -414,4 +414,302 @@ final class HarnessBoardSourceTests: XCTestCase {
         XCTAssertFalse(linuxTests.contains("HarnessBoardSourceTests"))
         XCTAssertFalse(linuxTests.contains("HarnessBoardBuilderTests"))
     }
+
+    // MARK: - Sprint 12 harness board integration and close-out
+
+    func testHarnessBoardAppModelOpenHarnessPaneAndSelfCheckSource() throws {
+        let local = source("QuackCode/Store/AppModel+Local.swift")
+        let open = block(startingAt: "func openHarness(_ target: HarnessTarget) {", in: local)
+        for token in [
+            "case .openCode(let sessionID):",
+            "case .localChat(let conversationID, let endpointID):",
+            "case .harness(let conversationID, _):",
+            "openHarnessConversation(conversationID: conversationID)"
+        ] {
+            XCTAssertTrue(open.contains(token), "Falta \(token) en AppModel.openHarness")
+        }
+        let board = block(startingAt: "func harnessBoardItems() -> [HarnessBoardItem] {", in: local)
+        XCTAssertTrue(board.contains("let harness = harnessBoardInputs()"))
+        XCTAssertTrue(board.contains("return HarnessBoardBuilder.items(openCode: openCode, local: local, harness: harness)"))
+        XCTAssertTrue(board.contains("seen.insert(sessionID).inserted"))
+        XCTAssertTrue(board.contains("localConversations.map(\\.id)"))
+        XCTAssertTrue(board.contains("live?.conversation ?? stored"))
+
+        let harness = source("QuackCode/Store/AppModel+Harness.swift")
+        let inputs = block(startingAt: "func harnessBoardInputs() -> [HarnessBoardInput] {", in: harness)
+        for token in [
+            "var ids: [UUID] = []",
+            "var seen = Set<UUID>()",
+            "for id in harnessConversations.map(\\.id) where seen.insert(id).inserted {",
+            "ids.append(id)",
+            "for id in harnessChats.keys.sorted(by: { $0.uuidString < $1.uuidString }) where seen.insert(id).inserted {",
+            "guard let conversation = live?.conversation ?? harnessConversations.first(where: { $0.id == id }) else { return nil }",
+            "let connection = harnessConnections.first(where: { $0.id == conversation.connectionID })",
+            "connection?.name ?? L(\"Conexión no disponible\", \"Connection unavailable\")",
+            "let liveFailure = live?.failure",
+            "let hasStoredFailure = conversation.lastFailure != nil && conversation.lastFailure != \"cancelled\"",
+            "let isFailed = connection == nil || (liveFailure != nil && liveFailure != .cancelled) || (liveFailure == nil && hasStoredFailure)",
+            "lastFailure = HarnessChatFailure.missingConnection.message",
+            "} else if let liveFailure, liveFailure != .cancelled {",
+            "lastFailure = liveFailure.message",
+            "} else if liveFailure == nil, hasStoredFailure {",
+            "lastFailure = L(\"El último turno falló.\", \"The last turn failed.\")",
+            "live?.isRunning ?? false",
+            "live?.hasPendingQuestion ?? false",
+            "live?.currentQuestion?.questions.first?.header",
+            "HarnessBoardInput("
+        ] {
+            XCTAssertTrue(inputs.contains(token), "Falta \(token) en harnessBoardInputs")
+        }
+
+        let openConv = block(startingAt: "func openHarnessConversation(conversationID: UUID) {", in: harness)
+        for token in [
+            "if let existing = tabs.first(where: { $0.tab.harnessConversationID == conversationID }) {",
+            "activeSection = .work",
+            "selectTab(existing.id)",
+            "_ = harnessChatModel(for: conversationID)",
+            "let stored = harnessConversations.first(where: { $0.id == conversationID })",
+            "let live = harnessChats[conversationID]",
+            "guard let conversation = stored ?? live?.conversation else { return }",
+            "connectionID: conversation.connectionID",
+            "addsTab(TabItem(tab: .harness("
+        ] {
+            XCTAssertTrue(openConv.contains(token), "Falta \(token) en openHarnessConversation")
+        }
+        let existingTabRange = try XCTUnwrap(openConv.range(of: "if let existing = tabs.first(where: { $0.tab.harnessConversationID == conversationID }) {"))
+        let storedRange = try XCTUnwrap(openConv.range(of: "let stored = harnessConversations.first(where: { $0.id == conversationID })"))
+        XCTAssertLessThan(existingTabRange.lowerBound, storedRange.lowerBound)
+
+        let model = block(startingAt: "func harnessChatModel(for conversationID: UUID) -> HarnessChatSessionModel? {", in: harness)
+        XCTAssertTrue(model.contains("harnessConversations.first(where: { $0.id == conversationID }) ?? harnessChats[conversationID]?.conversation"))
+
+        let pane = source("QuackCode/Chat/HarnessChatPane.swift")
+        let transcript = block(startingAt: "private var transcript: some View {", in: pane)
+        XCTAssertTrue(transcript.contains(".onChange(of: chat.currentQuestionID)"))
+        XCTAssertTrue(transcript.contains("DispatchQueue.main.async"))
+        XCTAssertTrue(transcript.contains("proxy.scrollTo(id, anchor: .bottom)"))
+        XCTAssertTrue(transcript.contains(".onAppear"))
+        XCTAssertTrue(transcript.contains("guard let id = chat.currentQuestionID else { return }"))
+
+        let sheet = source("QuackCode/Views/HarnessBoardSheet.swift")
+        for token in [
+            "Haptics.tap()",
+            "dismiss()",
+            "app.openHarness(item.target)",
+            "harness.board",
+            "harness.board.newLocal"
+        ] {
+            XCTAssertTrue(sheet.contains(token), "Falta \(token) en HarnessBoardSheet")
+        }
+        XCTAssertFalse(sheet.contains("Conexiones a arneses"))
+        XCTAssertFalse(sheet.contains("HarnessConnectionsSheet"))
+
+        let selfCheck = source("QuackCode/Support/SelfCheck.swift")
+        let check = block(
+            startingAt: "check(L(\"Tablero de arneses: presencia y orden\", \"Harness board: presence and order\"))",
+            in: selfCheck
+        )
+        for token in [
+            "let items = HarnessBoardBuilder.items(openCode: [open], local: [local])",
+            "let sections = HarnessBoardBuilder.grouped(items)",
+            "let combined = HarnessBoardBuilder.items(openCode: [open], local: [local], harness: [harness])",
+            "let harness = HarnessBoardInput(",
+            "combined.first?.harnessLabel == \"Claude Code · Mac\"",
+            "combined.first?.title == L(\"Conversación\", \"Conversation\")",
+            "combined.first?.presence == .needsYou",
+            "combined.first?.detail == \"Rama\"",
+            "combined.map(\\.presence) == [.needsYou, .needsYou, .working]",
+            "items.map(\\.presence) == [.needsYou, .working]",
+            "sections.map(\\.presence) == [.needsYou, .working]"
+        ] {
+            XCTAssertTrue(check.contains(token), "Falta \(token) en SelfCheck board check")
+        }
+        let harnessArgs = [
+            "conversationID: UUID(),",
+            "connectionID: UUID(),",
+            "connectionName: \"Mac\",",
+            "kind: .claudeCode,",
+            "title: \"\",",
+            "isWorking: true,",
+            "isFailed: false,",
+            "hasPendingQuestion: true,",
+            "pendingQuestionHeader: \"Rama\",",
+            "lastFailure: nil,",
+            "lastMessageAt: nil,",
+            "model: \"sonnet\",",
+            "updatedAt: Date(timeIntervalSince1970: 4)"
+        ]
+        let argsSlice = slice(
+            from: "let harness = HarnessBoardInput(",
+            to: "\n                )",
+            in: check
+        )
+        var cursor = argsSlice.startIndex
+        for arg in harnessArgs {
+            let range = try XCTUnwrap(argsSlice.range(of: arg, range: cursor..<argsSlice.endIndex), "Falta o fuera de orden \(arg)")
+            cursor = range.upperBound
+        }
+
+        let selfCheckTests = source("Tests/QuackCodeCoreTests/SelfCheckTests.swift")
+        let method = block(startingAt: "func testHarnessBoardCheckIsPresentAndPasses() {", in: selfCheckTests)
+        XCTAssertTrue(method.contains("Tablero de arneses: presencia y orden"))
+        XCTAssertTrue(method.contains("Harness board: presence and order"))
+        XCTAssertTrue(method.contains("withLanguage(.spanish)"))
+        XCTAssertTrue(method.contains("withLanguage(.english)"))
+
+        let scopeTests = source("Tests/QuackCodeCoreTests/GitCLISourceTests.swift")
+        let expectedChanged = slice(from: "let expectedChanged = [", to: "].sorted()", in: scopeTests)
+        let changedLines = expectedChanged.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("\"") }
+        XCTAssertEqual(changedLines.count, 22)
+        for path in [
+            "QuackCode/Store/AppModel+Local.swift",
+            "Tests/QuackCodeCoreTests/HarnessBoardBuilderTests.swift",
+            "Tests/QuackCodeCoreTests/HarnessBoardSourceTests.swift"
+        ] {
+            XCTAssertTrue(expectedChanged.contains("\"\(path)\"") || expectedChanged.contains(path), "Falta \(path) en expectedChanged")
+        }
+        let expectedUntracked = slice(from: "let expectedUntracked = [", to: "].sorted()", in: scopeTests)
+        let untrackedLines = expectedUntracked.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("\"") }
+        XCTAssertEqual(untrackedLines.count, 81)
+
+        let package = source("Package.swift")
+        let core = slice(from: "let coreSources = [", to: "#if os(Linux)", in: package)
+        XCTAssertTrue(core.contains("\"Models/HarnessBoard.swift\""))
+        let exclude = slice(from: "exclude: [", to: "] + linuxCoreExcluded.sorted()", in: package)
+        XCTAssertTrue(exclude.contains("\"Views/HarnessBoardSheet.swift\""))
+        XCTAssertEqual(package.components(separatedBy: ".package(").count - 1, 0)
+    }
+
+    func testHarnessBoardCloseOutHelpReadmeDocsPackageAndScopeSource() throws {
+        let help = source("QuackCode/Views/HelpSheet.swift")
+        let topic11 = slice(from: "id: 11,", to: "\n        )", in: help)
+        for token in [
+            "El tablero reúne",
+            "The board brings together",
+            "También reúne las conversaciones con arneses (Claude Code, Codex y Antigravity), con sus preguntas pendientes en Te necesita.",
+            "It also lists harness conversations (Claude Code, Codex and Antigravity), with pending questions under Needs you.",
+            "No consulta los demás servidores guardados",
+            "It does not query the other saved servers"
+        ] {
+            XCTAssertTrue(topic11.contains(token), "Falta \(token) en Help topic 11")
+        }
+        let esNew = try XCTUnwrap(topic11.range(of: "También reúne las conversaciones con arneses"))
+        let esCaveat = try XCTUnwrap(topic11.range(of: "No consulta los demás servidores guardados"))
+        let enNew = try XCTUnwrap(topic11.range(of: "It also lists harness conversations"))
+        let enCaveat = try XCTUnwrap(topic11.range(of: "It does not query the other saved servers"))
+        XCTAssertLessThan(esNew.lowerBound, esCaveat.lowerBound)
+        XCTAssertLessThan(enNew.lowerBound, enCaveat.lowerBound)
+
+        let readme = source("README.md")
+        let boardSection = slice(from: "### Tablero de arneses / Harness board", to: "## Architecture", in: readme)
+        for token in [
+            "harness conversations", "Needs you", "harness tab", "Claude Code",
+            "Codex", "Antigravity", "Te necesita", "active OpenCode server",
+            "other saved OpenCode servers", "Local chat"
+        ] {
+            XCTAssertTrue(boardSection.contains(token), "Falta \(token) en README board section")
+        }
+        let harnessSection = slice(from: "### Arneses CLI / CLI harnesses", to: "## Architecture", in: readme)
+        for token in [
+            "stdin", "process list", "process argument", "no bypass flags",
+            "Arneses CLI", "CLI harnesses", "Claude Code", "Codex", "Antigravity",
+            "SSH", "Keychain", "interactive questions", "question card",
+            "no completion notifications", "## Known limitations"
+        ] where token != "## Known limitations" {
+            XCTAssertTrue(harnessSection.contains(token), "Falta \(token) en README harness section")
+        }
+        let promptStart = try XCTUnwrap(harnessSection.range(of: "Prompt exposure:"))
+        let claudeHeading = try XCTUnwrap(harnessSection.range(of: "#### Claude Code (S5)"))
+        XCTAssertLessThan(promptStart.lowerBound, claudeHeading.lowerBound)
+        let claudeSection = slice(from: "#### Claude Code (S5)", to: "#### Codex (S6)", in: readme)
+        XCTAssertFalse(claudeSection.contains("no completion notifications yet"))
+        let codexSection = slice(from: "#### Codex (S6)", to: "#### Antigravity (S7)", in: readme)
+        XCTAssertFalse(codexSection.contains("There is **no app-server**"))
+        XCTAssertFalse(codexSection.contains("no completion notifications yet"))
+        let antigravitySection = slice(from: "#### Antigravity (S7)", to: "#### Completion notifications (S11)", in: readme)
+        XCTAssertTrue(antigravitySection.contains("no app-server"))
+        XCTAssertFalse(antigravitySection.contains("no completion notifications yet"))
+
+        let gitSection = slice(from: "### GitLab and GitHub CLI", to: "### Arneses CLI / CLI harnesses", in: readme)
+        for token in [
+            "repo", "public_repo", "api", "read_api", "GET /user", "Demo GitHub",
+            "Demo GitLab", "--request-changes", "There is no OAuth", "Keychain"
+        ] {
+            XCTAssertTrue(gitSection.contains(token), "Falta \(token) en README Git section")
+        }
+        let tabs = slice(from: "### Tabs", to: "### Servers", in: readme)
+        for token in ["harness conversations", "pending questions", "Tablero de arneses", "Harness board", "GitLab / GitHub CLI", "Arneses CLI", "CLI harnesses"] {
+            XCTAssertTrue(tabs.contains(token), "Falta \(token) en README Tabs")
+        }
+        let settings = slice(from: "### Settings", to: "### Modelos locales / Local models", in: readme)
+        for token in [
+            "Help topics 14–18", "Servidores Git / Git servers", "Arneses CLI / CLI harnesses",
+            "Nueva conversación / New conversation", "Añadir conexión / Add connection",
+            "Conexión de ejemplo / Demo connection"
+        ] {
+            XCTAssertTrue(settings.contains(token), "Falta \(token) en README Settings")
+        }
+        let knownStart = try XCTUnwrap(readme.range(of: "## Known limitations"))
+        let known = String(readme[knownStart.lowerBound...])
+        for token in ["harness board", "no handoff/relay targets", "no unread badges"] {
+            XCTAssertTrue(known.contains(token), "Falta \(token) en README Known limitations")
+        }
+
+        let docs = source("Docs/harness-and-git-cli.md")
+        for token in [
+            "### Sprint 12", "F12", "HarnessBoardInput", "harnessBoardInputs", "openHarness",
+            "929", "Parsed 56 files, 0 failures", "22 modified tracked", "81 untracked",
+            "no S13 work included", "S11 touched 32 Swift files", "Parsed 51 files, 0 failures",
+            "S11-M1", "stdin", "process list", "No fabricated iOS", "### Provider endpoints",
+            "Notification rule", "### Unverified on Linux", "UNUserNotificationCenter",
+            "VoiceOver", "Keychain", "Xcode", "code.claude.com/docs",
+            "developers.openai.com/codex", "antigravity.google/docs", "agentclientprotocol",
+            "docs.github.com/en/rest", "docs.gitlab.com/ee/api", "2026-12-22", "2026-12-23",
+            "git diff --stat 2dbb170", "files changed,", "uncommitted",
+            "HarnessBoardBuilderTests", "testHarnessPresenceQuestionWorkingFailedIdleAndPrecedence",
+            "testHarnessLabelsTitlesSubtitlesDetailSortingAndGrouping",
+            "testHarnessTargetCodableAndDefaultHarnessParameter", "HarnessBoardSourceTests",
+            "testHarnessBoardAppModelOpenHarnessPaneAndSelfCheckSource",
+            "testHarnessBoardCloseOutHelpReadmeDocsPackageAndScopeSource", "HarnessSourceTests",
+            "testHarnessBoardHelpTopicsAndCloseOutDocsSource", "HarnessChatSourceTests",
+            "testHarnessBoardInputsOpenHarnessAndPaneAutoScrollSource",
+            "S11-M1: S11 touched 32 Swift files; cumulative S8–S11 parse is 51 (historical record said 50).",
+            "Prompt exposure: interactive stdin vs remote process list.",
+            "No fabricated iOS output: Xcode/iOS build was not run on Linux.",
+            "Pure HarnessBoardInput fields: conversationID, connectionID, connectionName, kind, title, isWorking, isFailed, hasPendingQuestion, pendingQuestionHeader, lastFailure, lastMessageAt, model, updatedAt.",
+            "AppModel harnessBoardInputs() dedupes stored/live conversations and keeps stored failures when a live model exists.",
+            "openHarness(.harness(conversationID:connectionID:)) opens or focuses the harness tab.",
+            "Parsed 50 files, 0 failures", "no S12 work included", "884",
+            "Parsed 39 files, 0 failures", "919", "22 modified tracked"
+        ] {
+            XCTAssertTrue(docs.contains(token), "Falta \(token) en Docs")
+        }
+        for token in [
+            "### Sprint 13", "F13", "swift --version", "swift test (run 1)",
+            "swift test (run 2)", "929 tests, 0 failures", "swift build: exit 0",
+            "-Xswiftc -warnings-as-errors", "pre-existing", "PermissionAlertsTests",
+            "GitDemoFixturesTests", "Parsed 56 files, 0 failures",
+            "22 modified tracked", "81 untracked", "git rev-parse HEAD", "2dbb170",
+            "no new commits", "uncommitted at owner request", "no commits/push",
+            "no S14 work included", "roadmap complete (S1–S13)",
+            "29 modified Swift files", "Token/password leaks",
+            "Unbounded output/buffer caps", "Force unwraps/traps on parsed data",
+            "Int(...) on JSON doubles", "Date equality/tolerance in SelfCheck",
+            "SwiftUI typecheck hazards", "10 pt floor", "44 pt", "bilingual copy",
+            "Question validation", "Notification validation",
+            "CompletionNotificationGateTests", "TurnGateTests", "compactionTurn",
+            "nil-exit", "no push", "APNs", "Verified vs unverified", "xcodebuild",
+            "simulator", "SelfCheck.run()", "UNUserNotificationCenter",
+            "git diff --stat 2dbb170", "files changed,"
+        ] {
+            XCTAssertTrue(docs.contains(token), "Falta \(token) en Docs S13")
+        }
+        XCTAssertFalse(docs.contains("28 modified Swift files"), "Docs no debe conservar 28 modified Swift files")
+        XCTAssertFalse(docs.contains("Final validation S13 remains"), "Docs no debe conservar la frase futura obsoleta de S13")
+    }
+
 }

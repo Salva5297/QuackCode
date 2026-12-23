@@ -111,6 +111,348 @@ enum SelfCheck {
                 }
                 return false
             },
+            check(L("Git: direcciones y /user por proveedor", "Git: addresses and /user per provider")) {
+                let github = GitHostURL.normalize("github.com")
+                let gitlab = GitHostURL.normalize("https://gitlab.example.com/gitlab/")
+                let githubAPI = GitHostURL.apiBaseURL(
+                    baseURL: "https://github.com",
+                    provider: .github
+                )?.absoluteString
+                let gitlabAPI = GitHostURL.apiBaseURL(
+                    baseURL: "https://gitlab.example.com/gitlab",
+                    provider: .gitlab
+                )?.absoluteString
+                let ghAccount = GitAccount.parse(Data(#"{"id":42,"login":"ana","name":"Ana"}"#.utf8), provider: .github)
+                let glAccount = GitAccount.parse(Data(#"{"id":7,"username":"bea","name":null}"#.utf8), provider: .gitlab)
+                return github == "https://github.com"
+                    && githubAPI == "https://api.github.com"
+                    && gitlab == "https://gitlab.example.com/gitlab"
+                    && gitlabAPI == "https://gitlab.example.com/gitlab/api/v4"
+                    && ghAccount?.login == "ana"
+                    && ghAccount?.id == "42"
+                    && glAccount?.login == "bea"
+                    && glAccount?.name == nil
+            },
+            check(L("Git CLI: comandos, plan y salida", "Git CLI: commands, plan and output")) {
+                let host = GitHost(name: "Work", provider: .github, baseURL: "https://github.com", account: "ana")
+                guard case .success(let invocation) = GitCLIParser.parse(
+                    line: "gh issue list --repo owner/repo --state closed --limit 3",
+                    hosts: [host]
+                ),
+                case .success(let plan) = GitRequestPlanner.plan(
+                    command: invocation.command,
+                    host: host,
+                    program: .gh,
+                    token: "tok"
+                ),
+                let step = plan.steps.first
+                else {
+                    return false
+                }
+                let issue = GitIssue(
+                    number: 1,
+                    title: "Bug",
+                    state: "open",
+                    body: "",
+                    author: "ana",
+                    assignees: ["ana"],
+                    labels: [],
+                    repo: "owner/repo",
+                    url: "",
+                    isPullRequest: false,
+                    updatedAt: nil
+                )
+                return step.method == "GET"
+                    && step.url.absoluteString == "https://api.github.com/repos/owner/repo/issues?state=closed&assignee=ana&per_page=3"
+                    && step.headers["Authorization"] == "Bearer tok"
+                    && GitOutputFormatter.issueList([issue]).first?.text == "#1  open  Bug  owner/repo  @ana"
+                    && GitOutputFormatter.redacted(
+                        [GitOutputLine(style: .plain, text: "x tok")],
+                        token: "tok"
+                    ).first?.text == "x ***"
+            },
+            check(L("Git CLI: historial y host de ejemplo", "Git CLI: history and sample host")) {
+                var history: [String] = []
+                history = GitCLIHistory.record("gh issue list", into: history)
+                history = GitCLIHistory.record("gh issue list", into: history)
+                history = GitCLIHistory.record("help", into: history)
+                let demo = GitDemoFixtures.host(provider: .github)
+                return history == ["help", "gh issue list"]
+                    && GitCLIHistory.recent(history) == ["help", "gh issue list"]
+                    && GitCLIHistory.storageKey == "opencode.git.history.v1"
+                    && GitCLIHistory.maxEntries == 50
+                    && GitCLIHistory.recentLimit == 5
+                    && demo.isDemo
+                    && demo.name == "Demo GitHub"
+                    && demo.provider == .github
+                    && demo.account == "demo"
+            },
+            check(L("Arneses: comillas, framer y validación", "Harnesses: quoting, framer and validation")) {
+                var framer = CommandOutputFramer(nonce: "0123456789abcdef")
+                let events = framer.consume(Data("hello\n__QC_DONE_0123456789abcdef 0\n".utf8))
+                let demo = HarnessDemoFixtures.connection(kind: .claudeCode)
+                guard case .success(let connection) = HarnessConnection.validate(
+                    name: "Work",
+                    kind: .claudeCode,
+                    host: "mac.local",
+                    port: 22,
+                    username: "ana",
+                    directory: "/tmp/project/",
+                    command: "claude",
+                    model: nil
+                ) else { return false }
+                return ShellQuote.single("a'b; $(id)") == "'a'\\''b; $(id)'"
+                    && events == [.output(Data("hello".utf8)), .exited(0)]
+                    && framer.finish() == nil
+                    && framer.exitCode == 0
+                    && demo?.isDemo == true
+                    && demo?.directory == "/demo"
+                    && connection.directory == "/tmp/project"
+            },
+            check(L("Claude Code: configuración, stream y comando", "Claude Code: config, stream and command")) {
+                let settings = #"{"model":"claude-sonnet-4-5","hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"echo ok"}]}]}}"#
+                let bundle = ClaudeConfigBundle(
+                    records: [ClaudeConfigRecord(scope: .project, label: ".claude/settings.json", content: settings, declaredBytes: settings.utf8.count)],
+                    userAgentNames: []
+                )
+                let items = ClaudeConfigParser.inventory(bundle)
+                let lines = "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s1\",\"model\":\"claude-sonnet-4-5\"}\n"
+                    + "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Hola\"}}}\n"
+                    + "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Hola\",\"session_id\":\"s1\"}\n"
+                var decoder = ClaudeStreamDecoder()
+                let events = decoder.consume(Data(lines.utf8))
+                guard let connection = HarnessDemoFixtures.connection(kind: .claudeCode) else { return false }
+                let script = ClaudeHarnessCommandBuilder.run(prompt: "hola", connection: connection, resumeSessionID: nil, nonce: "0123456789abcdef")
+                return items.contains { $0.category == .hooks && $0.name == "PreToolUse" && $0.detail == L("1 manejador", "1 handler") }
+                    && events.contains { if case .sessionStarted(let id, let model) = $0 { return id == "s1" && model == "claude-sonnet-4-5" }; return false }
+                    && events.contains { if case .textDelta(let text) = $0 { return text == "Hola" }; return false }
+                    && events.contains { if case .result(let text, let id, let isError) = $0 { return text == "Hola" && id == "s1" && !isError }; return false }
+                    && script.contains("--output-format stream-json")
+                    && script.contains("--include-partial-messages")
+                    && script.contains("--permission-mode plan")
+                    && script.contains("-- 'hola'")
+                    && !script.contains("bypass")
+                    && !script.contains("--continue")
+            },
+            check(L("Codex: configuración, rollout y stream", "Codex: config, rollout and stream")) {
+                let config = """
+                model = "gpt-5.2-codex"
+                approval_policy = "on-request"
+                [mcp_servers.local]
+                command = "npx"
+                """
+                let items = CodexConfigParser.parseConfig(config, label: "~/.codex/config.toml", scope: "user")
+                let rollout = "{\"timestamp\":\"2026-12-22T10:00:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"Hola\"}}\n"
+                let transcript = CodexSessionParser.parseTranscript(content: rollout)
+                let lines = "{\"type\":\"thread.started\",\"thread_id\":\"t1\"}\n"
+                    + "{\"type\":\"item.completed\",\"item\":{\"id\":\"i1\",\"type\":\"agent_message\",\"text\":\"Hola\"}}\n"
+                    + "{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}\n"
+                var decoder = CodexStreamDecoder()
+                let events = decoder.consume(Data(lines.utf8))
+                guard let connection = HarnessDemoFixtures.connection(kind: .codex) else { return false }
+                let script = try? CodexHarnessCommandBuilder.run(prompt: "hola", connection: connection, resumeSessionID: nil, nonce: "0123456789abcdef").get()
+                let text = script ?? ""
+                return items.contains { $0.category == .mcp && $0.name == "local" && $0.detail == "stdio" }
+                    && items.contains { $0.category == .settings && $0.name == "model" && $0.detail == "gpt-5.2-codex" }
+                    && transcript.messages.first?.text == "Hola"
+                    && events.contains { if case .sessionStarted(let id, _) = $0 { return id == "t1" }; return false }
+                    && events.contains { if case .assistantText(let text) = $0 { return text == "Hola" }; return false }
+                    && events.contains { if case .usage(let usage) = $0 { return usage.input == 10 && usage.output == 2 }; return false }
+                    && events.contains { if case .result(_, let id, let isError) = $0 { return id == "t1" && !isError }; return false }
+                    && text.contains("exec --json --sandbox read-only")
+                    && text.contains("'hola'")
+                    && CodexHarnessCommandBuilder.validatePrompt("--peligro") == .promptStartsWithDash
+            },
+            check(L("Antigravity: configuración, stream y comando", "Antigravity: config, stream and command")) {
+                let hooks = #"{"linter":{"PostToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"./lint.sh"}]}]}}"#
+                let hookItems = AntigravityConfigParser.parseHooks(hooks, label: ".agents/hooks.json", scope: "project")
+                let mcp = #"{"mcpServers":{"docs":{"serverUrl":"https://mcp.example.com/mcp","headers":{"Authorization":"Bearer SECRET"}}}}"#
+                let mcpItems = AntigravityConfigParser.parseMCP(mcp, label: "mcp_config.json", scope: "project")
+                let lines = "{\"event\":\"init\",\"conversation_id\":\"g1\",\"init\":{\"tools\":[\"run_command\"],\"permission_mode\":\"request-review\"}}\n"
+                    + "{\"event\":\"step_update\",\"step_update\":{\"state\":\"DONE\",\"step_type\":\"agent_response\",\"text_delta\":\"Hola\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}}\n"
+                    + "{\"event\":\"result\",\"result\":{\"conversation_id\":\"g1\",\"status\":\"SUCCESS\",\"response\":\"Hola\"}}\n"
+                var decoder = AntigravityStreamDecoder()
+                let events = decoder.consume(Data(lines.utf8))
+                guard let connection = HarnessDemoFixtures.connection(kind: .antigravity) else { return false }
+                let script = try? AntigravityHarnessCommandBuilder.run(prompt: "hola", connection: connection, nonce: "0123456789abcdef").get()
+                let text = script ?? ""
+                return hookItems.contains { $0.category == .hooks && $0.name == "linter" && ($0.detail ?? "").contains("PostToolUse") }
+                    && mcpItems.contains { $0.category == .mcp && $0.name == "docs" && $0.detail == "http · mcp.example.com" }
+                    && events.contains { if case .sessionStarted(let id, _) = $0 { return id == "g1" }; return false }
+                    && events.contains { if case .textDelta(let value) = $0 { return value == "Hola" }; return false }
+                    && events.contains { if case .usage(let usage) = $0 { return usage.input == 10 && usage.output == 2 }; return false }
+                    && events.contains { if case .result(_, let id, let isError) = $0 { return id == "g1" && !isError }; return false }
+                    && text.contains("-p 'hola' --mode plan --output-format stream-json")
+                    && AntigravityHarnessCommandBuilder.validatePrompt("--mode auto") == .promptStartsWithDash
+            },
+            check(L("Preguntas de Claude: codec y cola", "Claude questions: codec and queue")) {
+                let payload = #"{"type":"control_request","request_id":"r7","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"questions":[{"question":"¿Formato?","header":"Formato","options":[{"label":"Resumen","description":"Breve"},{"label":"Detalle","description":"Completo"}],"multiSelect":false},{"question":"¿Secciones?","header":"Secciones","options":[{"label":"Introducción"},{"label":"Conclusión"}],"multiSelect":true}]}}}"#
+                guard let value = JSONValue.parse(Data(payload.utf8)),
+                      case .question(let batch) = ClaudeQuestionCodec.parseControlRequest(value),
+                      batch.questions.count == 2,
+                      batch.questions[0].header == "Formato",
+                      batch.questions[0].allowsOther,
+                      batch.questions[1].allowsMultiple
+                else { return false }
+                let response = HarnessQuestionResponse(batchID: batch.id, answers: [
+                    HarnessQuestionAnswer(questionID: "¿Formato?", selectedOptionIDs: ["0"]),
+                    HarnessQuestionAnswer(questionID: "¿Secciones?", selectedOptionIDs: ["0"], otherText: "Pruebas")
+                ])
+                let allow = ClaudeQuestionCodec.encodeAllow(batch: batch, response: response)
+                let encoded = JSONValue.parse(allow)?.objectValue
+                let updated = encoded?["response"]?["response"]?["updatedInput"]?.objectValue
+                let answers = updated?["answers"]?.objectValue
+                var queue = HarnessQuestionQueue()
+                let added = queue.enqueue(batch)
+                let duplicate = queue.enqueue(batch)
+                let settled = queue.settle(response)
+                return answers?["¿Formato?"]?.stringValue == "Resumen"
+                    && answers?["¿Secciones?"]?.stringValue == "Introducción, Pruebas"
+                    && added && !duplicate
+                    && settled?.id == batch.id
+                    && queue.isEmpty
+                    && ClaudeInteractiveFallback.shouldUseOneShot(sawInit: false, exitCode: 1, failed: false, cancelled: false, askedQuestion: false, alreadyFellBack: false)
+                    && !ClaudeInteractiveFallback.shouldUseOneShot(sawInit: true, exitCode: nil, failed: true, cancelled: false, askedQuestion: false, alreadyFellBack: false)
+            },
+            check(L("Codex app-server: JSON-RPC y preguntas", "Codex app-server: JSON-RPC and questions")) {
+                let payload = #"{"jsonrpc":"2.0","id":"req_9","method":"item/tool/requestUserInput","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"item_2","isBlocking":true,"autoResolutionMs":null,"questions":[{"id":"q1","header":"Rama","question":"¿Sobre qué rama trabajo?","options":[{"label":"main","description":"Rama principal"},{"label":"feat/x","description":"Rama de trabajo"}],"isOther":false,"isSecret":false},{"id":"q2","header":"Clave","question":"Escribe el identificador","options":null,"isOther":true,"isSecret":true}]}}"#
+                guard let value = JSONValue.parse(Data(payload.utf8)),
+                      let message = CodexAppServerCodec.decode(value),
+                      case .question(let batch) = CodexQuestionCodec.parseServerRequest(message),
+                      batch.questions.count == 2,
+                      batch.questions[0].header == "Rama",
+                      !batch.questions[0].allowsOther,
+                      batch.questions[1].allowsOther,
+                      batch.questions[1].isSecret
+                else { return false }
+                let response = HarnessQuestionResponse(batchID: batch.id, answers: [
+                    HarnessQuestionAnswer(questionID: "q1", selectedOptionIDs: ["0"]),
+                    HarnessQuestionAnswer(questionID: "q2", otherText: "abc-123")
+                ])
+                let answer = CodexQuestionCodec.encodeAnswer(batch: batch, response: response)
+                let answers = JSONValue.parse(answer)?["result"]?["answers"]?.objectValue
+                let skip = CodexQuestionCodec.encodeSkip(batch: batch)
+                let skipAnswers = JSONValue.parse(skip)?["result"]?["answers"]?.objectValue
+                let initialize = CodexAppServerCodec.encodeRequest(
+                    id: .number(0),
+                    method: "initialize",
+                    params: .object(["capabilities": .object(["experimentalApi": .bool(true)])])
+                )
+                let initializeText = String(decoding: initialize, as: UTF8.self)
+                return answers?["q1"]?["answers"]?.arrayValue?.first?.stringValue == "main"
+                    && answers?["q2"]?["answers"]?.arrayValue?.first?.stringValue == "abc-123"
+                    && skipAnswers?["q1"]?["answers"]?.arrayValue?.isEmpty == true
+                    && skipAnswers?["q2"]?["answers"]?.arrayValue?.isEmpty == true
+                    && initializeText.contains("experimentalApi")
+                    && CodexAppServerFallback.shouldUseExec(sawTurnStarted: false, cancelled: false, askedQuestion: false, alreadyFellBack: false)
+                    && !CodexAppServerFallback.shouldUseExec(sawTurnStarted: true, cancelled: false, askedQuestion: false, alreadyFellBack: false)
+                    && !CodexAppServerFallback.shouldUseExec(sawTurnStarted: false, cancelled: true, askedQuestion: false, alreadyFellBack: false)
+                    && !CodexAppServerFallback.shouldUseExec(sawTurnStarted: false, cancelled: false, askedQuestion: true, alreadyFellBack: false)
+                    && !CodexAppServerFallback.shouldUseExec(sawTurnStarted: false, cancelled: false, askedQuestion: false, alreadyFellBack: true)
+            },
+            check(L("Antigravity ACP: formularios y preguntas", "Antigravity ACP: forms and questions")) {
+                let payload = #"{"jsonrpc":"2.0","id":43,"method":"elicitation/create","params":{"sessionId":"sess_1","mode":"form","message":"Configura el release","requestedSchema":{"type":"object","properties":{"strategy":{"type":"string","title":"Estrategia","description":"Cómo publicar","enum":["conservative","balanced","aggressive"]},"channels":{"type":"array","title":"Canales","description":"Puedes elegir varios","items":{"type":"string","enum":["TestFlight","App Store"]}},"notes":{"type":"string","title":"Notas","description":"Detalles opcionales"}},"required":["strategy"]}}}"#
+                guard let value = JSONValue.parse(Data(payload.utf8)),
+                      let message = ACPCodec.decode(value),
+                      case .question(let batch) = ACPQuestionCodec.parseElicitation(message),
+                      batch.message == "Configura el release",
+                      batch.questions.map(\.id) == ["channels", "notes", "strategy"],
+                      batch.questions[0].allowsMultiple,
+                      !batch.questions[0].allowsOther,
+                      batch.questions[1].allowsOther,
+                      !batch.questions[1].isRequired,
+                      batch.questions[2].isRequired,
+                      batch.questions[2].options.map(\.label) == ["conservative", "balanced", "aggressive"]
+                else { return false }
+                let response = HarnessQuestionResponse(batchID: batch.id, answers: [
+                    HarnessQuestionAnswer(questionID: "strategy", selectedOptionIDs: ["1"]),
+                    HarnessQuestionAnswer(questionID: "channels", selectedOptionIDs: ["0"]),
+                    HarnessQuestionAnswer(questionID: "notes", otherText: " Solo iOS ")
+                ])
+                let accept = ACPQuestionCodec.encodeResponse(batch: batch, response: response)
+                let content = JSONValue.parse(accept)?["result"]?["content"]?.objectValue
+                let decline = ACPQuestionCodec.encodeDecline(batch: batch)
+                let declineValue = JSONValue.parse(decline)
+                let numericPayload = #"{"jsonrpc":"2.0","id":44,"method":"elicitation/create","params":{"mode":"form","requestedSchema":{"type":"object","properties":{"count":{"type":"integer","title":"Cuántos"}}}}}"#
+                guard let numericValue = JSONValue.parse(Data(numericPayload.utf8)),
+                      let numericMessage = ACPCodec.decode(numericValue),
+                      case .question(let numericBatch) = ACPQuestionCodec.parseElicitation(numericMessage),
+                      let connection = HarnessDemoFixtures.connection(kind: .antigravity)
+                else { return false }
+                var driver = ACPClientDriver(connection: connection, prompt: "hola", resumeSessionID: nil)
+                guard let initializeLine = driver.start().first,
+                      let initializeText = String(data: initializeLine, encoding: .utf8),
+                      let initializeValue = JSONValue.parse(initializeLine),
+                      let capabilities = initializeValue["params"]?["clientCapabilities"]?.objectValue,
+                      let elicitation = capabilities["elicitation"]?.objectValue,
+                      let form = elicitation["form"]?.objectValue
+                else { return false }
+                return content?["strategy"]?.stringValue == "balanced"
+                    && content?["channels"] == .array([.string("TestFlight")])
+                    && content?["notes"]?.stringValue == "Solo iOS"
+                    && declineValue?["result"]?["action"]?.stringValue == "decline"
+                    && declineValue?["result"]?["content"] == nil
+                    && ACPQuestionCodec.numericError(for: "count", text: "7", in: numericBatch) == nil
+                    && ACPQuestionCodec.numericError(for: "count", text: "1.5", in: numericBatch) != nil
+                    && ACPStartupFallback.shouldUseHeadless(sawPromptSent: false, cancelled: false, askedQuestion: false, alreadyFellBack: false, failure: nil)
+                    && ACPStartupFallback.shouldUseHeadless(sawPromptSent: false, cancelled: false, askedQuestion: false, alreadyFellBack: false, failure: .startup("x"))
+                    && !ACPStartupFallback.shouldUseHeadless(sawPromptSent: true, cancelled: false, askedQuestion: false, alreadyFellBack: false, failure: .startup("x"))
+                    && !ACPStartupFallback.shouldUseHeadless(sawPromptSent: false, cancelled: false, askedQuestion: false, alreadyFellBack: false, failure: .protocolMismatch("x"))
+                    && !ACPStartupFallback.shouldUseHeadless(sawPromptSent: false, cancelled: false, askedQuestion: false, alreadyFellBack: false, failure: .authRequired("x"))
+                    && !ACPStartupFallback.shouldUseHeadless(sawPromptSent: false, cancelled: false, askedQuestion: true, alreadyFellBack: false, failure: nil)
+                    && !ACPStartupFallback.shouldUseHeadless(sawPromptSent: false, cancelled: false, askedQuestion: false, alreadyFellBack: true, failure: nil)
+                    && capabilities.keys.sorted() == ["elicitation"]
+                    && elicitation.keys.sorted() == ["form"]
+                    && form.isEmpty
+                    && !initializeText.lowercased().contains("url")
+            },
+            check(L("Notificaciones: solo final completo", "Notifications: full completion only")) {
+                let source = CompletionSource.openCode(sessionID: "ses_notify")
+                var gate = CompletionNotificationGate(source: source)
+                let key = CompletionTurnKey.openCode(sessionID: "ses_notify", turnToken: 1)
+                _ = gate.apply(.mainRunStarted(turnKey: key))
+                let subagent = gate.apply(.subagentStarted(turnKey: key, id: "child"))
+                let subagentEnd = gate.apply(.subagentFinished(turnKey: key, id: "child"))
+                let intermediate = gate.apply(.mainIntermediateTaskEnded(turnKey: key))
+                let woke = gate.apply(.parentWoke(turnKey: key))
+                let asked = gate.apply(.questionAsked(turnKey: key, batchID: "b1"))
+                let blocked = gate.apply(.mainFinalCompleted(
+                    turnKey: key,
+                    outcome: .completed,
+                    finalAnswerSettled: true
+                ))
+                let settled = gate.apply(.questionSettled(turnKey: key, batchID: "b1"))
+                let final = gate.apply(.mainFinalCompleted(
+                    turnKey: key,
+                    outcome: .completed,
+                    finalAnswerSettled: true
+                ))
+                let duplicate = gate.apply(.mainFinalCompleted(
+                    turnKey: key,
+                    outcome: .completed,
+                    finalAnswerSettled: true
+                ))
+                return !subagent.shouldNotify
+                    && subagent.suppression == .subagentActive
+                    && !subagentEnd.shouldNotify
+                    && subagentEnd.suppression == .awaitingWake
+                    && !intermediate.shouldNotify
+                    && intermediate.suppression == .intermediate
+                    && !woke.shouldNotify
+                    && woke.suppression == .intermediate
+                    && !asked.shouldNotify
+                    && asked.suppression == .pendingQuestion
+                    && !blocked.shouldNotify
+                    && blocked.suppression == .pendingQuestion
+                    && !settled.shouldNotify
+                    && settled.suppression == .intermediate
+                    && final.shouldNotify
+                    && final.suppression == nil
+                    && !duplicate.shouldNotify
+                    && duplicate.suppression == .duplicate
+                    && gate.notifiedTurnKeys == [key]
+                    && !gate.hasPendingWork
+            },
             check(L("Permisos: aviso, decisión y respuesta", "Permissions: alert, decision and reply")) {
                 var store = PermissionAlertStore()
                 let alert = PendingPermissionAlert(
@@ -829,12 +1171,33 @@ enum SelfCheck {
                 )
                 let items = HarnessBoardBuilder.items(openCode: [open], local: [local])
                 let sections = HarnessBoardBuilder.grouped(items)
+                let harness = HarnessBoardInput(
+                    conversationID: UUID(),
+                    connectionID: UUID(),
+                    connectionName: "Mac",
+                    kind: .claudeCode,
+                    title: "",
+                    isWorking: true,
+                    isFailed: false,
+                    hasPendingQuestion: true,
+                    pendingQuestionHeader: "Rama",
+                    lastFailure: nil,
+                    lastMessageAt: nil,
+                    model: "sonnet",
+                    updatedAt: Date(timeIntervalSince1970: 4)
+                )
+                let combined = HarnessBoardBuilder.items(openCode: [open], local: [local], harness: [harness])
                 let expectedNeedsYou = L("Te necesita", "Needs you")
                 let expectedWorking = L("Trabajando", "Working")
                 return items.map(\.presence) == [.needsYou, .working]
                     && sections.map(\.presence) == [.needsYou, .working]
                     && HarnessBoardBuilder.presenceLabel(.needsYou) == expectedNeedsYou
                     && HarnessBoardBuilder.presenceLabel(.working) == expectedWorking
+                    && combined.first?.harnessLabel == "Claude Code · Mac"
+                    && combined.first?.title == L("Conversación", "Conversation")
+                    && combined.first?.presence == .needsYou
+                    && combined.first?.detail == "Rama"
+                    && combined.map(\.presence) == [.needsYou, .needsYou, .working]
             },
             check(L("Arneses: sobre y análisis", "Harnesses: envelope and parsing")) {
                 let source = HandoffSource(
