@@ -2,6 +2,7 @@ import Foundation
 
 enum CompletionSourceKind: String, Codable, Equatable, Sendable {
     case openCode
+    case localModel
     case claudeCode
     case codex
     case antigravity
@@ -16,7 +17,9 @@ extension CompletionSourceKind {
             self = .codex
         case .antigravity:
             self = .antigravity
-        case .openCode, .localModel:
+        case .localModel:
+            self = .localModel
+        case .openCode:
             self = .openCode
         }
     }
@@ -34,8 +37,16 @@ struct CompletionSource: Hashable, Sendable {
         CompletionSource(kind: kind, key: harnessKey(conversationID: conversationID))
     }
 
+    static func localModel(conversationID: UUID) -> CompletionSource {
+        CompletionSource(kind: .localModel, key: localModelKey(conversationID: conversationID))
+    }
+
     static func harnessKey(conversationID: UUID) -> String {
         "harness-\(conversationID.uuidString)"
+    }
+
+    static func localModelKey(conversationID: UUID) -> String {
+        "local-\(conversationID.uuidString)"
     }
 
     var notificationKey: String {
@@ -69,6 +80,10 @@ enum CompletionTurnKey {
 
     static func antigravityHeadless(conversationID: UUID, nonce: String) -> String {
         "antigravity:\(conversationID.uuidString):\(nonce)"
+    }
+
+    static func localModel(conversationID: UUID, turnToken: Int) -> String {
+        "local:\(conversationID.uuidString):\(turnToken)"
     }
 }
 
@@ -406,12 +421,13 @@ struct CompletionNotificationNotice: Equatable, Sendable {
     let decision: CompletionNotificationDecision
     let title: String
     let conversationID: UUID
-    let connectionID: UUID
+    let connectionID: UUID?
     let kind: CompletionSourceKind
 }
 
 enum CompletionNotificationTarget: Equatable, Sendable {
     case openCode(sessionID: String)
+    case localModel(conversationID: UUID)
     case harness(conversationID: UUID, connectionID: UUID)
 }
 

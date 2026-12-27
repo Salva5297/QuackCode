@@ -20,6 +20,11 @@ final class LocalChatSessionModel: ObservableObject {
     var onChange: ((LocalConversation) -> Void)?
     /// Fires once after finish/fail/cancel; S6 relays hook here later.
     var onTurnEnd: ((LocalTurnEnd) -> Void)?
+    var onTurnStarted: (() -> Void)?
+    var onCompletionNotification: ((CompletionNotificationNotice) -> Void)?
+    private var completionGate: CompletionNotificationGate
+    private var completionTurnKey: String?
+    private(set) var lastCompletionDecision: CompletionNotificationDecision?
 
     private let catalogueProvider: (LocalEndpoint) -> LocalProbeOutcome?
     private let clientProvider: (LocalEndpoint) -> LocalEndpointClient
@@ -46,6 +51,9 @@ final class LocalChatSessionModel: ObservableObject {
         self.currentMetrics = engine.currentMetrics
         self.needsRecovery = engine.needsRecovery
         self.failure = endpoint == nil ? .endpointMissing : nil
+        self.completionGate = CompletionNotificationGate(
+            source: .localModel(conversationID: conversation.id)
+        )
     }
 
     func updateEndpoint(_ endpoint: LocalEndpoint?) {
@@ -110,6 +118,7 @@ final class LocalChatSessionModel: ObservableObject {
         streamTask = nil
         engine.cancelTurn(now: Date(), active: isActive())
         syncFromEngine()
+        finishCompletionTurn(outcome: .cancelled)
         notifyTerminal(outcome: .stopped)
     }
 
@@ -146,6 +155,7 @@ final class LocalChatSessionModel: ObservableObject {
         isGenerating = true
         streamTask?.cancel()
         streamTask = nil
+        startCompletionTurn(token: token)
 
         guard let endpoint else {
             finalizeFailure(.endpointMissing, token: token)
@@ -231,6 +241,7 @@ final class LocalChatSessionModel: ObservableObject {
             ? .failed
             : .completed
         syncFromEngine()
+        finishCompletionTurn(outcome: outcome == .completed ? .completed : .failed(""))
         notifyTerminal(outcome: outcome)
     }
 
@@ -239,6 +250,7 @@ final class LocalChatSessionModel: ObservableObject {
         terminalHandled = true
         engine.failTurn(failure, now: Date(), active: isActive())
         syncFromEngine()
+        finishCompletionTurn(outcome: .failed(""))
         notifyTerminal(outcome: .failed)
     }
 
@@ -247,7 +259,50 @@ final class LocalChatSessionModel: ObservableObject {
         terminalHandled = true
         engine.cancelTurn(now: Date(), active: isActive())
         syncFromEngine()
+        finishCompletionTurn(outcome: .cancelled)
         notifyTerminal(outcome: .stopped)
+    }
+
+    private func startCompletionTurn(token: Int) {
+        completionGate.resetForNewTurn()
+        completionTurnKey = nil
+        lastCompletionDecision = nil
+        onTurnStarted?()
+        guard token == turnToken else { return }
+        let key = CompletionTurnKey.localModel(
+            conversationID: engine.conversation.id,
+            turnToken: token
+        )
+        completionTurnKey = key
+        _ = completionGate.apply(.mainRunStarted(turnKey: key))
+    }
+
+    private func finishCompletionTurn(outcome: CompletionOutcome) {
+        guard let key = completionTurnKey else { return }
+        let decision: CompletionNotificationDecision
+        switch outcome {
+        case .completed:
+            decision = completionGate.apply(.mainFinalCompleted(
+                turnKey: key,
+                outcome: .completed,
+                finalAnswerSettled: true
+            ))
+        case .failed:
+            decision = completionGate.apply(.mainFailed(turnKey: key))
+        case .cancelled:
+            decision = completionGate.apply(.mainCancelled(turnKey: key))
+        }
+        lastCompletionDecision = decision
+        completionTurnKey = nil
+        guard decision.shouldNotify else { return }
+        let notice = CompletionNotificationNotice(
+            decision: decision,
+            title: engine.conversation.displayTitle,
+            conversationID: engine.conversation.id,
+            connectionID: nil,
+            kind: .localModel
+        )
+        onCompletionNotification?(notice)
     }
 
     private func syncFromEngine() {

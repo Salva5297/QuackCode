@@ -315,6 +315,36 @@ final class CompletionNotificationGateTests: XCTestCase {
         XCTAssertEqual(laterFinal.suppression, .notCompleted)
     }
 
+    func testLocalModelSourceKeysAndCompletedOnlyGate() {
+        let conversationID = UUID(uuidString: "00000000-0000-0000-0000-0000000000AA")!
+        let local = CompletionSource.localModel(conversationID: conversationID)
+        XCTAssertEqual(local.kind, .localModel)
+        XCTAssertEqual(local.notificationKey, "local-\(conversationID.uuidString)")
+        XCTAssertEqual(
+            CompletionSourceKind(harnessKind: .localModel),
+            .localModel
+        )
+        let key = CompletionTurnKey.localModel(conversationID: conversationID, turnToken: 3)
+        XCTAssertEqual(key, "local:\(conversationID.uuidString):3")
+
+        var gate = CompletionNotificationGate(source: local)
+        _ = gate.apply(.mainRunStarted(turnKey: key))
+        let final = gate.apply(.mainFinalCompleted(
+            turnKey: key,
+            outcome: .completed,
+            finalAnswerSettled: true
+        ))
+        XCTAssertTrue(final.shouldNotify)
+        XCTAssertEqual(final.source, local)
+
+        let failedKey = CompletionTurnKey.localModel(conversationID: conversationID, turnToken: 4)
+        var failedGate = CompletionNotificationGate(source: local)
+        _ = failedGate.apply(.mainRunStarted(turnKey: failedKey))
+        let failed = failedGate.apply(.mainFailed(turnKey: failedKey))
+        XCTAssertFalse(failed.shouldNotify)
+        XCTAssertEqual(failed.suppression, .notCompleted)
+    }
+
     func testNewTurnResetsBlockersResetForNewTurnHasPendingWorkAndEquatable() {
         let turn1 = CompletionTurnKey.openCode(sessionID: "ses_main", turnToken: 1)
         let turn2 = CompletionTurnKey.openCode(sessionID: "ses_main", turnToken: 2)

@@ -511,8 +511,8 @@ struct SettingsView: View {
                             .tint(OCTheme.accent)
 
                             Text(model.t(
-                                "Cuando el agente principal termina el turno completo con la app en segundo plano o cerrada, llega una notificación con el nombre del chat; al pulsarla se abre esa conversación. No se avisa de subagentes, tareas intermedias, preguntas, permisos, fallos ni paradas; los chats locales no avisan.",
-                                "When the main agent fully finishes a turn with the app in the background or closed, a notification arrives with the chat's name; tapping it opens that conversation. Subagents, intermediate tasks, questions, permissions, failures and stops do not notify; local chats do not notify."
+                                "Cuando el agente principal termina el turno completo con la app en segundo plano o cerrada, llega una notificación con el nombre del chat; al pulsarla se abre esa conversación. Vale para los chats de OpenCode, los arneses (Claude Code, Codex y Antigravity) y los chats locales. Si un arnés se queda esperando una respuesta, también llega un aviso. No se avisa de subagentes, tareas intermedias, permisos, fallos ni paradas.",
+                                "When the main agent fully finishes a turn with the app in the background or closed, a notification arrives with the chat's name; tapping it opens that conversation. It covers OpenCode chats, harnesses (Claude Code, Codex and Antigravity) and local chats. If a harness is waiting for an answer, a notice arrives too. Subagents, intermediate tasks, permissions, failures and stops do not notify."
                             ))
                                 .font(OCTheme.mono(10))
                                 .foregroundStyle(OCTheme.textMuted)
@@ -531,8 +531,8 @@ struct SettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
 
                             Text(model.t(
-                                "Con la app cerrada del todo, iOS decide cuándo la despierta para mirar el servidor: la notificación puede tardar unos minutos. Lo que llega mientras la app corre se avisa al instante.",
-                                "With the app fully closed, iOS decides when to wake it to look at the server: the notification may take a few minutes. What arrives while the app runs is announced at once."
+                                "Con la app cerrada del todo, iOS decide cuándo la despierta para mirar el servidor: la notificación puede tardar unos minutos. Lo que llega mientras la app corre se avisa al instante. Los chats de arneses y locales corren dentro de la app: al salir a otra app siguen mientras iOS da tiempo y avisan al terminar.",
+                                "With the app fully closed, iOS decides when to wake it to look at the server: the notification may take a few minutes. What arrives while the app runs is announced at once. Harness and local chats run inside the app: when you switch away they keep going as long as iOS allows and notify when they finish."
                             ))
                                 .font(OCTheme.mono(10))
                                 .foregroundStyle(OCTheme.textMuted)

@@ -455,6 +455,25 @@ final class SelfCheckTests: XCTestCase {
             XCTAssertEqual(results.first { $0.name == "Notifications: full completion only" }?.passed, true, "Missing completion notifications check")
         }
     }
+
+    func testLocalAndQuestionNotificationCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Notificaciones: chat local y preguntas de arneses" }?.passed,
+                true,
+                "Falta la comprobación de notificaciones del chat local y de preguntas"
+            )
+        }
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Notifications: local chat and harness questions" }?.passed,
+                true,
+                "Missing local chat and harness question notifications check"
+            )
+        }
+    }
 }
 #endif
 

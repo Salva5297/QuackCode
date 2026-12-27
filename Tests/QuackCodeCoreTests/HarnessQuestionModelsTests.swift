@@ -427,4 +427,47 @@ final class HarnessQuestionModelsTests: XCTestCase {
         XCTAssertEqual(HarnessConversationStore.remove(id: plain.id, from: [plain]), [])
         XCTAssertEqual(HarnessConversationStore.removeAll(connectionID: connection, from: [plain]), [])
     }
+
+    func testQuestionNotificationAlertCopyAndIdentifier() {
+        let conversationID = UUID(uuidString: "00000000-0000-4000-8000-000000000201")!
+        let connectionID = UUID(uuidString: "00000000-0000-4000-8000-000000000202")!
+        let notice = HarnessQuestionNotice(
+            conversationID: conversationID,
+            connectionID: connectionID,
+            title: "Refactor",
+            header: "Plan",
+            question: "¿Sigo con el refactor?"
+        )
+        XCTAssertEqual(
+            HarnessQuestionAlerts.notificationID(forKey: "harness-x"),
+            "opencode.turn.question.harness-x"
+        )
+
+        withLanguage(.spanish) {
+            XCTAssertEqual(HarnessQuestionAlerts.title(notice), "Pregunta · Refactor")
+            XCTAssertEqual(HarnessQuestionAlerts.body(notice), "Plan\n¿Sigo con el refactor?")
+            let untitled = HarnessQuestionNotice(
+                conversationID: conversationID,
+                connectionID: connectionID,
+                title: "  ",
+                header: nil,
+                question: "¿Seguir?"
+            )
+            XCTAssertEqual(HarnessQuestionAlerts.title(untitled), "Pregunta de QuackCode")
+            XCTAssertEqual(HarnessQuestionAlerts.body(untitled), "¿Seguir?")
+        }
+        withLanguage(.english) {
+            XCTAssertEqual(HarnessQuestionAlerts.title(notice), "Question · Refactor")
+            XCTAssertEqual(HarnessQuestionAlerts.body(notice), "Plan\n¿Sigo con el refactor?")
+            let untitled = HarnessQuestionNotice(
+                conversationID: conversationID,
+                connectionID: connectionID,
+                title: "",
+                header: " ",
+                question: "Continue?"
+            )
+            XCTAssertEqual(HarnessQuestionAlerts.title(untitled), "QuackCode question")
+            XCTAssertEqual(HarnessQuestionAlerts.body(untitled), "Continue?")
+        }
+    }
 }

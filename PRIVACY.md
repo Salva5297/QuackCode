@@ -29,10 +29,10 @@ no third-party SDK that reports anything.
   caches folder so the conversation appears at once when the app comes back.
   They are not included in a backup.
 - **Permissions and notifications.** Pending permission alerts, notification
-  toggles and the demo marker are stored locally. Permission and end-of-turn
-  notifications are local notifications posted by the app. There is no push
-  server. The existing background refresh task checks pending permissions and
-  reachability on the device; its state is local.
+  toggles and the demo marker are stored locally. Permission, question and
+  end-of-turn notifications are local notifications posted by the app. There is
+  no push server. The existing background refresh task checks pending
+  permissions and reachability on the device; its state is local.
 - **Demo.** The built-in demo runs a small sample server inside the app on
   the loopback interface. Its project, chats, local sample model and terminal
   answer are made-up data and never leave the iPhone.

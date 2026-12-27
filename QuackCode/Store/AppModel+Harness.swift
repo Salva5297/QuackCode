@@ -242,8 +242,18 @@ extension AppModel {
         session.onCompletionNotification = { [weak self] notice in
             self?.announceHarnessCompletion(notice)
         }
+        session.onQuestionNotification = { [weak self] notice in
+            self?.announceHarnessQuestion(notice)
+        }
+        session.onQuestionCleared = { [weak self] in
+            self?.clearHarnessQuestionNotification(conversationID: conversationID)
+        }
         session.onTurnStarted = { [weak self] in
             self?.clearHarnessNotification(conversationID: conversationID)
+            self?.refreshTurnBackgroundTask()
+        }
+        session.onTurnEnded = { [weak self] in
+            self?.refreshTurnBackgroundTask()
         }
         harnessChats[conversationID] = session
         return session
@@ -301,6 +311,16 @@ extension AppModel {
             title: notice.title,
             conversationID: notice.conversationID,
             connectionID: notice.connectionID
+        )
+    }
+
+    func announceHarnessQuestion(_ notice: HarnessQuestionNotice) {
+        TurnNotifier.shared.announceQuestion(notice)
+    }
+
+    func clearHarnessQuestionNotification(conversationID: UUID) {
+        TurnNotifier.shared.clearQuestion(
+            key: CompletionSource.harnessKey(conversationID: conversationID)
         )
     }
 

@@ -317,6 +317,14 @@ extension AppModel {
         session.onTurnEnd = { [weak self] end in
             self?.recordLocalTurnEnd(end)
             self?.scheduleLocalRelays(end)
+            self?.refreshTurnBackgroundTask()
+        }
+        session.onTurnStarted = { [weak self] in
+            self?.clearLocalNotification(conversationID: conversationID)
+            self?.refreshTurnBackgroundTask()
+        }
+        session.onCompletionNotification = { [weak self] notice in
+            self?.announceLocalCompletion(notice)
         }
         localChats[conversationID] = session
 
@@ -326,6 +334,22 @@ extension AppModel {
             }
         }
         return session
+    }
+
+    func announceLocalCompletion(_ notice: CompletionNotificationNotice) {
+        guard notice.decision.shouldNotify else { return }
+        TurnNotifier.shared.announce(
+            decision: notice.decision,
+            title: notice.title,
+            conversationID: notice.conversationID,
+            connectionID: nil
+        )
+    }
+
+    func clearLocalNotification(conversationID: UUID) {
+        TurnNotifier.shared.clear(
+            key: CompletionSource.localModelKey(conversationID: conversationID)
+        )
     }
 
     private func recordLocalTurnEnd(_ end: LocalTurnEnd) {
@@ -412,6 +436,11 @@ extension AppModel {
     }
 
     func cleanupLocalDemo() {
+        for conversation in localConversations
+        where conversation.endpointID == DemoLocalFixtures.demoEndpointID
+            || conversation.id == DemoLocalFixtures.sampleConversationID {
+            clearLocalNotification(conversationID: conversation.id)
+        }
         var endpoints = localEndpoints
         var conversations = localConversations
         LocalDemo.cleanup(endpoints: &endpoints, conversations: &conversations)

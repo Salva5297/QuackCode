@@ -468,6 +468,45 @@ enum SelfCheck {
                     && gate.notifiedTurnKeys == [key]
                     && !gate.hasPendingWork
             },
+            check(L("Notificaciones: chat local y preguntas de arneses", "Notifications: local chat and harness questions")) {
+                let conversationID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+                let connectionID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+                let source = CompletionSource.localModel(conversationID: conversationID)
+                let key = CompletionTurnKey.localModel(conversationID: conversationID, turnToken: 1)
+                var gate = CompletionNotificationGate(source: source)
+                _ = gate.apply(.mainRunStarted(turnKey: key))
+                let final = gate.apply(.mainFinalCompleted(
+                    turnKey: key,
+                    outcome: .completed,
+                    finalAnswerSettled: true
+                ))
+                let duplicate = gate.apply(.mainFinalCompleted(
+                    turnKey: key,
+                    outcome: .completed,
+                    finalAnswerSettled: true
+                ))
+                var failedGate = CompletionNotificationGate(source: source)
+                let failedKey = CompletionTurnKey.localModel(conversationID: conversationID, turnToken: 2)
+                _ = failedGate.apply(.mainRunStarted(turnKey: failedKey))
+                let failed = failedGate.apply(.mainFailed(turnKey: failedKey))
+                let notice = HarnessQuestionNotice(
+                    conversationID: conversationID,
+                    connectionID: connectionID,
+                    title: "Refactor",
+                    header: "¿Seguir?",
+                    question: "¿Sigo con el refactor?"
+                )
+                let body = HarnessQuestionAlerts.body(notice)
+                return source.notificationKey == "local-00000000-0000-0000-0000-000000000001"
+                    && final.shouldNotify
+                    && !duplicate.shouldNotify
+                    && duplicate.suppression == .duplicate
+                    && !failed.shouldNotify
+                    && HarnessQuestionAlerts.title(notice) == L("Pregunta · Refactor", "Question · Refactor")
+                    && HarnessQuestionAlerts.notificationID(forKey: "harness-x")
+                        == "opencode.turn.question.harness-x"
+                    && body.contains("¿Sigo con el refactor?")
+            },
             check(L("Permisos: aviso, decisión y respuesta", "Permissions: alert, decision and reply")) {
                 var store = PermissionAlertStore()
                 let alert = PendingPermissionAlert(
