@@ -211,9 +211,13 @@ final class LocalChatSessionModel: ObservableObject {
                     self.streamTask?.cancel()
                 }
             } catch is CancellationError {
-                return
+                self.finalizeCancelled(token: token)
             } catch let error as URLError where error.code == .cancelled {
-                return
+                // Una cancelación que no viene de `stop()` (la red o el
+                // sistema) no puede dejar el turno en curso: se cierra como
+                // detenido. Si venía de `stop()`, ya está terminal y
+                // `finalizeCancelled` no hace nada.
+                self.finalizeCancelled(token: token)
             } catch let error as LocalEndpointError {
                 if error == .cancelled {
                     self.finalizeCancelled(token: token)

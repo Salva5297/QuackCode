@@ -380,4 +380,23 @@ final class WorkspaceTests: XCTestCase {
             try JSONDecoder().decode(Tab.self, from: Data(#"{"kind":"unknownKind"}"#.utf8))
         )
     }
+
+    func testTabStripKeepsTheActiveTabInView() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("QuackCode/Views/TabStripView.swift"),
+            encoding: .utf8
+        )
+        for marker in [
+            "ScrollViewReader { proxy in",
+            ".id(item.id)",
+            "onChange(of: model.activeTabID, initial: true)",
+            "proxy.scrollTo(id, anchor: .center)"
+        ] {
+            XCTAssertTrue(source.contains(marker), "Falta \(marker) en TabStripView.swift")
+        }
+    }
 }

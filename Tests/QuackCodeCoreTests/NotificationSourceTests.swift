@@ -689,7 +689,21 @@ final class NotificationSourceTests: XCTestCase {
             try plistWithoutATSExceptions(try gitShow("QuackCode/Info.plist")),
             "Info.plist solo puede añadir las excepciones ATS de Tailscale a 2dbb170"
         )
-        XCTAssertEqual(data("QuackCode/QuackCode.entitlements"), try gitShow("QuackCode/QuackCode.entitlements"), "QuackCode.entitlements debe ser idéntico a 2dbb170")
+        guard let baseEntitlementsData = try? gitShow("QuackCode/QuackCode.entitlements"),
+              let baseEntitlements = (try? PropertyListSerialization.propertyList(from: baseEntitlementsData, format: nil)) as? [String: Any],
+              let currentEntitlements = (try? PropertyListSerialization.propertyList(from: data("QuackCode/QuackCode.entitlements"), format: nil)) as? [String: Any]
+        else {
+            XCTFail("No se pudieron leer los entitlements")
+            return
+        }
+        var expectedEntitlements = baseEntitlements
+        let removed = expectedEntitlements.removeValue(forKey: "com.apple.security.application-groups") as? [String]
+        XCTAssertEqual(removed, ["group.com.salva.QuackCode.shared"], "La base 2dbb170 declara el App Group")
+        XCTAssertEqual(
+            currentEntitlements as NSDictionary,
+            expectedEntitlements as NSDictionary,
+            "QuackCode.entitlements solo puede quitar el App Group sin uso desde 2dbb170"
+        )
 
         let allowed = Set([
             "QuackCode/Support/TurnNotifier.swift",

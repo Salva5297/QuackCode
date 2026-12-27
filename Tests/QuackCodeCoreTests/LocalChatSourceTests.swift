@@ -188,6 +188,14 @@ final class LocalChatSourceTests: XCTestCase {
         XCTAssertTrue(session.contains("if error == .cancelled {"))
         XCTAssertTrue(session.contains("finalizeCancelled(token: token)"))
         XCTAssertTrue(session.contains("catch is CancellationError"))
+        XCTAssertTrue(
+            session.contains("} catch is CancellationError {\n                self.finalizeCancelled(token: token)"),
+            "Una cancelación de red cierra el turno en vez de dejarlo en curso"
+        )
+        XCTAssertTrue(
+            session.contains("} catch let error as URLError where error.code == .cancelled {\n                // Una cancelación que no viene de `stop()`"),
+            "URLError.cancelled también cierra el turno"
+        )
         XCTAssertTrue(session.contains("(receivedContent && mapped == .endpointUnreachable)"))
         XCTAssertTrue(session.contains("? .streamInterrupted"))
         XCTAssertTrue(session.contains(".completed"))
@@ -357,6 +365,7 @@ final class LocalChatSourceTests: XCTestCase {
         XCTAssertTrue(local.contains("let resolvedEndpointID = localEndpoints.contains(where: { $0.id == endpointID })"))
         XCTAssertTrue(local.contains("await self?.refreshLocalModels(endpointID: resolvedEndpointID)"))
         let open = block(startingAt: "func openLocalChat(conversationID: UUID, endpointID: UUID) {", in: local)
+        XCTAssertTrue(open.contains("activeSection = .work"), "Abrir un chat local lo trae a la sección Sesión")
         let openModel = try! XCTUnwrap(open.range(of: "_ = localChatModel(for: conversationID)"))
         let openRefresh = try! XCTUnwrap(open.range(of: "Task { [weak self] in"))
         XCTAssertLessThan(openModel.lowerBound, openRefresh.lowerBound, "openLocalChat refresca sin bloquear")

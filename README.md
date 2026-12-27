@@ -200,9 +200,11 @@ network is needed, and nothing leaves the iPhone.
   `QuackCode/Files/FilePane.swift` in the code viewer (line numbers, syntax
   highlighting, **Copy**) and `README.md` in the Markdown preview. **Go to**
   also switches to the server root, where `/Demo` is listed.
-- **Browser**: **+ → New browser** comes prefilled with the demo page; the
-  page explains what can be tried and has a button that answers. **Open the
-  server's web UI** (Settings or Server) opens the same page.
+- **Browser**: **+ → New browser** opens a sheet whose address field starts
+  empty with a placeholder; in the demo tap **Use the demo page** to fill the
+  demo page and then **Open**. The page explains what can be tried and has a
+  button that answers. **Open the server's web UI** (Settings or Server) opens
+  the same page.
 - **Sessions** (list icon in the top bar): three sample sessions are there,
   with copying the identifier, selecting several and deleting.
 - **Server** and **Settings** show **Local demo** and **Exit the demo**; the
@@ -1142,7 +1144,9 @@ API assumptions and known limitations: the check script always prints the sentin
 (`__QC_DONE_<nonce> <exitCode>`) and frames output with a 4 MB payload cap; check/discovery
 has a 15 s timeout; password auth uses the same SwiftNIO-SSH path as direct SSH terminals;
 the demo transport returns the fixed `demo` version without network. Harness connections
-do not use OAuth, push notifications, background execution or relay/handoff rules.
+do not use OAuth, push notifications or persistent background execution: an in-flight
+harness or local turn only keeps running while iOS lets the app's background task stay
+alive, and harness conversations have no relay/handoff rules.
 
 ## Architecture
 

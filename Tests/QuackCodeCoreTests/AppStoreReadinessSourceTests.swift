@@ -446,6 +446,7 @@ final class AppStoreReadinessSourceTests: XCTestCase {
         let extensionInfo = widget["NSExtension"] as? [String: Any] ?? [:]
         XCTAssertEqual(extensionInfo["NSExtensionPointIdentifier"] as? String, "com.apple.widgetkit-extension")
         XCTAssertEqual(widget["CFBundleIdentifier"] as? String, "$(PRODUCT_BUNDLE_IDENTIFIER)")
+        XCTAssertEqual(widget["CFBundleDisplayName"] as? String, "QuackCode")
         XCTAssertEqual(widget["CFBundleShortVersionString"] as? String, "$(MARKETING_VERSION)")
         XCTAssertEqual(widget["CFBundleVersion"] as? String, "$(CURRENT_PROJECT_VERSION)")
 
@@ -465,10 +466,11 @@ final class AppStoreReadinessSourceTests: XCTestCase {
 
         let appEntitlements = plist("QuackCode/QuackCode.entitlements")
         let widgetEntitlements = plist("QuackCodeWidgets/QuackCodeWidgets.entitlements")
-        let appGroups = appEntitlements["com.apple.security.application-groups"] as? [String] ?? []
-        let widgetGroups = widgetEntitlements["com.apple.security.application-groups"] as? [String] ?? []
-        XCTAssertEqual(appGroups, ["group.com.salva.QuackCode.shared"])
-        XCTAssertEqual(widgetGroups, appGroups)
+        // No code uses a shared container (`suiteName:` / `containerURL(forSecurityApplicationGroupIdentifier:)`),
+        // so the App Group would be an unused capability (`ENT_USE`).
+        XCTAssertNil(appEntitlements["com.apple.security.application-groups"], "Entitlement App Group sin uso")
+        XCTAssertNil(widgetEntitlements["com.apple.security.application-groups"], "Entitlement App Group sin uso")
+        XCTAssertEqual(appEntitlements.count, widgetEntitlements.count)
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: fileURL("QuackCode/PrivacyInfo.xcprivacy").path))
         let exceptions = slice(from: "membershipExceptions = (", to: ");", in: project)
@@ -928,6 +930,11 @@ final class AppStoreReadinessSourceTests: XCTestCase {
         }
 
         let readme = read("README.md")
+        let demoSection = slice(from: "### Built-in demo", to: "### Sections", in: readme)
+        XCTAssertTrue(demoSection.contains("Use the demo page"), "La demo del navegador se rellena desde la hoja")
+        XCTAssertFalse(demoSection.contains("prefilled"), "La hoja de Nuevo navegador empieza vacía")
+        let notificationsSection = slice(from: "### Turn notifications", to: "### Permission notifications", in: readme)
+        XCTAssertTrue(notificationsSection.contains("background task"), "Falta la tarea en segundo plano de los turnos")
         let privacy = slice(from: "## Privacy and App Store review", to: "## Checks", in: readme)
         for token in [
             "review-audit.md", "app-store-review-skill", "c388ce818f4b3cac8fa9b1c7965db2e4b56ea571",

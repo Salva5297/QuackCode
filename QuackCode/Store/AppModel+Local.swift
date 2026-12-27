@@ -255,6 +255,9 @@ extension AppModel {
         guard let conversation = localConversations.first(where: { $0.id == conversationID }) else {
             return
         }
+        // Un aviso o la hoja de servidores locales puede abrir el chat desde
+        // otra sección: la pestaña tiene que quedar a la vista, no solo activa.
+        activeSection = .work
         let resolvedEndpointID = localEndpoints.contains(where: { $0.id == endpointID })
             ? endpointID
             : conversation.endpointID

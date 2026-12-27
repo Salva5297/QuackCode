@@ -198,3 +198,123 @@ submitting the App Store Connect questionnaire; do not set
 - Manual/Xcode/ASC items above are listed as unverified; Linux cannot run
   them. `Docs/multi-harness-evaluation.md` records the complete Sprint 9
   verification; no S10 work is planned.
+
+
+
+## Re-audit on macOS (2026-12-27, Xcode 27.2)
+
+Environment: macOS with Xcode 27.2 (27B52), iOS 27.2 simulator runtime, iOS 18.0
+deployment target. The app built without signing:
+`xcodebuild -project QuackCode.xcodeproj -scheme QuackCode -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build`
+→ **BUILD SUCCEEDED**. The simulator app was installed and launched on an
+iPhone 18 Pro (iOS 27.2) simulator, where it restored the demo workspace,
+restarted its loopback demo server and rendered the demo page.
+
+Skill: same repository at commit
+`c388ce818f4b3cac8fa9b1c7965db2e4b56ea571` (`v1.1.0`, `main` unchanged).
+`guideline_watch.py` reported `Guidelines last updated: October 16, 2026
+(known: October 16, 2026)`: no guideline change to triage. `review_notes.py`
+only emits the generic draft with TODOs, so its output was not used verbatim;
+`Docs/appstore/notas-de-revision.md` is the review notes and its claims were
+checked against `AppModel`, `RootView`, the demo fixtures and the captures.
+
+- **Scanner status: RAN** (macOS, source + simulator app bundle + screenshot OCR)
+- Command:
+  `python3 scripts/preflight.py --project /Users/salva/Developer/GitHub/QuackCode --app-bundle build/DerivedData/Build/Products/Debug-iphonesimulator/QuackCode.app --shots <scratchpad>/shots --shot-locales en-US --format json --fail-on never`
+- **Exit code: 1** (same skill `--fail-on never` bug recorded above; the JSON
+  summary reports 0 blockers)
+- JSON summary after the fixes: `"blocker": 0`, `"warning": 46`,
+  `"manual": 3`
+
+### Findings triage (post-fix scan)
+
+- **BLOCKER: none.**
+- 28 `2.5.5 network` warnings: test-only loopback URLs (`127.0.0.1`/`0.0.0.0`),
+  Git-host test fixtures (`http://g…`) and local/loopback placeholders
+  (`LocalEndpointModels.swift`, `ConnectionSettings.swift`, `RootView.swift`,
+  `SettingsView.swift`, `PairServerSheet.swift`, `BrowserPane.swift`,
+  `AppModel.swift`, `SelfCheck.swift`, `DemoServer.swift`). Test fixtures,
+  user-entered placeholders and the loopback demo listener; no remote backend
+  is hard-coded. **False positives.**
+- 16 `2.5.19 / 2.3.1 / 2.5.2 remote config` warnings: the real
+  `/api/experimental/...` terminal and persistent-PTY routes, the Codex
+  app-server protocol field `experimentalApi` (and its fixtures), and test
+  files whose names or fixtures contain `TabTests` / `experimental`. No feature
+  flags, remote config or experiments exist. **False positives** (never rename
+  the API routes).
+- 1 `Automated first pass` SDK signal: `CodexQuestionSourceTests.swift`
+  contains `codexBranch.`, matching the attribution SDK token `Branch\.`.
+  **Test-only false positive**; the review notes now lead with **No ads. No
+  login or account.** and state there is no advertising or analytics SDK.
+- 1 `2.5.1 ATS` warning: the check matches the `NSAllowsArbitraryLoads`
+  substring inside `NSAllowsArbitraryLoadsInWebContent`. The global
+  `NSAllowsArbitraryLoads` is not set; `NSAllowsLocalNetworking`, the
+  web-content exception and the scoped Tailscale `NSExceptionDomains` are
+  justified in the review notes (CIDR ranges are supported since iOS 17).
+- 3 `MANUAL`: iPad testing/screenshots, iPhone Duo screenshots (April 2027)
+  and the iOS 27 SDK (built here with Xcode 27.2 / iOS 27.2 SDK; the App Store
+  Connect upload remains manual).
+- Screenshot OCR (`--shots`): all eight device captures (`iphone`, `ipad`,
+  `iphone-duo-open`, `iphone-duo-closed` × `chat`, `viewer`) were read by
+  Vision (it only returns text when run outside the loopback sandbox); no
+  price / "free" / claim / brand / explicit words, and they are real app
+  screens.
+
+### Fixes from this re-audit
+
+1. **Unused App Group entitlement removed**: `QuackCode/QuackCode.entitlements`
+   and `QuackCodeWidgets/QuackCodeWidgets.entitlements` no longer declare
+   `group.com.salva.QuackCode.shared`. No code uses `suiteName:` or
+   `containerURL(forSecurityApplicationGroupIdentifier:)`, so the capability
+   was unused (the skill's `ENT_USE` would flag it on a signed bundle).
+   `AppStoreReadinessSourceTests` and `NotificationSourceTests` now assert the
+   removal, and the pinned comparison allows only that removal from `2dbb170`.
+2. **Widget display name**: `QuackCodeWidgets/Info.plist`
+   `CFBundleDisplayName` is `QuackCode` (was `QuackCodeWidgets`).
+3. **Review notes**: the EN and ES "no ads" bullets now lead with **No ads. No
+   login or account.** / **Sin anuncios. Sin inicio de sesión ni cuenta.**
+   (the automated-pass countermeasure).
+4. **README claims corrected**: the built-in demo browser section now says the
+   New browser sheet starts empty and **Use the demo page** fills it (matches
+   `RootView.swift`); the harness limitations no longer claim "no background
+   execution" while the app keeps in-flight turns in a background task.
+5. **Tab strip scrolls to the active tab**: `TabStripView` wraps its horizontal
+   scroll in `ScrollViewReader` and scrolls to `activeTabID` on change/initial,
+   so with many tabs the selected tab is no longer off screen (reproduced on
+   the simulator with a restored five-tab workspace and confirmed on screen
+   after the fix). A source regression test was added to `TabTests`.
+6. **Local chat bugs fixed**: `openLocalChat` now sets `activeSection = .work`,
+   so tapping a local-chat notification while Settings is showing brings the
+   chat to the front instead of only changing the hidden active tab; and a
+   `CancellationError` / `URLError.cancelled` from the stream closes the turn as
+   stopped through `finalizeCancelled` instead of leaving it generating forever
+   (a `stop()` cancellation is already terminal, so it stays idempotent).
+   `LocalChatSourceTests` asserts both.
+
+### Verification after the fixes
+
+- `swift test --disable-sandbox` (macOS; the loopback `DemoServerTests` need
+  the unconfined shell): **1002 tests, 0 failures** (1001 prior + 1 new
+  `TabTests` case).
+- `xcodebuild ... build` (Xcode 27.2, iOS 27.2 SDK, `CODE_SIGNING_ALLOWED=NO`):
+  **BUILD SUCCEEDED**, no warnings from app sources.
+- Simulator run (iPhone 18 Pro, iOS 27.2): installs, launches, restores the
+  demo workspace, restarts the loopback demo server and renders the demo page;
+  the active browser tab is visible in the strip after the fix.
+- Preflight re-run with `--app-bundle` and `--shots`: **0 blockers, 46
+  warnings (all triaged false positives), 3 manual**; exit 1 is the skill's
+  `--fail-on never` bug.
+- Warning-free builds: clean `xcodebuild` for Debug and Release on the iOS
+  Simulator and for Debug on a generic iOS device, plus clean `swift build`
+  (debug and release) and `swift test`, finish with **0 compiler warnings**.
+  `QuackCodeApp.swift` imports `AppIntents` so Xcode's metadata extractor finds
+  the framework dependency; without it every clean build logged
+  `appintentsmetadataprocessor` warning "Metadata extraction skipped, no
+  AppIntents.framework dependency found" (`--quiet-warnings` does not suppress
+  it in Xcode 27.2).
+
+Still manual/unverified: signed device build and provisioning, App Store
+Connect metadata / App Privacy / age rating / export compliance
+(`ITSAppUsesNonExemptEncryption` remains absent pending owner/legal),
+`asc --asc-app`, iPad and iPhone Duo device screenshot uploads, the manual
+VoiceOver audit and real-device background and notification timing.
