@@ -16,7 +16,7 @@ final class HarnessChatSessionModel: ObservableObject {
     private let transportProvider: (HarnessConnection) -> any HarnessCommandTransport
     private let processTransportProvider: (HarnessConnection) -> any HarnessProcessTransport
     private let passwordProvider: (HarnessConnection) -> String
-    private let onChange: ((HarnessConversation) -> Void)?
+    var onChange: ((HarnessConversation) -> Void)?
     private var streamTask: Task<Void, Never>?
     private var turnToken = 0
     private var interactiveHandle: HarnessProcessHandle?

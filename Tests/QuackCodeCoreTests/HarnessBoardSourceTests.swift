@@ -724,4 +724,112 @@ final class HarnessBoardSourceTests: XCTestCase {
         XCTAssertFalse(docs.contains("Final validation S13 remains"), "Docs no debe conservar la frase futura obsoleta de S13")
     }
 
+    func testHarnessBoardDeletionSourceAndDocs() throws {
+        let board = source("QuackCode/Models/HarnessBoard.swift")
+        XCTAssertTrue(board.contains("extension HarnessBoardItem {"))
+        XCTAssertTrue(board.contains("var isRemovable: Bool {"))
+        XCTAssertTrue(board.contains("case .openCode:"))
+        XCTAssertTrue(board.contains("case .localChat(_, _), .harness(_, _):"))
+        XCTAssertTrue(board.contains("HarnessBoardCopy"))
+
+        let sheet = source("QuackCode/Views/HarnessBoardSheet.swift")
+        for token in [
+            "@State private var isSelecting = false",
+            "@State private var selection: Set<String> = []",
+            "@State private var pendingDeletion: HarnessBoardItem?",
+            "@State private var confirmingSelectionDeletion = false",
+            "let removableIDs = items.filter { $0.isRemovable }.map(\\.id)",
+            "HarnessBoardCopy.doneLabel",
+            "HarnessBoardCopy.selectLabel",
+            "HarnessBoardCopy.deleteCountLabel(selection.count)",
+            "HarnessBoardCopy.selectionCountLabel(selection.count)",
+            "HarnessBoardCopy.deleteConfirmTitle",
+            "HarnessBoardCopy.deleteSelectionConfirmTitle(selection.count)",
+            "HarnessBoardCopy.deleteRowLabel",
+            "if !isSelecting && item.isRemovable {",
+            "Image(systemName: \"trash\")",
+            "pendingDeletion = item",
+            "app.deleteHarnessBoardItem(item)",
+            "private func toggleSelection(_ id: String) {",
+            "private func deleteSelection() {",
+            "harness.board.select",
+            "harness.board.delete",
+            "harness.board.deleteSelection",
+            "safeAreaInset(edge: .bottom)"
+        ] {
+            XCTAssertTrue(sheet.contains(token), "Falta \(token) en HarnessBoardSheet")
+        }
+        let deleteSelection = block(startingAt: "private func deleteSelection() {", in: sheet)
+        XCTAssertTrue(deleteSelection.contains("selection.contains($0.id) && $0.isRemovable"))
+        XCTAssertTrue(deleteSelection.contains("app.deleteHarnessBoardItem(item)"))
+        XCTAssertTrue(deleteSelection.contains("selection.removeAll()"))
+        XCTAssertTrue(deleteSelection.contains("isSelecting = false"))
+        XCTAssertFalse(sheet.contains("handoff"))
+        XCTAssertFalse(sheet.contains("relay"))
+
+        let local = source("QuackCode/Store/AppModel+Local.swift")
+        let deleteLocal = block(startingAt: "func deleteLocalConversation(conversationID: UUID) {", in: local)
+        for token in [
+            "session.stop()",
+            "session.onChange = nil",
+            "session.onTurnEnd = nil",
+            "session.onTurnStarted = nil",
+            "session.onCompletionNotification = nil",
+            "localChats.removeValue(forKey: conversationID)",
+            "clearLocalNotification(conversationID: conversationID)",
+            "LocalConversationStore.remove(",
+            "LocalConversationStore.save(localConversations)",
+            "let tabIDs = tabs.filter { $0.tab.localChatConversationID == conversationID }.map(\\.id)",
+            "closeTab(id)",
+            "persist()"
+        ] {
+            XCTAssertTrue(deleteLocal.contains(token), "Falta \(token) en deleteLocalConversation")
+        }
+        let deleteItem = block(startingAt: "func deleteHarnessBoardItem(_ item: HarnessBoardItem) {", in: local)
+        for token in [
+            "case .localChat(let conversationID, _):",
+            "deleteLocalConversation(conversationID: conversationID)",
+            "case .harness(let conversationID, _):",
+            "deleteHarnessConversation(conversationID: conversationID)",
+            "case .openCode:",
+            "break"
+        ] {
+            XCTAssertTrue(deleteItem.contains(token), "Falta \(token) en deleteHarnessBoardItem")
+        }
+
+        let harness = source("QuackCode/Store/AppModel+Harness.swift")
+        let deleteHarness = block(startingAt: "func deleteHarnessConversation(conversationID: UUID) {", in: harness)
+        for token in [
+            "session.stop()",
+            "session.onChange = nil",
+            "session.onTurnStarted = nil",
+            "session.onTurnEnded = nil",
+            "session.onCompletionNotification = nil",
+            "session.onQuestionNotification = nil",
+            "session.onQuestionCleared = nil",
+            "harnessChats.removeValue(forKey: conversationID)",
+            "clearHarnessQuestionNotification(conversationID: conversationID)",
+            "clearHarnessNotification(conversationID: conversationID)",
+            "HarnessConversationStore.remove(",
+            "HarnessConversationStore.save(harnessConversations)",
+            "let tabIDs = tabs.filter { $0.tab.harnessConversationID == conversationID }.map(\\.id)",
+            "closeTab(id)",
+            "persist()"
+        ] {
+            XCTAssertTrue(deleteHarness.contains(token), "Falta \(token) en deleteHarnessConversation")
+        }
+        XCTAssertTrue(source("QuackCode/Chat/HarnessChatSessionModel.swift").contains("var onChange: ((HarnessConversation) -> Void)?"))
+
+        let help = source("QuackCode/Views/HelpSheet.swift")
+        let topic11 = slice(from: "id: 11,", to: "\n        )", in: help)
+        XCTAssertTrue(topic11.contains("borrar una conversación local o de arnés"))
+        XCTAssertTrue(topic11.contains("delete one local or harness conversation"))
+
+        let readme = source("README.md")
+        let boardSection = slice(from: "### Tablero de arneses / Harness board", to: "## Architecture", in: readme)
+        for token in ["trash button", "Seleccionar", "Borrar (n)", "stored history"] {
+            XCTAssertTrue(boardSection.contains(token), "Falta \(token) en README board section")
+        }
+    }
+
 }

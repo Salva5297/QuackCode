@@ -206,6 +206,33 @@ extension AppModel {
         HarnessConversationStore.save(harnessConversations)
     }
 
+    /// Deletes a harness conversation and its stored history on the device,
+    /// closing any tab that shows it.
+    func deleteHarnessConversation(conversationID: UUID) {
+        if let session = harnessChats[conversationID] {
+            session.stop()
+            session.onChange = nil
+            session.onTurnStarted = nil
+            session.onTurnEnded = nil
+            session.onCompletionNotification = nil
+            session.onQuestionNotification = nil
+            session.onQuestionCleared = nil
+        }
+        harnessChats.removeValue(forKey: conversationID)
+        clearHarnessQuestionNotification(conversationID: conversationID)
+        clearHarnessNotification(conversationID: conversationID)
+        harnessConversations = HarnessConversationStore.remove(
+            id: conversationID,
+            from: harnessConversations
+        )
+        HarnessConversationStore.save(harnessConversations)
+        let tabIDs = tabs.filter { $0.tab.harnessConversationID == conversationID }.map(\.id)
+        for id in tabIDs {
+            closeTab(id)
+        }
+        persist()
+    }
+
     func harnessChatModel(for conversationID: UUID) -> HarnessChatSessionModel? {
         guard let conversation = harnessConversations.first(where: { $0.id == conversationID }) ?? harnessChats[conversationID]?.conversation else {
             return nil

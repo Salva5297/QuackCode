@@ -475,6 +475,7 @@ final class AppModel: ObservableObject {
         PermissionNotifier.shared.configure(serverName: activeBookmark?.displayName)
         PermissionNotifier.shared.setForeground(true, visibleSessionID: activeTab?.tab.chatSessionID)
         TurnNotifier.shared.setForeground(true, visibleSessionID: visibleNotificationKey(for: activeTab?.tab))
+        TurnNotifier.shared.prepare()
         TurnLiveActivity.shared.setForeground(true, visibleSessionID: activeTab?.tab.chatSessionID)
         TurnLiveActivity.shared.dismissFinished()
     }

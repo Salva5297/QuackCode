@@ -148,6 +148,7 @@ let package = Package(
                 "Files/FilesPane.swift",
                 "Files/MarkdownPreview.swift",
                 "Networking/Keychain.swift",
+                "Networking/LocalChatBackgroundTransport.swift",
                 "Networking/SSHCommandRunner.swift",
                 "Networking/SSHConnection.swift",
                 "Store/AppModel.swift",

@@ -667,4 +667,68 @@ final class HarnessBoardBuilderTests: XCTestCase {
         )
     }
 
+    func testBoardItemsMarkStoredConversationsAsRemovableAndDeletionCopy() {
+        let conversationID = UUID(uuidString: "00000000-0000-0000-0000-000000000801")!
+        let items = HarnessBoardBuilder.items(
+            openCode: [openCode(sessionID: "ses_1", updatedAt: t0)],
+            local: [local(conversationID: conversationID, updatedAt: t0)],
+            harness: [harness(conversationID: conversationID, updatedAt: t0)]
+        )
+        XCTAssertEqual(items.first { $0.kind == .openCode }?.isRemovable, false)
+        XCTAssertEqual(items.first { $0.kind == .localModel }?.isRemovable, true)
+        XCTAssertEqual(items.first { $0.kind == .claudeCode }?.isRemovable, true)
+        XCTAssertEqual(harnessItems([harness(kind: .codex)]).first?.isRemovable, true)
+        XCTAssertEqual(harnessItems([harness(kind: .antigravity)]).first?.isRemovable, true)
+
+        withLanguage(.english) {
+            XCTAssertEqual(HarnessBoardCopy.selectLabel, "Select")
+            XCTAssertEqual(HarnessBoardCopy.doneLabel, "Done")
+            XCTAssertEqual(HarnessBoardCopy.selectAllLabel, "All")
+            XCTAssertEqual(HarnessBoardCopy.selectNoneLabel, "None")
+            XCTAssertEqual(HarnessBoardCopy.deleteLabel, "Delete")
+            XCTAssertEqual(HarnessBoardCopy.deleteCountLabel(3), "Delete (3)")
+            XCTAssertEqual(HarnessBoardCopy.selectionCountLabel(1), "1 conversation")
+            XCTAssertEqual(HarnessBoardCopy.selectionCountLabel(2), "2 conversations")
+            XCTAssertEqual(HarnessBoardCopy.deleteConfirmTitle, "Delete the conversation?")
+            XCTAssertEqual(
+                HarnessBoardCopy.deleteSelectionConfirmTitle(2),
+                "Delete 2 conversations?"
+            )
+            XCTAssertEqual(
+                HarnessBoardCopy.deleteConfirmMessage,
+                "It is removed from this device with its history. It cannot be undone."
+            )
+            XCTAssertEqual(
+                HarnessBoardCopy.deleteSelectionMessage,
+                "They are removed from this device with their history. It cannot be undone."
+            )
+            XCTAssertEqual(HarnessBoardCopy.deleteRowLabel, "Delete conversation")
+        }
+
+        withLanguage(.spanish) {
+            XCTAssertEqual(HarnessBoardCopy.selectLabel, "Seleccionar")
+            XCTAssertEqual(HarnessBoardCopy.doneLabel, "Hecho")
+            XCTAssertEqual(HarnessBoardCopy.selectAllLabel, "Todas")
+            XCTAssertEqual(HarnessBoardCopy.selectNoneLabel, "Ninguna")
+            XCTAssertEqual(HarnessBoardCopy.deleteLabel, "Borrar")
+            XCTAssertEqual(HarnessBoardCopy.deleteCountLabel(3), "Borrar (3)")
+            XCTAssertEqual(HarnessBoardCopy.selectionCountLabel(1), "1 conversación")
+            XCTAssertEqual(HarnessBoardCopy.selectionCountLabel(2), "2 conversaciones")
+            XCTAssertEqual(HarnessBoardCopy.deleteConfirmTitle, "¿Borrar la conversación?")
+            XCTAssertEqual(
+                HarnessBoardCopy.deleteSelectionConfirmTitle(2),
+                "¿Borrar 2 conversaciones?"
+            )
+            XCTAssertEqual(
+                HarnessBoardCopy.deleteConfirmMessage,
+                "Se borra del dispositivo con su historial. No se puede deshacer."
+            )
+            XCTAssertEqual(
+                HarnessBoardCopy.deleteSelectionMessage,
+                "Se borran del dispositivo con su historial. No se puede deshacer."
+            )
+            XCTAssertEqual(HarnessBoardCopy.deleteRowLabel, "Borrar conversación")
+        }
+    }
+
 }

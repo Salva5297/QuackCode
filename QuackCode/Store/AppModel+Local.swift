@@ -7,7 +7,14 @@ extension AppModel {
     }
 
     func localClient(for endpoint: LocalEndpoint) -> LocalEndpointClient {
-        LocalEndpointClient(endpoint: endpoint, apiKey: localAPIKey(for: endpoint))
+        // Local chat streams through a background session: the answer keeps
+        // arriving while iOS has the app suspended, so the turn finishes and
+        // posts its notification without the app open.
+        LocalEndpointClient(
+            endpoint: endpoint,
+            apiKey: localAPIKey(for: endpoint),
+            transport: LocalChatBackgroundTransport.shared
+        )
     }
 
     private func localModel(for endpoint: LocalEndpoint, id: String) -> LocalModel? {
@@ -383,6 +390,30 @@ extension AppModel {
         localChats[conversationID]?.stop()
     }
 
+    /// Deletes a local conversation and its stored history on the device,
+    /// closing any tab that shows it.
+    func deleteLocalConversation(conversationID: UUID) {
+        if let session = localChats[conversationID] {
+            session.stop()
+            session.onChange = nil
+            session.onTurnEnd = nil
+            session.onTurnStarted = nil
+            session.onCompletionNotification = nil
+        }
+        localChats.removeValue(forKey: conversationID)
+        clearLocalNotification(conversationID: conversationID)
+        localConversations = LocalConversationStore.remove(
+            id: conversationID,
+            from: localConversations
+        )
+        LocalConversationStore.save(localConversations)
+        let tabIDs = tabs.filter { $0.tab.localChatConversationID == conversationID }.map(\.id)
+        for id in tabIDs {
+            closeTab(id)
+        }
+        persist()
+    }
+
     func selectLocalModel(conversationID: UUID, endpointID: UUID, modelID: String) {
         guard let index = localConversations.firstIndex(where: { $0.id == conversationID }) else {
             return
@@ -481,6 +512,19 @@ extension AppModel {
     }
 
     // MARK: - Harness board
+
+    /// Removes a local-model or harness conversation listed on the board.
+    /// OpenCode sessions belong to the server and are left untouched.
+    func deleteHarnessBoardItem(_ item: HarnessBoardItem) {
+        switch item.target {
+        case .localChat(let conversationID, _):
+            deleteLocalConversation(conversationID: conversationID)
+        case .harness(let conversationID, _):
+            deleteHarnessConversation(conversationID: conversationID)
+        case .openCode:
+            break
+        }
+    }
 
     func openHarness(_ target: HarnessTarget) {
         switch target {

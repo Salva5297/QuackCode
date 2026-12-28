@@ -884,6 +884,12 @@ When there are no items the empty state offers **Nueva sesión** /
 **New session** (only when a server is configured) and **Chat local** /
 **Local chat**, which uses the same logic as the `+` menu local entry. The board
 is reachable from the `+` menu and from the empty session screen.
+Local-model and harness rows can be deleted from the board: the trash button
+(or its confirmation) removes one conversation, and **Seleccionar** / **Select**
+turns on selection with **Todas** / **All**, **Ninguna** / **None** and
+**Borrar (n)** / **Delete (n)** for several at once. Deleting stops an in-flight
+turn, closes its tab and removes its stored history from the device; OpenCode
+rows stay because those sessions belong to the server.
 
 ### Enviar a… / Send to…
 
