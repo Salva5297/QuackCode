@@ -16,7 +16,7 @@ final class HarnessChatSessionModel: ObservableObject {
     private let transportProvider: (HarnessConnection) -> any HarnessCommandTransport
     private let processTransportProvider: (HarnessConnection) -> any HarnessProcessTransport
     private let passwordProvider: (HarnessConnection) -> String
-    private let onChange: ((HarnessConversation) -> Void)?
+    var onChange: ((HarnessConversation) -> Void)?
     private var streamTask: Task<Void, Never>?
     private var turnToken = 0
     private var interactiveHandle: HarnessProcessHandle?
@@ -38,9 +38,13 @@ final class HarnessChatSessionModel: ObservableObject {
     private var acpWriteQueue: [Data] = []
     private var acpWriteTask: Task<Void, Never>?
     var onTurnStarted: (() -> Void)?
+    var onTurnEnded: (() -> Void)?
     var onCompletionNotification: ((CompletionNotificationNotice) -> Void)?
+    var onQuestionNotification: ((HarnessQuestionNotice) -> Void)?
+    var onQuestionCleared: (() -> Void)?
     private var completionGate: CompletionNotificationGate
     private var completionTurnKey: String?
+    private var notifiedQuestionID: String?
     private(set) var lastCompletionDecision: CompletionNotificationDecision?
 
     var currentQuestion: HarnessPendingQuestion? { questionBatches.first }
@@ -152,6 +156,7 @@ final class HarnessChatSessionModel: ObservableObject {
         completionGate.resetForNewTurn()
         completionTurnKey = nil
         lastCompletionDecision = nil
+        notifiedQuestionID = nil
         onTurnStarted?()
         streamTask?.cancel()
         streamTask = Task { [weak self] in
@@ -1668,6 +1673,7 @@ final class HarnessChatSessionModel: ObservableObject {
         }
         completionTurnKey = nil
         lastCompletionDecision = nil
+        onTurnEnded?()
     }
 
     private func closeInteractiveSession(interrupt: Data? = nil) {
@@ -1716,6 +1722,7 @@ final class HarnessChatSessionModel: ObservableObject {
         sync()
         onChange?(engine.conversation)
         completionTurnKey = nil
+        onTurnEnded?()
     }
 
     private func sync() {
@@ -1723,6 +1730,7 @@ final class HarnessChatSessionModel: ObservableObject {
         isRunning = engine.isRunning
         streamingText = engine.streamingText
         questionBatches = engine.pendingQuestionBatches
+        syncQuestionNotification()
         if !isRunning || questionBatches.isEmpty {
             questionError = nil
             questionSubmissionInFlight = false
@@ -1734,5 +1742,26 @@ final class HarnessChatSessionModel: ObservableObject {
         } else {
             failure = nil
         }
+    }
+
+    /// Announces a question when one appears and withdraws the notice when it
+    /// is answered, skipped, expired or the turn ends. The session only tells
+    /// what changed; the notification itself belongs to the app.
+    private func syncQuestionNotification() {
+        let batch = engine.pendingQuestionBatches.first
+        let current = batch?.id
+        guard current != notifiedQuestionID else { return }
+        notifiedQuestionID = current
+        guard let batch, let first = batch.questions.first else {
+            onQuestionCleared?()
+            return
+        }
+        onQuestionNotification?(HarnessQuestionNotice(
+            conversationID: engine.conversation.id,
+            connectionID: engine.conversation.connectionID,
+            title: engine.conversation.title,
+            header: first.header,
+            question: first.question
+        ))
     }
 }

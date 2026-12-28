@@ -57,8 +57,9 @@ handoff, and one-hop **relay** rules. The composer keeps **Return** as a
 - **No account or login:** there is no sign-up, no sign-in and no account to
   delete. **No demo account is required.** Everything works right after
   install.
-- **No ads, no in-app purchases, no subscriptions, no tracking.** No
-  advertising or analytics SDK; no IDFA; no App Tracking Transparency prompt.
+- **No ads. No login or account. No in-app purchases, no subscriptions, no
+  tracking.** No advertising or analytics SDK; no IDFA; no App Tracking
+  Transparency prompt.
 - **No public user-generated content:** the chat is the user's own thread with
   their own agent on their own server; there is no public feed, comments or
   other users, so no report/block tools are needed (Guideline 1.2).
@@ -277,9 +278,9 @@ actividad; incluye **Tablero de arneses**, **Enviar a…** y reglas de
 - **Sin cuenta ni inicio de sesión:** no hay registro, ni inicio de sesión, ni
   cuenta que borrar. **No hace falta cuenta de demo.** Todo funciona al
   instalar.
-- **Sin anuncios, sin compras dentro de la app, sin suscripciones, sin
-  rastreo.** Sin SDK de publicidad ni analíticas; sin IDFA; sin aviso de App
-  Tracking Transparency.
+- **Sin anuncios. Sin inicio de sesión ni cuenta. Sin compras dentro de la
+  app, sin suscripciones, sin rastreo.** Sin SDK de publicidad ni analíticas;
+  sin IDFA; sin aviso de App Tracking Transparency.
 - **Sin contenido público generado por usuarios:** el chat es el hilo propio
   del usuario con su propio agente en su propio servidor; no hay feed público,
   comentarios ni otros usuarios, así que no hacen falta herramientas de

@@ -280,3 +280,51 @@ enum HarnessQuestionPersistence {
         return updated
     }
 }
+
+/// A harness question waiting for the user, as the notification that announces
+/// it carries it: only what is needed to say which chat asks and what it asks,
+/// so the notification never carries an answer or a secret.
+struct HarnessQuestionNotice: Equatable, Sendable {
+    var conversationID: UUID
+    var connectionID: UUID
+    var title: String
+    var header: String?
+    var question: String
+}
+
+/// Identifiers, copy and pure rules of the harness question notifications. The
+/// copy is built here, away from UserNotifications, so it can be checked; the
+/// notification itself lives in `TurnNotifier`.
+enum HarnessQuestionAlerts {
+    static let notificationPrefix = "opencode.turn.question."
+
+    static func notificationID(forKey key: String) -> String {
+        notificationPrefix + key
+    }
+
+    /// Title of the notification: the word for a question with the chat's name,
+    /// or the app's if the chat has none.
+    static func title(_ notice: HarnessQuestionNotice) -> String {
+        let chat = notice.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = L("Pregunta", "Question")
+        guard !chat.isEmpty else {
+            return L("Pregunta de QuackCode", "QuackCode question")
+        }
+        return "\(label) · \(chat)"
+    }
+
+    /// Body of the notification: the header, when it adds something, and the
+    /// question. The options and any answer stay out of it.
+    static func body(_ notice: HarnessQuestionNotice) -> String {
+        var lines: [String] = []
+        let header = notice.header?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !header.isEmpty {
+            lines.append(ToolPresentation.collapsedHead(header, limit: 120))
+        }
+        let question = ToolPresentation.collapsedHead(notice.question, limit: 240)
+        if !question.isEmpty {
+            lines.append(question)
+        }
+        return lines.joined(separator: "\n")
+    }
+}

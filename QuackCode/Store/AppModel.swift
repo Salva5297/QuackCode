@@ -206,6 +206,10 @@ final class AppModel: ObservableObject {
     private var recoveryRetryTask: Task<Void, Never>?
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var backgroundGraceTask: Task<Void, Never>?
+    /// Keeps the app running while a local or harness turn is in flight after
+    /// the user leaves it, so the answer can still arrive and be announced.
+    private var turnBackgroundTask: UIBackgroundTaskIdentifier = .invalid
+    private var isAppForeground = true
     private var recoveryFailure: Error?
     private var networkReachability: NetworkReachability?
     /// How to say `lastError` again: the failure or the message behind it,
@@ -288,6 +292,14 @@ final class AppModel: ObservableObject {
             switch target {
             case .openCode(let sessionID):
                 Task { await self?.openSession(sessionID) }
+            case .localModel(let conversationID):
+                Task { @MainActor in
+                    guard let self,
+                          let conversation = self.localConversations.first(where: { $0.id == conversationID })
+                            ?? self.localChats[conversationID]?.conversation
+                    else { return }
+                    self.openLocalChat(conversationID: conversationID, endpointID: conversation.endpointID)
+                }
             case .harness(let conversationID, _):
                 Task { @MainActor in
                     self?.openHarnessConversation(conversationID: conversationID)
@@ -463,6 +475,7 @@ final class AppModel: ObservableObject {
         PermissionNotifier.shared.configure(serverName: activeBookmark?.displayName)
         PermissionNotifier.shared.setForeground(true, visibleSessionID: activeTab?.tab.chatSessionID)
         TurnNotifier.shared.setForeground(true, visibleSessionID: visibleNotificationKey(for: activeTab?.tab))
+        TurnNotifier.shared.prepare()
         TurnLiveActivity.shared.setForeground(true, visibleSessionID: activeTab?.tab.chatSessionID)
         TurnLiveActivity.shared.dismissFinished()
     }
@@ -470,6 +483,8 @@ final class AppModel: ObservableObject {
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .active:
+            isAppForeground = true
+            finishTurnBackgroundTask()
             let visible = activeTab?.tab.chatSessionID
             PermissionNotifier.shared.setForeground(true, visibleSessionID: visible)
             TurnNotifier.shared.setForeground(
@@ -513,11 +528,13 @@ final class AppModel: ObservableObject {
         case .background:
             // On the way out, one last look before iOS suspends the app and
             // the background refresh is queued through the recovery actions.
+            isAppForeground = false
             PermissionNotifier.shared.setForeground(false, visibleSessionID: nil)
             TurnNotifier.shared.setForeground(false, visibleSessionID: nil)
             TurnLiveActivity.shared.setForeground(false, visibleSessionID: nil)
             applyRecovery(recovery.setPhase(.background, at: Date()))
             Task { await PermissionNotifier.shared.pollServer() }
+            refreshTurnBackgroundTask()
         @unknown default:
             break
         }
@@ -743,6 +760,33 @@ final class AppModel: ObservableObject {
         guard backgroundTask != .invalid else { return }
         UIApplication.shared.endBackgroundTask(backgroundTask)
         backgroundTask = .invalid
+    }
+
+    /// Starts or ends the background task that keeps a harness or local-chat
+    /// turn running while the app is away. Only in-flight turns that the app
+    /// itself drives need it; iOS decides how long the task may last.
+    func refreshTurnBackgroundTask() {
+        let running = localChats.values.contains { $0.isGenerating }
+            || harnessChats.values.contains { $0.isRunning }
+        if running, !isAppForeground {
+            guard turnBackgroundTask == .invalid else { return }
+            turnBackgroundTask = UIApplication.shared.beginBackgroundTask(
+                withName: "opencode.turn.background"
+            ) { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.finishTurnBackgroundTask()
+                }
+            }
+        } else if !running {
+            finishTurnBackgroundTask()
+        }
+    }
+
+    private func finishTurnBackgroundTask() {
+        guard turnBackgroundTask != .invalid else { return }
+        let task = turnBackgroundTask
+        turnBackgroundTask = .invalid
+        UIApplication.shared.endBackgroundTask(task)
     }
 
     /// Reads the catalogue again a moment after connecting, because a server
@@ -1851,6 +1895,9 @@ final class AppModel: ObservableObject {
         if let conversationID = tab.harnessConversationID {
             return CompletionSource.harnessKey(conversationID: conversationID)
         }
+        if let conversationID = tab.localChatConversationID {
+            return CompletionSource.localModelKey(conversationID: conversationID)
+        }
         return nil
     }
 
@@ -1880,6 +1927,9 @@ final class AppModel: ObservableObject {
         }
         if let conversationID = item.tab.harnessConversationID {
             TurnNotifier.shared.clear(key: CompletionSource.harnessKey(conversationID: conversationID))
+        }
+        if let conversationID = item.tab.localChatConversationID {
+            TurnNotifier.shared.clear(key: CompletionSource.localModelKey(conversationID: conversationID))
         }
 
         if splitTabID == id { splitTabID = nil }
@@ -2016,6 +2066,9 @@ final class AppModel: ObservableObject {
                 _ = localChatModel(for: conversationID)
             } else {
                 localChats.removeValue(forKey: conversationID)
+                TurnNotifier.shared.clear(
+                    key: CompletionSource.localModelKey(conversationID: conversationID)
+                )
                 let removedIDs = tabs.filter { $0.tab.localChatConversationID == conversationID }.map(\.id)
                 tabs.removeAll { removedIDs.contains($0.id) }
                 if let active = activeTabID, removedIDs.contains(active) {
@@ -2190,6 +2243,10 @@ final class AppModel: ObservableObject {
             harnessChats[conversationID]?.stop()
             harnessChats[conversationID] = nil
             TurnNotifier.shared.clear(key: CompletionSource.harnessKey(conversationID: conversationID))
+        }
+
+        if case .localChat(let conversationID, _) = item.tab {
+            TurnNotifier.shared.clear(key: CompletionSource.localModelKey(conversationID: conversationID))
         }
 
         browsers[id] = nil
@@ -3133,6 +3190,7 @@ final class AppModel: ObservableObject {
         recoveryRetryTask?.cancel()
         recoveryRetryTask = nil
         finishBackgroundGrace()
+        finishTurnBackgroundTask()
         recovery = ConnectionRecovery()
         recoveryFailure = nil
 

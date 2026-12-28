@@ -39,6 +39,19 @@ struct HarnessBoardItem: Identifiable, Equatable, Sendable {
     var target: HarnessTarget
 }
 
+extension HarnessBoardItem {
+    /// Local-model chats and harness conversations are stored on the device
+    /// and can be deleted from the board; OpenCode sessions belong to the server.
+    var isRemovable: Bool {
+        switch target {
+        case .openCode:
+            return false
+        case .localChat(_, _), .harness(_, _):
+            return true
+        }
+    }
+}
+
 struct OpenCodeBoardInput: Equatable, Sendable {
     var serverID: UUID?
     var serverName: String
@@ -292,5 +305,61 @@ enum HarnessBoardCopy {
 
     static var pendingQuestionLabel: String {
         L("Pregunta pendiente", "Question waiting")
+    }
+
+    static var selectLabel: String {
+        L("Seleccionar", "Select")
+    }
+
+    static var doneLabel: String {
+        L("Hecho", "Done")
+    }
+
+    static var selectAllLabel: String {
+        L("Todas", "All")
+    }
+
+    static var selectNoneLabel: String {
+        L("Ninguna", "None")
+    }
+
+    static var deleteLabel: String {
+        L("Borrar", "Delete")
+    }
+
+    static func deleteCountLabel(_ count: Int) -> String {
+        L("Borrar (\(count))", "Delete (\(count))")
+    }
+
+    static func selectionCountLabel(_ count: Int) -> String {
+        count == 1
+            ? L("1 conversación", "1 conversation")
+            : L("\(count) conversaciones", "\(count) conversations")
+    }
+
+    static var deleteConfirmTitle: String {
+        L("¿Borrar la conversación?", "Delete the conversation?")
+    }
+
+    static func deleteSelectionConfirmTitle(_ count: Int) -> String {
+        L("¿Borrar \(selectionCountLabel(count))?", "Delete \(selectionCountLabel(count))?")
+    }
+
+    static var deleteConfirmMessage: String {
+        L(
+            "Se borra del dispositivo con su historial. No se puede deshacer.",
+            "It is removed from this device with its history. It cannot be undone."
+        )
+    }
+
+    static var deleteSelectionMessage: String {
+        L(
+            "Se borran del dispositivo con su historial. No se puede deshacer.",
+            "They are removed from this device with their history. It cannot be undone."
+        )
+    }
+
+    static var deleteRowLabel: String {
+        L("Borrar conversación", "Delete conversation")
     }
 }

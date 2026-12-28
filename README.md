@@ -200,9 +200,11 @@ network is needed, and nothing leaves the iPhone.
   `QuackCode/Files/FilePane.swift` in the code viewer (line numbers, syntax
   highlighting, **Copy**) and `README.md` in the Markdown preview. **Go to**
   also switches to the server root, where `/Demo` is listed.
-- **Browser**: **+ → New browser** comes prefilled with the demo page; the
-  page explains what can be tried and has a button that answers. **Open the
-  server's web UI** (Settings or Server) opens the same page.
+- **Browser**: **+ → New browser** opens a sheet whose address field starts
+  empty with a placeholder; in the demo tap **Use the demo page** to fill the
+  demo page and then **Open**. The page explains what can be tried and has a
+  button that answers. **Open the server's web UI** (Settings or Server) opens
+  the same page.
 - **Sessions** (list icon in the top bar): three sample sessions are there,
   with copying the identifier, selecting several and deleting.
 - **Server** and **Settings** show **Local demo** and **Exit the demo**; the
@@ -508,15 +510,27 @@ changed before it is sent.
 
 When a turn ends with the app in the background —or closed, until iOS suspends
 scheduling—, a notification says so with the chat's name: that the agent has
-finished, that it failed or that it was stopped, and tapping it opens that
-conversation. The chat on screen is not announced, because its end is already
-seen there.
+finished, and tapping it opens that conversation. The chat on screen is not
+announced, because its end is already seen there. It covers OpenCode chats,
+the CLI harnesses (Claude Code, Codex and Antigravity) and local-model chats;
+a local turn only notifies when it completes, never when it fails or is
+stopped.
 
 A turn with subagents is announced only when the main agent has finished its
 final round after their report: a subagent ending does not send the
 notification, even if the main agent is still executing a round (see
 [subagents](#chat)). The thread must carry the report and its final answer,
 and a reading of the old answer arriving late does not count as the wake.
+
+When a harness is waiting for an answer to a question and its chat is not on
+screen, a notice arrives with the chat's name and the question; tapping it
+opens that chat's question card. It clears when the question is answered,
+skipped, expired or the turn ends.
+
+Harness and local turns run inside the app, so while one is in flight and the
+user leaves the app a background task keeps it running as long as iOS allows,
+so it can finish and post its notification. A turn the app was not running
+when the app was closed has nothing to announce.
 
 - **Settings → Agent permissions** turns these notifications on or off (on by
   default, with its own switch next to the permissions'); turning them on asks
@@ -849,9 +863,11 @@ server usage/timings (never estimated from characters), and HTTP 404 from the
 chat endpoint means the model is missing. Local chat does not support tool
 calling, attachments, a system prompt editor, temperature/max-token controls,
 model comparison, peak tok/s bar, GPU/memory sensors, cloud-cost estimates,
-model download, encrypted storage, local-turn notifications or Live Activity,
-nor host scanning. Model download, host scanning and LM Studio/llama.cpp
-load/unload are not included.
+model download, encrypted storage or Live Activity, nor host scanning. Model
+download, host scanning and LM Studio/llama.cpp load/unload are not included.
+Completed local turns post the same end-of-turn notification as OpenCode chats
+when their chat is not on screen, and a background task keeps an in-flight turn
+running while iOS allows it after the user leaves the app.
 
 ### Tablero de arneses / Harness board
 
@@ -868,6 +884,12 @@ When there are no items the empty state offers **Nueva sesión** /
 **New session** (only when a server is configured) and **Chat local** /
 **Local chat**, which uses the same logic as the `+` menu local entry. The board
 is reachable from the `+` menu and from the empty session screen.
+Local-model and harness rows can be deleted from the board: the trash button
+(or its confirmation) removes one conversation, and **Seleccionar** / **Select**
+turns on selection with **Todas** / **All**, **Ninguna** / **None** and
+**Borrar (n)** / **Delete (n)** for several at once. Deleting stops an in-flight
+turn, closes its tab and removes its stored history from the device; OpenCode
+rows stay because those sessions belong to the server.
 
 ### Enviar a… / Send to…
 
@@ -1110,19 +1132,27 @@ never notify); Antigravity on ACP `session/prompt` `end_turn` or headless `resul
 `SUCCESS` plus exit 0 (plain text fallback exit 0 with non-empty output; cancelled,
 refusal, error and Stop never notify; headless `ask_question` never creates a blocker).
 Question asked, question settled alone, permission resolution, compaction and
-intermediate updates never notify. A visible foreground OpenCode or harness chat is
-suppressed (`harness-<conversationID>` key); switching tabs, closing a tab or starting a
-new turn clears the notification; tapping opens/focuses the chat or harness tab. The local chat unchanged rule holds: local chats do not notify and make no `TurnNotifier` call. Relays still
+intermediate updates never notify. A visible foreground OpenCode, harness or
+local chat is suppressed (`harness-<conversationID>` / `local-<conversationID>`
+keys); switching tabs, closing a tab or starting a new turn clears the
+notification; tapping opens/focuses the OpenCode chat, harness tab or local
+chat tab. Local-model chats notify on the same rule: a completed turn notifies
+once, and failed or stopped turns never notify. A harness waiting for an answer
+gets its own question notice (`opencode.turn.question.` identifier, same
+Settings switch, only header and question text) that opens the question card
+and clears when the question is settled, expired or the turn ends. Relays still
 schedule on OpenCode `.finished` independently of notification permission or visible
 suppression. Notification content carries only the chat/conversation title (localized
-fallback "Sesión terminada"/"Session finished"), completion body and chat/conversation
-identifiers — no answer text, no question text and no secret text.
+fallback "Sesión terminada"/"Session finished"), completion or question body and
+chat/conversation identifiers — no answer text and no secret text.
 
 API assumptions and known limitations: the check script always prints the sentinel
 (`__QC_DONE_<nonce> <exitCode>`) and frames output with a 4 MB payload cap; check/discovery
 has a 15 s timeout; password auth uses the same SwiftNIO-SSH path as direct SSH terminals;
 the demo transport returns the fixed `demo` version without network. Harness connections
-do not use OAuth, push notifications, background execution or relay/handoff rules.
+do not use OAuth, push notifications or persistent background execution: an in-flight
+harness or local turn only keeps running while iOS lets the app's background task stay
+alive, and harness conversations have no relay/handoff rules.
 
 ## Architecture
 
@@ -1437,4 +1467,5 @@ build on the `xcode-27` runner (Xcode 27.1) with `CODE_SIGNING_ALLOWED=NO`.
   request-changes/rebase; demo fixture data lives in memory and resets on
   relaunch; console history stores only command text in UserDefaults (no
   tokens) under `opencode.git.history.v1`.
-- Harness connections: password-only SSH (no key files, no known_hosts verification, host key accepted automatically, no SFTP); the demo connection uses /demo; S5 adds Claude Code config inventory, native sessions and one-shot/resume chat; S6 adds Codex config inventory, native sessions and one-shot/resume chat; S7 adds Antigravity config inventory and one-shot headless stream-json chat on the S6/S7 adapter roadmap (no native sessions list or resume; headless ask_question auto-dismissed); S8 adds Claude Code interactive questions; S9 adds Codex app-server questions (single-select; exec fallback; approvals auto-declined); S10 adds Antigravity ACP questions (ACP form elicitation; approvals auto-rejected; headless ask_question limit; no native session list); tool approvals are not shown (no approval UI; non-question can_use_tool requests are denied automatically); pending questions expire on relaunch; secret answers are masked as •••• and never saved; S11 adds completion notifications only for main-agent full completion (never subagents, intermediate tasks, questions, permissions, compaction, failures, cancels or stops; local chat unchanged; no push/APNs/new entitlements/background modes); S12 adds the harness board with harness conversations and pending questions under Needs you; there are no handoff/relay targets for harnesses and no unread badges for harnesses; no hooks/MCP writes or account/auth reads.
+- Harness connections: password-only SSH (no key files, no known_hosts verification, host key accepted automatically, no SFTP); the demo connection uses /demo; S5 adds Claude Code config inventory, native sessions and one-shot/resume chat; S6 adds Codex config inventory, native sessions and one-shot/resume chat; S7 adds Antigravity config inventory and one-shot headless stream-json chat on the S6/S7 adapter roadmap (no native sessions list or resume; headless ask_question auto-dismissed); S8 adds Claude Code interactive questions; S9 adds Codex app-server questions (single-select; exec fallback; approvals auto-declined); S10 adds Antigravity ACP questions (ACP form elicitation; approvals auto-rejected; headless ask_question limit; no native session list); tool approvals are not shown (no approval UI; non-question can_use_tool requests are denied automatically); pending questions expire on relaunch; secret answers are masked as •••• and never saved; S11 adds completion notifications only for main-agent full completion
+(never subagents, intermediate tasks, questions, permissions, compaction, failures, cancels or stops; local chats notify on completed turns and harnesses add question notices; no push/APNs/new entitlements/background modes); S12 adds the harness board with harness conversations and pending questions under Needs you; there are no handoff/relay targets for harnesses and no unread badges for harnesses; no hooks/MCP writes or account/auth reads.

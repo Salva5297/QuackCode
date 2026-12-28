@@ -82,16 +82,15 @@ in Spanish and English, PNG with no alpha channel.
 
 ## Manual / Xcode / App Store Connect boundary
 
-Linux source tests and the external preflight scanner verify only in-repo
-source, plists, privacy manifest, metadata copy, review notes and audit
-evidence. The following remain manual, **unverified** on Linux and must be done
-by the owner with Xcode and App Store Connect: Xcode 27.1 / iOS 27 SDK build
-and the preflight `--app-bundle` bundle checks (including `codesign`, `otool`,
-frameworks, launch screen, `ENT_USE` and the unused
-`group.com.salva.QuackCode.shared` app-group entitlement risk), iPad testing
-and screenshots, iPhone Duo screenshots from April 2027, App Store Connect
-metadata/URLs/App Privacy answers/age rating/build attachment/export compliance,
-screenshot OCR with `--shots`/`asc --asc-app`, live Apple guidelines and
-`guideline_watch.py`, and the manual VoiceOver/tap-target/UI audit. See
-[`review-audit.md`](review-audit.md) for the complete list and scanner
-limitations.
+Source tests and the external preflight scanner verify only in-repo source,
+plists, privacy manifest, metadata copy, review notes and audit evidence. The
+macOS re-audit of 2026-12-27 built the simulator app with Xcode 27.2, ran the
+preflight with `--app-bundle` and OCR over the device captures, and removed the
+unused `group.com.salva.QuackCode.shared` App Group entitlement (`ENT_USE`).
+Still **manual / unverified** and to be done by the owner with Xcode and App
+Store Connect: signed device build and provisioning, `codesign` entitlements on
+the signed build, iPad testing and screenshots, iPhone Duo screenshots from
+April 2027, App Store Connect metadata/URLs/App Privacy answers/age rating/
+build attachment/export compliance, `asc --asc-app` metadata checks, and the
+manual VoiceOver/tap-target/UI audit. See [`review-audit.md`](review-audit.md)
+for the complete list and scanner limitations.

@@ -480,7 +480,14 @@ final class NotificationSourceTests: XCTestCase {
             "receive(target:",
             "clear(key:",
             "notificationID(forKey:",
-            "notificationID(for source:"
+            "notificationID(for source:",
+            "announceQuestion(",
+            "clearQuestion(",
+            "questionNotificationID(forKey:",
+            "HarnessQuestionAlerts.title(notice)",
+            "HarnessQuestionAlerts.body(notice)",
+            "case .localModel:",
+            "CompletionSource.localModelKey(conversationID: conversationID)"
         ], in: notifier, label: "TurnNotifier.swift")
         XCTAssertFalse(notifier.contains("announce(sessionID:"), "TurnNotifier conserva la API antigua announce(sessionID:)")
 
@@ -553,7 +560,9 @@ final class NotificationSourceTests: XCTestCase {
             "if let sessionID = tab.chatSessionID {",
             "return sessionID",
             "if let conversationID = tab.harnessConversationID {",
-            "return CompletionSource.harnessKey(conversationID: conversationID)"
+            "return CompletionSource.harnessKey(conversationID: conversationID)",
+            "if let conversationID = tab.localChatConversationID {",
+            "return CompletionSource.localModelKey(conversationID: conversationID)"
         ], in: visible, label: "AppModel.visibleNotificationKey")
         let announce = block(
             startingAt: "private func announceTurnEnd(sessionID: String, outcome: TurnOutcome) {",
@@ -603,8 +612,39 @@ final class NotificationSourceTests: XCTestCase {
         assertAbsent(["TurnNotifier"], in: strip, label: "TabStripView.swift")
         let localSession = source("QuackCode/Chat/LocalChatSessionModel.swift")
         let localModel = source("QuackCode/Store/AppModel+Local.swift")
-        assertAbsent(["TurnNotifier", "CompletionNotificationGate"], in: localSession, label: "LocalChatSessionModel.swift")
-        assertAbsent(["TurnNotifier", "CompletionNotificationGate"], in: localModel, label: "AppModel+Local.swift")
+        XCTAssertFalse(localSession.contains("TurnNotifier"), "LocalChatSessionModel no debe usar TurnNotifier")
+        assertContains([
+            "CompletionNotificationGate(",
+            "source: .localModel(conversationID:",
+            "CompletionTurnKey.localModel(",
+            "var onTurnStarted: (() -> Void)?",
+            "var onCompletionNotification: ((CompletionNotificationNotice) -> Void)?",
+            "private(set) var lastCompletionDecision: CompletionNotificationDecision?",
+            "finishCompletionTurn(outcome:",
+            "onCompletionNotification?(notice)",
+            "onTurnStarted?()"
+        ], in: localSession, label: "LocalChatSessionModel.swift")
+        assertContains([
+            "session.onCompletionNotification = { [weak self] notice in",
+            "self?.announceLocalCompletion(notice)",
+            "session.onTurnStarted = { [weak self] in",
+            "self?.clearLocalNotification(conversationID: conversationID)",
+            "func announceLocalCompletion(_ notice: CompletionNotificationNotice) {",
+            "guard notice.decision.shouldNotify else { return }",
+            "TurnNotifier.shared.announce(",
+            "func clearLocalNotification(conversationID: UUID) {",
+            "CompletionSource.localModelKey(conversationID: conversationID)"
+        ], in: localModel, label: "AppModel+Local.swift")
+        assertContains([
+            "func announceHarnessQuestion(_ notice: HarnessQuestionNotice) {",
+            "TurnNotifier.shared.announceQuestion(notice)",
+            "func clearHarnessQuestionNotification(conversationID: UUID) {",
+            "TurnNotifier.shared.clearQuestion(",
+            "session.onQuestionNotification = { [weak self] notice in",
+            "session.onQuestionCleared = { [weak self] in",
+            "session.onTurnEnded = { [weak self] in",
+            "refreshTurnBackgroundTask()"
+        ], in: harness, label: "AppModel+Harness.swift question notifications")
     }
 
     // MARK: - 7. PermissionNotifier delegate, local chat and remote-notification boundaries
@@ -625,8 +665,9 @@ final class NotificationSourceTests: XCTestCase {
 
         let localSession = source("QuackCode/Chat/LocalChatSessionModel.swift")
         let localModel = source("QuackCode/Store/AppModel+Local.swift")
-        assertAbsent(["TurnNotifier", "CompletionNotificationGate"], in: localSession, label: "LocalChatSessionModel.swift")
-        assertAbsent(["TurnNotifier", "CompletionNotificationGate"], in: localModel, label: "AppModel+Local.swift")
+        XCTAssertFalse(localSession.contains("TurnNotifier"), "LocalChatSessionModel no debe usar TurnNotifier")
+        assertContains(["CompletionNotificationGate(", "source: .localModel("], in: localSession, label: "LocalChatSessionModel.swift")
+        assertContains(["TurnNotifier.shared.announce(", "TurnNotifier.shared.clear("], in: localModel, label: "AppModel+Local.swift")
 
         let apsEnvironment = "aps-" + "environment"
         let remoteNotification = "remote-" + "notification"
@@ -648,7 +689,21 @@ final class NotificationSourceTests: XCTestCase {
             try plistWithoutATSExceptions(try gitShow("QuackCode/Info.plist")),
             "Info.plist solo puede añadir las excepciones ATS de Tailscale a 2dbb170"
         )
-        XCTAssertEqual(data("QuackCode/QuackCode.entitlements"), try gitShow("QuackCode/QuackCode.entitlements"), "QuackCode.entitlements debe ser idéntico a 2dbb170")
+        guard let baseEntitlementsData = try? gitShow("QuackCode/QuackCode.entitlements"),
+              let baseEntitlements = (try? PropertyListSerialization.propertyList(from: baseEntitlementsData, format: nil)) as? [String: Any],
+              let currentEntitlements = (try? PropertyListSerialization.propertyList(from: data("QuackCode/QuackCode.entitlements"), format: nil)) as? [String: Any]
+        else {
+            XCTFail("No se pudieron leer los entitlements")
+            return
+        }
+        var expectedEntitlements = baseEntitlements
+        let removed = expectedEntitlements.removeValue(forKey: "com.apple.security.application-groups") as? [String]
+        XCTAssertEqual(removed, ["group.com.salva.QuackCode.shared"], "La base 2dbb170 declara el App Group")
+        XCTAssertEqual(
+            currentEntitlements as NSDictionary,
+            expectedEntitlements as NSDictionary,
+            "QuackCode.entitlements solo puede quitar el App Group sin uso desde 2dbb170"
+        )
 
         let allowed = Set([
             "QuackCode/Support/TurnNotifier.swift",
@@ -745,6 +800,20 @@ final class NotificationSourceTests: XCTestCase {
             "!gate.hasPendingWork"
         ], in: check, label: "SelfCheck notifications block")
         XCTAssertFalse(check.contains("Date()"), "El bloque de autocomprobación no debe usar Date()")
+        let localCheck = block(
+            startingAt: "check(L(\"Notificaciones: chat local y preguntas de arneses\", \"Notifications: local chat and harness questions\"))",
+            in: selfCheck
+        )
+        assertContains([
+            "CompletionSource.localModel(conversationID: conversationID)",
+            "CompletionTurnKey.localModel(",
+            "HarnessQuestionNotice(",
+            "HarnessQuestionAlerts.body(notice)",
+            "HarnessQuestionAlerts.title(notice)",
+            "opencode.turn.question.harness-x",
+            "!failed.shouldNotify"
+        ], in: localCheck, label: "SelfCheck local/question notifications block")
+        XCTAssertFalse(localCheck.contains("Date()"), "El bloque de chat local/preguntas no debe usar Date()")
 
         let selfCheckTests = source("Tests/QuackCodeCoreTests/SelfCheckTests.swift")
         let method = block(startingAt: "func testCompletionNotificationCheckIsPresentAndPasses() {", in: selfCheckTests)
@@ -766,9 +835,11 @@ final class NotificationSourceTests: XCTestCase {
         let topic7 = slice(from: "id: 7,", to: "\n        )", in: help)
         assertContains([
             "agente principal termina el turno completo",
-            "No llega notificación por subagentes, tareas o pasos intermedios, preguntas, permisos, compactación, fallos, cancelaciones ni paradas; los chats locales no avisan.",
+            "No llega notificación por subagentes, tareas o pasos intermedios, permisos, compactación, fallos, cancelaciones ni paradas.",
             "main agent fully finishes the turn",
-            "Subagents, intermediate tasks or steps, questions, permissions, compaction, failures, cancellations and stops never send a completion notification; local chats do not notify.",
+            "Subagents, intermediate tasks or steps, permissions, compaction, failures, cancellations and stops never send a completion notification.",
+            "en OpenCode, en un arnés o en un chat local",
+            "un aviso",
             "Una vez", "Siempre", "Rechazar",
             "Once", "Always", "Reject"
         ], in: topic7, label: "Help topic 7")
@@ -832,8 +903,8 @@ final class NotificationSourceTests: XCTestCase {
 
         let settings = source("QuackCode/Views/SettingsView.swift")
         assertContains([
-            "Cuando el agente principal termina el turno completo con la app en segundo plano o cerrada, llega una notificación con el nombre del chat; al pulsarla se abre esa conversación. No se avisa de subagentes, tareas intermedias, preguntas, permisos, fallos ni paradas; los chats locales no avisan.",
-            "When the main agent fully finishes a turn with the app in the background or closed, a notification arrives with the chat's name; tapping it opens that conversation. Subagents, intermediate tasks, questions, permissions, failures and stops do not notify; local chats do not notify.",
+            "Cuando el agente principal termina el turno completo con la app en segundo plano o cerrada, llega una notificación con el nombre del chat; al pulsarla se abre esa conversación. Vale para los chats de OpenCode, los arneses (Claude Code, Codex y Antigravity) y los chats locales. Si un arnés se queda esperando una respuesta, también llega un aviso. No se avisa de subagentes, tareas intermedias, permisos, fallos ni paradas.",
+            "When the main agent fully finishes a turn with the app in the background or closed, a notification arrives with the chat's name; tapping it opens that conversation. It covers OpenCode chats, harnesses (Claude Code, Codex and Antigravity) and local chats. If a harness is waiting for an answer, a notice arrives too. Subagents, intermediate tasks, permissions, failures and stops do not notify.",
             "model.notifiesTurns",
             "model.setNotifiesTurns($0)",
             "Avisar al terminar el turno",
@@ -881,7 +952,8 @@ final class NotificationSourceTests: XCTestCase {
             "opencode.turn.notifications", "opencode.turn.end.", "harness-<conversationID>",
             "OpenCode", "Claude", "Codex", "Antigravity", "turn/completed",
             "turn.completed", "exit 0", "result", "end_turn", "session/prompt",
-            "SUCCESS", "plain text", "parent_tool_use_id", "local chat unchanged",
+            "SUCCESS", "plain text", "parent_tool_use_id", "local-<conversationID>",
+            "opencode.turn.question.", "Local-model chats notify",
             "no push", "no APNs", "no new entitlements", "no background modes",
             "no answer text", "no secret", "S11"
         ], in: s11Section, label: "README S11 subsection")
@@ -891,7 +963,8 @@ final class NotificationSourceTests: XCTestCase {
             "S5", "S6/S7", "S8", "S9", "S10", "S11",
             "S11 adds completion notifications only for main-agent full completion",
             "never subagents, intermediate tasks, questions, permissions, compaction, failures, cancels or stops",
-            "local chat unchanged", "no push/APNs/new entitlements/background modes"
+            "local chats notify on completed turns and harnesses add question notices",
+            "no push/APNs/new entitlements/background modes"
         ], in: known, label: "README Known limitations")
 
         let docs = source("Docs/harness-and-git-cli.md")

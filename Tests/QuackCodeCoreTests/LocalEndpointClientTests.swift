@@ -405,4 +405,14 @@ final class LocalEndpointClientTests: XCTestCase {
         XCTAssertEqual(LocalChatFailure(endpointError: .malformed), .malformedResponse)
         XCTAssertNil(LocalChatFailure(endpointError: .cancelled))
     }
+
+    func testStreamMappedKeepsCancellationAndMapsOtherFailures() {
+        XCTAssertEqual(LocalEndpointError.streamMapped(CancellationError()), .cancelled)
+        XCTAssertEqual(LocalEndpointError.streamMapped(URLError(.cancelled)), .cancelled)
+        XCTAssertEqual(LocalEndpointError.streamMapped(URLError(.timedOut)), .unreachable)
+        XCTAssertEqual(LocalEndpointError.streamMapped(URLError(.networkConnectionLost)), .unreachable)
+        XCTAssertEqual(LocalEndpointError.streamMapped(LocalEndpointError.unauthorized), .unauthorized)
+        XCTAssertEqual(LocalEndpointError.streamMapped(LocalEndpointError.loading), .loading)
+        XCTAssertEqual(LocalEndpointError.streamMapped(NSError(domain: "test", code: 1)), .malformed)
+    }
 }

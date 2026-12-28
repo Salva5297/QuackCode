@@ -7,7 +7,14 @@ extension AppModel {
     }
 
     func localClient(for endpoint: LocalEndpoint) -> LocalEndpointClient {
-        LocalEndpointClient(endpoint: endpoint, apiKey: localAPIKey(for: endpoint))
+        // Local chat streams through a background session: the answer keeps
+        // arriving while iOS has the app suspended, so the turn finishes and
+        // posts its notification without the app open.
+        LocalEndpointClient(
+            endpoint: endpoint,
+            apiKey: localAPIKey(for: endpoint),
+            transport: LocalChatBackgroundTransport.shared
+        )
     }
 
     private func localModel(for endpoint: LocalEndpoint, id: String) -> LocalModel? {
@@ -255,6 +262,9 @@ extension AppModel {
         guard let conversation = localConversations.first(where: { $0.id == conversationID }) else {
             return
         }
+        // Un aviso o la hoja de servidores locales puede abrir el chat desde
+        // otra sección: la pestaña tiene que quedar a la vista, no solo activa.
+        activeSection = .work
         let resolvedEndpointID = localEndpoints.contains(where: { $0.id == endpointID })
             ? endpointID
             : conversation.endpointID
@@ -317,6 +327,14 @@ extension AppModel {
         session.onTurnEnd = { [weak self] end in
             self?.recordLocalTurnEnd(end)
             self?.scheduleLocalRelays(end)
+            self?.refreshTurnBackgroundTask()
+        }
+        session.onTurnStarted = { [weak self] in
+            self?.clearLocalNotification(conversationID: conversationID)
+            self?.refreshTurnBackgroundTask()
+        }
+        session.onCompletionNotification = { [weak self] notice in
+            self?.announceLocalCompletion(notice)
         }
         localChats[conversationID] = session
 
@@ -326,6 +344,22 @@ extension AppModel {
             }
         }
         return session
+    }
+
+    func announceLocalCompletion(_ notice: CompletionNotificationNotice) {
+        guard notice.decision.shouldNotify else { return }
+        TurnNotifier.shared.announce(
+            decision: notice.decision,
+            title: notice.title,
+            conversationID: notice.conversationID,
+            connectionID: nil
+        )
+    }
+
+    func clearLocalNotification(conversationID: UUID) {
+        TurnNotifier.shared.clear(
+            key: CompletionSource.localModelKey(conversationID: conversationID)
+        )
     }
 
     private func recordLocalTurnEnd(_ end: LocalTurnEnd) {
@@ -354,6 +388,30 @@ extension AppModel {
 
     func stopLocalChat(conversationID: UUID) {
         localChats[conversationID]?.stop()
+    }
+
+    /// Deletes a local conversation and its stored history on the device,
+    /// closing any tab that shows it.
+    func deleteLocalConversation(conversationID: UUID) {
+        if let session = localChats[conversationID] {
+            session.stop()
+            session.onChange = nil
+            session.onTurnEnd = nil
+            session.onTurnStarted = nil
+            session.onCompletionNotification = nil
+        }
+        localChats.removeValue(forKey: conversationID)
+        clearLocalNotification(conversationID: conversationID)
+        localConversations = LocalConversationStore.remove(
+            id: conversationID,
+            from: localConversations
+        )
+        LocalConversationStore.save(localConversations)
+        let tabIDs = tabs.filter { $0.tab.localChatConversationID == conversationID }.map(\.id)
+        for id in tabIDs {
+            closeTab(id)
+        }
+        persist()
     }
 
     func selectLocalModel(conversationID: UUID, endpointID: UUID, modelID: String) {
@@ -412,6 +470,11 @@ extension AppModel {
     }
 
     func cleanupLocalDemo() {
+        for conversation in localConversations
+        where conversation.endpointID == DemoLocalFixtures.demoEndpointID
+            || conversation.id == DemoLocalFixtures.sampleConversationID {
+            clearLocalNotification(conversationID: conversation.id)
+        }
         var endpoints = localEndpoints
         var conversations = localConversations
         LocalDemo.cleanup(endpoints: &endpoints, conversations: &conversations)
@@ -449,6 +512,19 @@ extension AppModel {
     }
 
     // MARK: - Harness board
+
+    /// Removes a local-model or harness conversation listed on the board.
+    /// OpenCode sessions belong to the server and are left untouched.
+    func deleteHarnessBoardItem(_ item: HarnessBoardItem) {
+        switch item.target {
+        case .localChat(let conversationID, _):
+            deleteLocalConversation(conversationID: conversationID)
+        case .harness(let conversationID, _):
+            deleteHarnessConversation(conversationID: conversationID)
+        case .openCode:
+            break
+        }
+    }
 
     func openHarness(_ target: HarnessTarget) {
         switch target {

@@ -188,6 +188,14 @@ final class LocalChatSourceTests: XCTestCase {
         XCTAssertTrue(session.contains("if error == .cancelled {"))
         XCTAssertTrue(session.contains("finalizeCancelled(token: token)"))
         XCTAssertTrue(session.contains("catch is CancellationError"))
+        XCTAssertTrue(
+            session.contains("} catch is CancellationError {\n                self.finalizeCancelled(token: token)"),
+            "Una cancelación de red cierra el turno en vez de dejarlo en curso"
+        )
+        XCTAssertTrue(
+            session.contains("} catch let error as URLError where error.code == .cancelled {\n                // Una cancelación que no viene de `stop()`"),
+            "URLError.cancelled también cierra el turno"
+        )
         XCTAssertTrue(session.contains("(receivedContent && mapped == .endpointUnreachable)"))
         XCTAssertTrue(session.contains("? .streamInterrupted"))
         XCTAssertTrue(session.contains(".completed"))
@@ -349,7 +357,9 @@ final class LocalChatSourceTests: XCTestCase {
         ] {
             XCTAssertTrue(local.contains(signature), "Falta \(signature)")
         }
-        XCTAssertTrue(local.contains("LocalEndpointClient(endpoint: endpoint, apiKey: localAPIKey(for: endpoint))"))
+        XCTAssertTrue(local.contains("LocalEndpointClient("))
+        XCTAssertTrue(local.contains("apiKey: localAPIKey(for: endpoint),"))
+        XCTAssertTrue(local.contains("transport: LocalChatBackgroundTransport.shared"))
         XCTAssertTrue(local.contains("localCatalogs[DemoLocalFixtures.demoEndpointID]"))
         XCTAssertTrue(local.contains("DemoLocalFixtures.models()"))
         XCTAssertTrue(local.contains("func localProbeOutcome(for endpoint: LocalEndpoint) -> LocalProbeOutcome?"))
@@ -357,6 +367,7 @@ final class LocalChatSourceTests: XCTestCase {
         XCTAssertTrue(local.contains("let resolvedEndpointID = localEndpoints.contains(where: { $0.id == endpointID })"))
         XCTAssertTrue(local.contains("await self?.refreshLocalModels(endpointID: resolvedEndpointID)"))
         let open = block(startingAt: "func openLocalChat(conversationID: UUID, endpointID: UUID) {", in: local)
+        XCTAssertTrue(open.contains("activeSection = .work"), "Abrir un chat local lo trae a la sección Sesión")
         let openModel = try! XCTUnwrap(open.range(of: "_ = localChatModel(for: conversationID)"))
         let openRefresh = try! XCTUnwrap(open.range(of: "Task { [weak self] in"))
         XCTAssertLessThan(openModel.lowerBound, openRefresh.lowerBound, "openLocalChat refresca sin bloquear")
@@ -578,10 +589,11 @@ final class LocalChatSourceTests: XCTestCase {
         XCTAssertTrue(transport.contains("bytes(for: request)"))
         XCTAssertTrue(transport.contains("data(for: request)"))
         XCTAssertGreaterThanOrEqual(occurrences(of: "LocalEndpointError.malformed", in: transport), 2)
-        XCTAssertTrue(transport.contains("catch is CancellationError"))
-        XCTAssertTrue(transport.contains("catch let error as URLError where error.code == .cancelled"))
-        XCTAssertTrue(transport.contains("catch let error as URLError"))
-        XCTAssertTrue(transport.contains("LocalEndpointError.unreachable"))
+        XCTAssertTrue(transport.contains("static func streamMapped(_ error: Error) -> LocalEndpointError"))
+        XCTAssertTrue(transport.contains("if error is CancellationError { return .cancelled }"))
+        XCTAssertTrue(transport.contains("return urlError.code == .cancelled ? .cancelled : .unreachable"))
+        XCTAssertTrue(transport.contains("if let local = error as? LocalEndpointError { return local }"))
+        XCTAssertTrue(transport.contains("return .malformed"))
 
         let demo = source("QuackCode/Networking/DemoServer.swift")
         let modelsRoute = try! XCTUnwrap(demo.range(of: "if method == \"GET\", path == \"/v1/models\""))
@@ -620,6 +632,37 @@ final class LocalChatSourceTests: XCTestCase {
             for token in ["print(", "NSLog(", "os_log(", "debugPrint("] {
                 XCTAssertFalse(text.contains(token), "\(file) contiene \(token)")
             }
+        }
+    }
+
+    func testLocalChatBackgroundTransportSource() {
+        let transport = source("QuackCode/Networking/LocalChatBackgroundTransport.swift")
+        for token in [
+            "final class LocalChatBackgroundTransport: NSObject, LocalHTTPTransport, URLSessionDataDelegate",
+            "static let sessionIdentifier = \"com.salva.QuackCode.localchat\"",
+            "URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)",
+            "configuration.sessionSendsLaunchEvents = true",
+            "func stream(_ request: URLRequest) -> AsyncThrowingStream<Data, Error>",
+            "urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data)",
+            "urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?)",
+            "LocalEndpointError.streamMapped(error)",
+            "urlSessionDidFinishEvents(forBackgroundURLSession",
+            "func handleLaunchEvents(identifier: String, completionHandler: @escaping () -> Void)"
+        ] {
+            XCTAssertTrue(transport.contains(token), "Falta \(token) en LocalChatBackgroundTransport.swift")
+        }
+        for token in ["print(", "NSLog(", "os_log(", "debugPrint("] {
+            XCTAssertFalse(transport.contains(token), "LocalChatBackgroundTransport.swift contiene \(token)")
+        }
+
+        let app = source("QuackCode/QuackCodeApp.swift")
+        for token in [
+            "final class QuackCodeAppDelegate: NSObject, UIApplicationDelegate",
+            "handleEventsForBackgroundURLSession identifier: String",
+            "LocalChatBackgroundTransport.shared.handleLaunchEvents(",
+            "@UIApplicationDelegateAdaptor(QuackCodeAppDelegate.self)"
+        ] {
+            XCTAssertTrue(app.contains(token), "Falta \(token) en QuackCodeApp.swift")
         }
     }
 }

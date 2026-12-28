@@ -14,13 +14,24 @@ struct TabStripView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    ForEach(model.tabs) { item in
-                        TabItemView(item: item, isActive: item.id == model.activeTabID, compact: compact)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(model.tabs) { item in
+                            TabItemView(item: item, isActive: item.id == model.activeTabID, compact: compact)
+                                .id(item.id)
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                }
+                // Con muchas pestañas la activa puede quedar fuera del tramo
+                // visible: al abrirla o cambiarla, la tira se desplaza hasta ella.
+                .onChange(of: model.activeTabID, initial: true) { _, id in
+                    guard let id else { return }
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo(id, anchor: .center)
                     }
                 }
-                .padding(.horizontal, 6)
             }
 
             NewTabMenu(

@@ -81,16 +81,8 @@ struct URLSessionLocalTransport: LocalHTTPTransport {
                     }
                     #endif
                     continuation.finish()
-                } catch is CancellationError {
-                    continuation.finish(throwing: LocalEndpointError.cancelled)
-                } catch let error as URLError where error.code == .cancelled {
-                    continuation.finish(throwing: LocalEndpointError.cancelled)
-                } catch is URLError {
-                    continuation.finish(throwing: LocalEndpointError.unreachable)
-                } catch let error as LocalEndpointError {
-                    continuation.finish(throwing: error)
                 } catch {
-                    continuation.finish(throwing: LocalEndpointError.malformed)
+                    continuation.finish(throwing: LocalEndpointError.streamMapped(error))
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -109,6 +101,18 @@ extension LocalEndpointError {
             if text.contains("loading") { return .loading }
         }
         return .http(status)
+    }
+
+    /// Maps a failed stream request to the error local chat understands: a
+    /// cancellation stays cancelled, any other URL failure is unreachable and
+    /// anything else is malformed.
+    static func streamMapped(_ error: Error) -> LocalEndpointError {
+        if error is CancellationError { return .cancelled }
+        if let urlError = error as? URLError {
+            return urlError.code == .cancelled ? .cancelled : .unreachable
+        }
+        if let local = error as? LocalEndpointError { return local }
+        return .malformed
     }
 }
 
