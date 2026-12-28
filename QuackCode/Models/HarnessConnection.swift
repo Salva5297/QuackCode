@@ -1,13 +1,50 @@
 import Foundation
 
+/// Persistent, server-like protocol a CLI harness exposes. QuackCode drives
+/// these over the SSH process's stdin/stdout the same way it talks to the
+/// OpenCode HTTP server; OpenCode offers both, and its harness connections use
+/// ACP while its Servers section keeps using `opencode serve`.
+enum HarnessServerMode: String, Codable, Equatable, CaseIterable, Sendable {
+    case streamJSON
+    case appServer
+    case acp
+    case http
+
+    var displayName: String {
+        switch self {
+        case .streamJSON:
+            return L("stream-json interactivo", "interactive stream-json")
+        case .appServer:
+            return L("app-server JSON-RPC", "app-server JSON-RPC")
+        case .acp:
+            return L("Agent Client Protocol (ACP)", "Agent Client Protocol (ACP)")
+        case .http:
+            return L("servidor HTTP", "HTTP server")
+        }
+    }
+
+    /// Subcommand that starts this server mode, when it is a subcommand
+    /// (`codex app-server`, `agy acp`, `opencode acp`).
+    var subcommand: String? {
+        switch self {
+        case .appServer:
+            return "app-server"
+        case .acp:
+            return "acp"
+        case .streamJSON, .http:
+            return nil
+        }
+    }
+}
+
 extension HarnessKind {
-    static let cliKinds: [HarnessKind] = [.claudeCode, .codex, .antigravity]
+    static let cliKinds: [HarnessKind] = [.claudeCode, .codex, .antigravity, .openCode]
 
     var isCLIKind: Bool {
         switch self {
-        case .claudeCode, .codex, .antigravity:
+        case .claudeCode, .codex, .antigravity, .openCode:
             return true
-        case .openCode, .localModel:
+        case .localModel:
             return false
         }
     }
@@ -35,9 +72,33 @@ extension HarnessKind {
             return "codex"
         case .antigravity:
             return "agy"
-        case .openCode, .localModel:
+        case .openCode:
+            return "opencode"
+        case .localModel:
             return nil
         }
+    }
+
+    /// Server modes this harness offers. The chat uses `serverMode` (the
+    /// first one); every CLI kind here has one so it can be driven as a
+    /// persistent server instead of one-shot commands alone.
+    var serverModes: [HarnessServerMode] {
+        switch self {
+        case .claudeCode:
+            return [.streamJSON]
+        case .codex:
+            return [.appServer]
+        case .antigravity:
+            return [.acp]
+        case .openCode:
+            return [.acp, .http]
+        case .localModel:
+            return []
+        }
+    }
+
+    var serverMode: HarnessServerMode? {
+        serverModes.first
     }
 
     var capabilities: HarnessCapabilities? {
@@ -93,7 +154,24 @@ extension HarnessKind {
                     ".agents/skills"
                 ]
             )
-        case .openCode, .localModel:
+        case .openCode:
+            return HarnessCapabilities(
+                supportsNativeSessions: false,
+                supportsStructuredStream: true,
+                supportsHeadlessPrompt: true,
+                supportsResume: false,
+                supportsQuestions: true,
+                supportsMultiSelectQuestions: true,
+                defaultCommand: "opencode",
+                postures: [.readOnly, .workspaceWrite],
+                configSources: [
+                    "AGENTS.md",
+                    "opencode.json",
+                    ".config/opencode/opencode.json",
+                    ".agents/skills"
+                ]
+            )
+        case .localModel:
             return nil
         }
     }
@@ -206,6 +284,10 @@ struct HarnessConnection: Identifiable, Codable, Equatable, Sendable {
 
     var isCLIKind: Bool {
         kind.isCLIKind
+    }
+
+    var serverMode: HarnessServerMode? {
+        kind.serverMode
     }
 
     var displayName: String {

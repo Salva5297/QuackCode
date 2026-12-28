@@ -82,6 +82,14 @@ enum CompletionTurnKey {
         "antigravity:\(conversationID.uuidString):\(nonce)"
     }
 
+    static func openCodeHarnessACP(conversationID: UUID, sessionID: String, promptID: Int) -> String {
+        "opencodeHarness:\(conversationID.uuidString):\(sessionID):\(promptID)"
+    }
+
+    static func openCodeHarnessHeadless(conversationID: UUID, nonce: String) -> String {
+        "opencodeHarness:\(conversationID.uuidString):\(nonce)"
+    }
+
     static func localModel(conversationID: UUID, turnToken: Int) -> String {
         "local:\(conversationID.uuidString):\(turnToken)"
     }

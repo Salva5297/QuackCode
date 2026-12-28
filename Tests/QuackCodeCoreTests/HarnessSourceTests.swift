@@ -378,8 +378,8 @@ final class HarnessSourceTests: XCTestCase {
             "\"harness.connections.add\"",
             "\"Añadir conexión\"",
             "\"Add connection\"",
-            "\"Sin conexiones CLI. Añade Claude Code, Codex o Antigravity por SSH.\"",
-            "\"No CLI connections. Add Claude Code, Codex or Antigravity over SSH.\"",
+            "\"Sin conexiones CLI. Añade Claude Code, Codex, Antigravity u OpenCode por SSH.\"",
+            "\"No CLI connections. Add Claude Code, Codex, Antigravity or OpenCode over SSH.\"",
             "HarnessConnectionRow(",
             "model.harnessConnections",
             "model.harnessCheckResults[",
@@ -881,7 +881,10 @@ final class HarnessSourceTests: XCTestCase {
                 XCTAssertTrue(topic.contains(token), "Falta \(token) en Help topic \(id)")
             }
         }
-        XCTAssertFalse(help.contains("id: 19,"), "S12 no debe añadir Help topic 19")
+        let topic19 = slice(from: "id: 19,", to: "\n        )", in: help)
+        for token in ["OpenCode como arnés", "OpenCode as a harness", "opencode acp", "opencode run --format json", "opencode serve", "modo servidor"] {
+            XCTAssertTrue(topic19.contains(token), "Falta \(token) en Help topic 19")
+        }
 
         let topic11 = slice(from: "id: 11,", to: "\n        )", in: help)
         for token in [

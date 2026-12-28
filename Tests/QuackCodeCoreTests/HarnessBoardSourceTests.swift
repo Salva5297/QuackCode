@@ -659,7 +659,7 @@ final class HarnessBoardSourceTests: XCTestCase {
         }
         let settings = slice(from: "### Settings", to: "### Modelos locales / Local models", in: readme)
         for token in [
-            "Help topics 14–18", "Servidores Git / Git servers", "Arneses CLI / CLI harnesses",
+            "Help topics 14–19", "Servidores Git / Git servers", "Arneses CLI / CLI harnesses",
             "Nueva conversación / New conversation", "Añadir conexión / Add connection",
             "Conexión de ejemplo / Demo connection"
         ] {

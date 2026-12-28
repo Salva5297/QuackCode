@@ -13,6 +13,8 @@ enum HarnessDemoFixtures {
     static let codexSessionPath = "/demo/.codex/sessions/2026/12/22/rollout-2026-12-22T10-00-00-33333333-3333-4333-8333-333333333333.jsonl"
     static let antigravityConversationID = "55555555-5555-4555-8555-555555555555"
     static let antigravityTextFallback = "Respuesta de ejemplo de Antigravity.\n"
+    static let openCodeSessionID = "66666666-6666-4666-8666-666666666666"
+    static let openCodeTextFallback = "Respuesta de ejemplo de OpenCode.\n"
     static let codexAppServerThreadID = "thr_1"
     static let codexAppServerTurnID = "turn_1"
 
@@ -236,6 +238,82 @@ enum HarnessDemoFixtures {
         return [thread, turnStarted, started, completed, agent, turnCompleted]
     }
 
+    static func openCodeConfigOutput(nonce: String) -> String {
+        let config = jsonLine([
+            "model": "anthropic/claude-sonnet-4-5",
+            "mcp": [
+                "docs": [
+                    "type": "remote",
+                    "url": "https://mcp.example.com/mcp",
+                    "headers": ["Authorization": "Bearer SECRET"]
+                ],
+                "local": [
+                    "type": "local",
+                    "command": ["npx", "-y", "some-mcp"],
+                    "environment": ["TOKEN": "SECRET"]
+                ]
+            ]
+        ])
+        let skill = "---\nname: reviewer\ndescription: Reviews pull requests\n---\nYou review code.\n"
+
+        func record(_ scope: String, _ label: String, _ content: String) -> String {
+            let bytes = content.utf8.count
+            return "CONFIG_FILE \(scope) \(bytes) \(label)\n\(content)\nCONFIG_END \(nonce) \(scope) \(label)"
+        }
+
+        return [
+            "CONFIG_PRESENT project AGENTS.md",
+            record("project", "opencode.json", config),
+            record("project", ".agents/skills/reviewer/SKILL.md", skill)
+        ].joined(separator: "\n")
+    }
+
+    static func openCodeRunLines() -> [String] {
+        let stepStart = jsonLine([
+            "type": "step_start",
+            "sessionID": openCodeSessionID,
+            "part": ["type": "step-start"]
+        ])
+        let textOne = jsonLine([
+            "type": "text",
+            "sessionID": openCodeSessionID,
+            "part": ["type": "text", "text": "Voy "]
+        ])
+        let textTwo = jsonLine([
+            "type": "text",
+            "sessionID": openCodeSessionID,
+            "part": ["type": "text", "text": "a revisar."]
+        ])
+        let tool = jsonLine([
+            "type": "tool_use",
+            "sessionID": openCodeSessionID,
+            "part": [
+                "type": "tool",
+                "callID": "call_1",
+                "tool": "bash",
+                "state": [
+                    "status": "completed",
+                    "input": ["command": "bash -lc ls"]
+                ]
+            ]
+        ])
+        let finish = jsonLine([
+            "type": "step_finish",
+            "sessionID": openCodeSessionID,
+            "part": [
+                "type": "step-finish",
+                "reason": "stop",
+                "tokens": [
+                    "input": 100,
+                    "output": 8,
+                    "reasoning": 0,
+                    "cache": ["read": 0]
+                ]
+            ]
+        ])
+        return [stepStart, textOne, textTwo, tool, finish]
+    }
+
     static func antigravityConfigOutput(nonce: String) -> String {
         let hooks = #"{"linter":{"PreToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"./scripts/check.sh"}]}],"PostToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"./scripts/lint.sh"}]}]}}"#
         let mcp = #"{"mcpServers":{"docs":{"serverUrl":"https://mcp.example.com/mcp","headers":{"Authorization":"Bearer SECRET"}}}}"#
@@ -432,17 +510,33 @@ private final class DemoHarnessProcessHandle: HarnessProcessHandle, @unchecked S
             try handleCodexInitialize(data, fallback: true)
             return
         }
-        if kind == .antigravity, firstLine == "# qc:antigravity-acp" {
-            try handleACPInitialize(data, authRequired: false, unavailable: false)
-            return
+        if kind == .antigravity {
+            if firstLine == "# qc:antigravity-acp" {
+                try handleACPInitialize(data, authRequired: false, unavailable: false)
+                return
+            }
+            if firstLine == "# qc:antigravity-acp-auth-required" {
+                try handleACPInitialize(data, authRequired: true, unavailable: false)
+                return
+            }
+            if firstLine == "# qc:antigravity-acp-unavailable" {
+                try handleACPInitialize(data, authRequired: false, unavailable: true)
+                return
+            }
         }
-        if kind == .antigravity, firstLine == "# qc:antigravity-acp-auth-required" {
-            try handleACPInitialize(data, authRequired: true, unavailable: false)
-            return
-        }
-        if kind == .antigravity, firstLine == "# qc:antigravity-acp-unavailable" {
-            try handleACPInitialize(data, authRequired: false, unavailable: true)
-            return
+        if kind == .openCode {
+            if firstLine == "# qc:opencode-acp" {
+                try handleACPInitialize(data, authRequired: false, unavailable: false)
+                return
+            }
+            if firstLine == "# qc:opencode-acp-auth-required" {
+                try handleACPInitialize(data, authRequired: true, unavailable: false)
+                return
+            }
+            if firstLine == "# qc:opencode-acp-unavailable" {
+                try handleACPInitialize(data, authRequired: false, unavailable: true)
+                return
+            }
         }
         guard kind == .claudeCode, firstLine == "# qc:claude-interactive" else {
             state = .unsupported
@@ -843,7 +937,10 @@ private final class DemoHarnessProcessHandle: HarnessProcessHandle, @unchecked S
             "authMethods": authRequired ? [["id": "login"]] : []
         ]
         if !authRequired {
-            result["agentInfo"] = ["name": "antigravity", "version": "1.5.18"]
+            result["agentInfo"] = [
+                "name": kind == .openCode ? "opencode" : "antigravity",
+                "version": kind == .openCode ? "1.17.7" : "1.5.18"
+            ]
         }
         let response: [String: Any] = [
             "jsonrpc": "2.0",
@@ -900,7 +997,8 @@ private final class DemoHarnessProcessHandle: HarnessProcessHandle, @unchecked S
               let paramsObject = params?.objectValue,
               paramsObject["sessionId"]?.stringValue == acpSessionID,
               let mode = paramsObject["modeId"]?.stringValue,
-              mode == "plan" || mode == "accept-edits"
+              mode == ACPModePolicy.modeID(kind: kind, posture: .readOnly)
+                  || mode == ACPModePolicy.modeID(kind: kind, posture: .workspaceWrite)
         else {
             try failInvalidChannel()
         }
@@ -1286,6 +1384,31 @@ struct DemoHarnessTransport: HarnessCommandTransport {
                     return
                 case "# qc:antigravity-text-fallback":
                     continuation.yield(.output(Data(HarnessDemoFixtures.antigravityTextFallback.utf8)))
+                    continuation.yield(.exited(0))
+                    continuation.finish()
+                    return
+                default:
+                    break
+                }
+            }
+
+            if kind == .openCode {
+                switch firstLine {
+                case "# qc:opencode-config":
+                    let output = HarnessDemoFixtures.openCodeConfigOutput(nonce: request.nonce)
+                    continuation.yield(.output(Data(output.utf8)))
+                    continuation.yield(.exited(0))
+                    continuation.finish()
+                    return
+                case "# qc:opencode-run":
+                    for line in HarnessDemoFixtures.openCodeRunLines() {
+                        continuation.yield(.output(Data((line + "\n").utf8)))
+                    }
+                    continuation.yield(.exited(0))
+                    continuation.finish()
+                    return
+                case "# qc:opencode-text-fallback":
+                    continuation.yield(.output(Data(HarnessDemoFixtures.openCodeTextFallback.utf8)))
                     continuation.yield(.exited(0))
                     continuation.finish()
                     return

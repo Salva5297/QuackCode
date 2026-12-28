@@ -95,6 +95,13 @@ struct HarnessConnectionDetailSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
 
+        if connection.kind == .openCode {
+            Text(model.t(OpenCodeHarness.limitationES, OpenCodeHarness.limitationEN))
+                .font(OCTheme.mono(10))
+                .foregroundStyle(OCTheme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
         if isSupported(connection) {
             configSection(connection)
             if hasNativeSessions(connection) {
@@ -104,7 +111,7 @@ struct HarnessConnectionDetailSheet: View {
     }
 
     private func isSupported(_ connection: HarnessConnection) -> Bool {
-        connection.kind == .claudeCode || connection.kind == .codex || connection.kind == .antigravity
+        connection.kind == .claudeCode || connection.kind == .codex || connection.kind == .antigravity || connection.kind == .openCode
     }
 
     private func hasNativeSessions(_ connection: HarnessConnection) -> Bool {
@@ -125,6 +132,16 @@ struct HarnessConnectionDetailSheet: View {
             Text(connection.directory)
                 .font(OCTheme.mono(10))
                 .foregroundStyle(OCTheme.textMuted)
+
+            if let mode = connection.serverMode {
+                Text(model.t(
+                    "Modo servidor: \(mode.displayName)",
+                    "Server mode: \(mode.displayName)"
+                ))
+                .font(OCTheme.mono(10))
+                .foregroundStyle(OCTheme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+            }
 
             if let version = model.harnessCheckResults[connection.id]?.version ?? connection.lastVersion,
                !version.isEmpty
@@ -330,7 +347,7 @@ struct HarnessConnectionDetailSheet: View {
     }
 
     private func loadIfNeeded() async {
-        guard let connection, connection.kind == .claudeCode || connection.kind == .codex || connection.kind == .antigravity else { return }
+        guard let connection, connection.kind == .claudeCode || connection.kind == .codex || connection.kind == .antigravity || connection.kind == .openCode else { return }
         if (model.harnessConfigItems[connectionID] ?? []).isEmpty {
             loadingConfig = true
             _ = await model.refreshHarnessConfig(connectionID: connectionID)

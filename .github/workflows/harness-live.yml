@@ -1,0 +1,75 @@
+name: Harness live tests
+
+# Installs all four CLI harnesses (Claude Code, Codex, Antigravity and OpenCode)
+# and runs the live harness suite whenever the harness integration changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "QuackCode/Models/Harness*.swift"
+      - "QuackCode/Models/OpenCodeHarness.swift"
+      - "QuackCode/Models/ClaudeHarness.swift"
+      - "QuackCode/Models/CodexHarness.swift"
+      - "QuackCode/Models/CodexAppServer.swift"
+      - "QuackCode/Models/AntigravityHarness.swift"
+      - "QuackCode/Models/ACPClient.swift"
+      - "QuackCode/Models/CompletionNotificationGate.swift"
+      - "QuackCode/Chat/Harness*"
+      - "QuackCode/Store/AppModel+Harness*.swift"
+      - "QuackCode/Support/Harness*"
+      - "QuackCode/Support/TurnNotifier.swift"
+      - "QuackCode/Views/Harness*"
+      - "Tests/QuackCodeCoreTests/Harness*.swift"
+      - "Tests/QuackCodeCoreTests/ACPClientTests.swift"
+      - "Tests/QuackCodeCoreTests/Antigravity*.swift"
+      - "Tests/QuackCodeCoreTests/Claude*.swift"
+      - "Tests/QuackCodeCoreTests/Codex*.swift"
+      - "Docs/scripts/harness-test-env.sh"
+      - "Package.swift"
+      - ".github/workflows/harness-live.yml"
+  pull_request:
+    paths:
+      - "QuackCode/Models/Harness*.swift"
+      - "QuackCode/Models/OpenCodeHarness.swift"
+      - "QuackCode/Models/ClaudeHarness.swift"
+      - "QuackCode/Models/CodexHarness.swift"
+      - "QuackCode/Models/CodexAppServer.swift"
+      - "QuackCode/Models/AntigravityHarness.swift"
+      - "QuackCode/Models/ACPClient.swift"
+      - "QuackCode/Models/CompletionNotificationGate.swift"
+      - "QuackCode/Chat/Harness*"
+      - "QuackCode/Store/AppModel+Harness*.swift"
+      - "QuackCode/Support/Harness*"
+      - "QuackCode/Support/TurnNotifier.swift"
+      - "QuackCode/Views/Harness*"
+      - "Tests/QuackCodeCoreTests/Harness*.swift"
+      - "Tests/QuackCodeCoreTests/ACPClientTests.swift"
+      - "Tests/QuackCodeCoreTests/Antigravity*.swift"
+      - "Tests/QuackCodeCoreTests/Claude*.swift"
+      - "Tests/QuackCodeCoreTests/Codex*.swift"
+      - "Docs/scripts/harness-test-env.sh"
+      - "Package.swift"
+      - ".github/workflows/harness-live.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  harness-live:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache installed harnesses
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/quackcode-harness-env
+          key: harness-env-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Docs/scripts/harness-test-env.sh') }}
+
+      - name: Install all harnesses and run live tests
+        run: Docs/scripts/harness-test-env.sh all

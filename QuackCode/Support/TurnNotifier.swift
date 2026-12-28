@@ -120,10 +120,18 @@ final class TurnNotifier {
         let userInfo: [String: String]
         switch source.kind {
         case .openCode:
-            userInfo = [
-                "turnSessionID": key,
-                "turnKey": key
-            ]
+            if let conversationID, let connectionID {
+                userInfo = [
+                    "turnConversationID": conversationID.uuidString,
+                    "turnConnectionID": connectionID.uuidString,
+                    "turnKey": key
+                ]
+            } else {
+                userInfo = [
+                    "turnSessionID": key,
+                    "turnKey": key
+                ]
+            }
         case .claudeCode, .codex, .antigravity:
             guard let conversationID, let connectionID else { return }
             userInfo = [

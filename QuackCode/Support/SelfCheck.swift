@@ -300,6 +300,35 @@ enum SelfCheck {
                     && text.contains("-p 'hola' --mode plan --output-format stream-json")
                     && AntigravityHarnessCommandBuilder.validatePrompt("--mode auto") == .promptStartsWithDash
             },
+            check(L("OpenCode: configuración, ACP y modo servidor", "OpenCode: config, ACP and server mode")) {
+                let config = #"{"model":"anthropic/claude-sonnet-4-5","mcp":{"docs":{"type":"remote","url":"https://mcp.example.com/mcp","headers":{"Authorization":"Bearer SECRET"}},"local":{"type":"local","command":["npx","-y","some-mcp"],"environment":{"TOKEN":"SECRET"}}}}"#
+                let items = OpenCodeConfigParser.parseConfig(config, label: "opencode.json", scope: "project")
+                let lines = "{\"type\":\"step_start\",\"sessionID\":\"s1\",\"part\":{\"type\":\"step-start\"}}\n"
+                    + "{\"type\":\"text\",\"sessionID\":\"s1\",\"part\":{\"type\":\"text\",\"text\":\"Hola\"}}\n"
+                    + "{\"type\":\"step_finish\",\"sessionID\":\"s1\",\"part\":{\"type\":\"step-finish\",\"reason\":\"stop\",\"tokens\":{\"input\":10,\"output\":2}}}\n"
+                var decoder = OpenCodeStreamDecoder()
+                let events = decoder.consume(Data(lines.utf8))
+                guard let connection = HarnessDemoFixtures.connection(kind: .openCode) else { return false }
+                let script = try? OpenCodeHarnessCommandBuilder.run(prompt: "hola", connection: connection, nonce: "0123456789abcdef").get()
+                let text = script ?? ""
+                let acp = OpenCodeHarnessCommandBuilder.acp(connection: connection, nonce: "0123456789abcdef")
+                return items.contains { $0.category == .mcp && $0.name == "docs" && $0.detail == "http · mcp.example.com" }
+                    && items.contains { $0.category == .mcp && $0.name == "local" && $0.detail == "stdio" }
+                    && items.contains { $0.category == .settings && $0.name == "model" && $0.detail == "anthropic/claude-sonnet-4-5" }
+                    && events.contains { if case .sessionStarted(let id, _) = $0 { return id == "s1" }; return false }
+                    && events.contains { if case .textDelta(let value) = $0 { return value == "Hola" }; return false }
+                    && events.contains { if case .usage(let usage) = $0 { return usage.input == 10 && usage.output == 2 }; return false }
+                    && events.contains { if case .result(_, let id, let isError) = $0 { return id == "s1" && !isError }; return false }
+                    && text.contains("run --format json")
+                    && text.contains("'hola'")
+                    && acp.contains("acp")
+                    && OpenCodeHarnessCommandBuilder.validatePrompt("--peligro") == .promptStartsWithDash
+                    && HarnessKind.openCode.serverModes == [.acp, .http]
+                    && HarnessKind.claudeCode.serverMode == .streamJSON
+                    && HarnessKind.codex.serverMode == .appServer
+                    && HarnessKind.antigravity.serverMode == .acp
+                    && HarnessKind.openCode.serverMode == .acp
+            },
             check(L("Preguntas de Claude: codec y cola", "Claude questions: codec and queue")) {
                 let payload = #"{"type":"control_request","request_id":"r7","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"questions":[{"question":"¿Formato?","header":"Formato","options":[{"label":"Resumen","description":"Breve"},{"label":"Detalle","description":"Completo"}],"multiSelect":false},{"question":"¿Secciones?","header":"Secciones","options":[{"label":"Introducción"},{"label":"Conclusión"}],"multiSelect":true}]}}}"#
                 guard let value = JSONValue.parse(Data(payload.utf8)),
@@ -1061,6 +1090,26 @@ enum SelfCheck {
                 policy.contentChanged()
                 policy.resume()
                 return policy.followsLatest && !policy.hasNewWhilePaused
+            },
+            check(L("Chat: un desplazamiento más allá del final se repara", "Chat: a scroll past the end is repaired")) {
+                let atEnd = ChatScrollMetrics(
+                    contentHeight: 1000,
+                    containerHeight: 500,
+                    contentOffsetY: 500,
+                    topInset: 0,
+                    bottomInset: 0,
+                    visibleMaxY: 1000
+                )
+                let pastEnd = ChatScrollMetrics(
+                    contentHeight: 300,
+                    containerHeight: 500,
+                    contentOffsetY: 500,
+                    topInset: 0,
+                    bottomInset: 0,
+                    visibleMaxY: 1000
+                )
+                return atEnd.isAtBottom && !atEnd.isPastBottom
+                    && pastEnd.isPastBottom && pastEnd.changedSize(from: atEnd)
             },
             check(L("Terminal: frame «attached» con cursor", "Terminal: “attached” frame with cursor")) {
                 let control = PtyControl.parse("""

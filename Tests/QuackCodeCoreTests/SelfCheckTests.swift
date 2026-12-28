@@ -392,6 +392,26 @@ final class SelfCheckTests: XCTestCase {
         }
     }
 
+    func testOpenCodeHarnessCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "OpenCode: configuración, ACP y modo servidor" }?.passed,
+                true,
+                "Falta la comprobación de OpenCode"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "OpenCode: config, ACP and server mode" }?.passed,
+                true,
+                "Missing OpenCode check"
+            )
+        }
+    }
+
     func testAntigravityHarnessCheckIsPresentAndPasses() {
         withLanguage(.spanish) {
             let results = SelfCheck.run()

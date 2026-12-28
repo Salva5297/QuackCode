@@ -56,12 +56,12 @@ final class HarnessConnectionStoreTests: XCTestCase {
         XCTAssertNil(decoded.lastVersion)
 
         let mixed = Data("""
-        [{"id":"\(id.uuidString)","kind":"openCode"},{"id":"\(UUID().uuidString)","kind":"codex"}]
+        [{"id":"\(id.uuidString)","kind":"openCode"},{"id":"\(UUID().uuidString)","kind":"localModel"},{"id":"\(UUID().uuidString)","kind":"codex"}]
         """.utf8)
         defaults.set(mixed, forKey: HarnessConnectionStore.storageKey)
         let loaded = HarnessConnectionStore.load(defaults: defaults)
-        XCTAssertEqual(loaded.count, 1)
-        XCTAssertEqual(loaded.first?.kind, .codex)
+        XCTAssertEqual(loaded.count, 2)
+        XCTAssertEqual(loaded.map(\.kind), [.openCode, .codex])
 
         defaults.set(Data("not json".utf8), forKey: HarnessConnectionStore.storageKey)
         XCTAssertEqual(HarnessConnectionStore.load(defaults: defaults), [])
@@ -141,17 +141,23 @@ final class HarnessConnectionStoreTests: XCTestCase {
             XCTAssertTrue(result.succeeded)
         }
 
-        XCTAssertNil(HarnessDemoFixtures.connection(kind: .openCode))
+        let openCodeDemo = try? XCTUnwrap(HarnessDemoFixtures.connection(kind: .openCode))
+        XCTAssertEqual(openCodeDemo?.kind, .openCode)
+        XCTAssertEqual(openCodeDemo?.command, "opencode")
         XCTAssertNil(HarnessDemoFixtures.connection(kind: .localModel))
-        for kind in [HarnessKind.openCode, HarnessKind.localModel] {
-            let result = HarnessDemoFixtures.checkResult(kind: kind)
-            XCTAssertEqual(result.kind, kind)
-            XCTAssertNil(result.executablePath)
-            XCTAssertNil(result.version)
-            XCTAssertFalse(result.directoryExists)
-            XCTAssertFalse(result.configFound)
-            XCTAssertEqual(result.failure, .commandNotFound)
-            XCTAssertFalse(result.succeeded)
-        }
+        let openCodeCheck = HarnessDemoFixtures.checkResult(kind: .openCode)
+        XCTAssertEqual(openCodeCheck.kind, .openCode)
+        XCTAssertEqual(openCodeCheck.executablePath, "/demo/opencode")
+        XCTAssertEqual(openCodeCheck.version, "demo")
+        XCTAssertNil(openCodeCheck.failure)
+        XCTAssertTrue(openCodeCheck.succeeded)
+        let localResult = HarnessDemoFixtures.checkResult(kind: .localModel)
+        XCTAssertEqual(localResult.kind, .localModel)
+        XCTAssertNil(localResult.executablePath)
+        XCTAssertNil(localResult.version)
+        XCTAssertFalse(localResult.directoryExists)
+        XCTAssertFalse(localResult.configFound)
+        XCTAssertEqual(localResult.failure, .commandNotFound)
+        XCTAssertFalse(localResult.succeeded)
     }
 }

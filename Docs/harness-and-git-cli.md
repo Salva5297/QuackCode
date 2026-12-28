@@ -2031,3 +2031,185 @@ included; roadmap complete (S1–S13).
   Swift files`); review/question/notification checklists recorded with
   pre-existing/accepted-by-design exceptions; S13 threshold left to fresh
   Evaluator; no S14 work included; roadmap complete (S1–S13).
+
+### Sprint 14 — OpenCode harness and CLI server modes (F14)
+
+Scope: keep the existing SSH harness modality for Claude Code, Codex and
+Antigravity and add OpenCode as a fourth CLI harness kind next to them; treat
+every CLI service through the persistent server protocol it exposes (Claude
+Code interactive stream-json, Codex `codex app-server`, Antigravity `agy acp`,
+OpenCode `opencode acp`) while OpenCode keeps its HTTP server modality
+(`opencode serve`) in **Servidores de OpenCode**; add tests that exercise each
+service check and server-mode command/protocol; leave zero build warnings or
+errors.
+
+Frozen decisions implemented:
+
+- `HarnessKind.cliKinds` is `[.claudeCode, .codex, .antigravity, .openCode]`;
+  `.openCode` is a CLI kind with default command `opencode`, capabilities
+  (`supportsNativeSessions: false`, structured stream/headless prompt,
+  questions and multi-select, postures `readOnly`/`workspaceWrite`,
+  configSources `AGENTS.md`, `opencode.json`,
+  `.config/opencode/opencode.json`, `.agents/skills`) and remains the OpenCode
+  server board kind unchanged.
+- `HarnessServerMode` (`streamJSON`, `appServer`, `acp`, `http`) declares each
+  server mode and its subcommand; `HarnessKind.serverModes` maps Claude Code to
+  `[.streamJSON]`, Codex to `[.appServer]`, Antigravity to `[.acp]`, OpenCode
+  to `[.acp, .http]` and Local model to `[]`; `serverMode` is the first one and
+  `HarnessConnection.serverMode` exposes it to the detail sheet and check copy.
+- New pure `QuackCode/Models/OpenCodeHarness.swift` (registered in
+  `coreSources`): `OpenCodeHarnessCommandBuilder` (`acp`, `run --format json`
+  with optional `--model` and quoted prompt, config discovery script),
+  `OpenCodeConfigParser` (`AGENTS.md` presence, `opencode.json`/`jsonc`
+  `model` and `mcp` names/transports only — never headers, environment,
+  tokens or commands — and skills frontmatter, 64 KB/file, 256 KB total,
+  50 skills/root), prompt validation rejecting leading `-`, and
+  `OpenCodeStreamDecoder` for JSON events (`step_start`, `text`, `tool_use`,
+  `step_finish`, `result`, `error`) with plain-text fallback, malformed/empty/
+  exit/cancel handling and completion events.
+- `HarnessStreamDecoderBox` gained `.openCode(OpenCodeStreamDecoder)`.
+- `HarnessChatSessionModel` routes `.openCode` to the ACP server-mode path
+  (`opencode acp`) with `CompletionTurnKey.openCodeHarnessACP` and falls back
+  once to `opencode run --format json` with
+  `CompletionTurnKey.openCodeHarnessHeadless`; ACP questions reuse the shared
+  question card, permissions are rejected automatically, and deferred events
+  dispatch ACP for `.antigravity` and `.openCode`.
+- `AppModel+Harness` accepts `.openCode` in new conversations and config
+  discovery (`OpenCodeHarnessCommandBuilder.config` /
+  `OpenCodeConfigParser.inventory`); native session listing stays
+  Claude/Codex-only. The detail sheet supports OpenCode, shows its limitation
+  note and `Modo servidor / Server mode`, and `HarnessConnectionsSheet` reports
+  the server mode after a successful check. `SettingsView` copy and Help topic
+  19 describe the fourth kind.
+- `TurnNotifier` routes OpenCode harness completions through the harness
+  userInfo (`turnConversationID`/`turnConnectionID`) while OpenCode server
+  sessions keep `turnSessionID`; README, SelfCheck and `SelfCheckTests` mirror
+  the new OpenCode check.
+
+Files created: `QuackCode/Models/OpenCodeHarness.swift`,
+`Tests/QuackCodeCoreTests/HarnessServerModeTests.swift`.
+
+Files modified: `Package.swift`, `QuackCode/Models/HarnessConnection.swift`,
+`QuackCode/Models/CodexHarness.swift`,
+`QuackCode/Models/CompletionNotificationGate.swift`,
+`QuackCode/Support/HarnessDemoFixtures.swift`, `QuackCode/Support/SelfCheck.swift`,
+`QuackCode/Support/TurnNotifier.swift`, `QuackCode/Chat/HarnessChatSessionModel.swift`,
+`QuackCode/Chat/HarnessChatPane.swift`, `QuackCode/Store/AppModel+Harness.swift`,
+`QuackCode/Views/HarnessConnectionDetailSheet.swift`,
+`QuackCode/Views/HarnessConnectionsSheet.swift`, `QuackCode/Views/SettingsView.swift`,
+`QuackCode/Views/HelpSheet.swift`, `README.md`,
+`Tests/QuackCodeCoreTests/HarnessServerModeTests.swift` (new),
+`Tests/QuackCodeCoreTests/SelfCheckTests.swift`,
+`Tests/QuackCodeCoreTests/HarnessConnectionValidationTests.swift`,
+`Tests/QuackCodeCoreTests/HarnessConnectionStoreTests.swift`,
+`Tests/QuackCodeCoreTests/HarnessChatModelTests.swift`,
+`Tests/QuackCodeCoreTests/HarnessQuestionSourceTests.swift`,
+`Tests/QuackCodeCoreTests/HarnessSourceTests.swift`,
+`Tests/QuackCodeCoreTests/HarnessBoardSourceTests.swift`,
+`Tests/QuackCodeCoreTests/CodexQuestionSourceTests.swift`, and this document.
+
+Verification evidence (macOS, Xcode toolchain):
+
+- `swift test`: exit 0, `Executed 1023 tests, with 0 failures` (10 new:
+  `HarnessServerModeTests` 9, `SelfCheckTests.testOpenCodeHarnessCheckIsPresentAndPasses`
+  1). The new suite verifies the check script/parser and validation for all four
+  CLI services, each server-mode command builder (`claude` stream-json,
+  `codex app-server`, `agy acp`, `opencode acp` and OpenCode's `.http` mode),
+  the OpenCode ACP handshake/question/completion demo flow and headless
+  fallback, OpenCode config parsing without secrets, run-script quoting and
+  injection rejection, decoder structured/plain/malformed/error/cancel paths,
+  and the OpenCode harness completion gate keys.
+- `xcodebuild -project QuackCode.xcodeproj -scheme QuackCode -configuration Debug
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath
+  build/DerivedData CODE_SIGNING_ALLOWED=NO build`: `BUILD SUCCEEDED`, 0
+  warnings and 0 errors (clean build verified before final run).
+- Local service checks on the build machine: the check script produced
+  `DIR_OK`, `CMD` and `VERSION` for the installed `claude` (2.1.336) and
+  `opencode` (1.17.7) binaries, and `opencode acp` answered `initialize` with
+  `protocolVersion: 1` and `agentInfo.name: "OpenCode"`; `codex` and `agy` are
+  not installed on this machine, so their live binaries stay unverified and
+  their servers are covered by the command builders/drivers and fixtures.
+
+### Sprint 15 — Harness live test environment (F15)
+
+Scope: create a repeatable environment that installs every harness QuackCode
+drives and tests the real binaries whenever the harness integration changes,
+and keep the build warning-free.
+
+Implemented:
+
+- `Docs/scripts/harness-test-env.sh`: installs Claude Code (official installer),
+  Codex (native platform binary from the npm registry tarball), Antigravity CLI
+  (official installer) and OpenCode (official installer) into an isolated
+  directory (`$QUACKCODE_HARNESS_ENV`, default `~/.cache/quackcode-harness-env`),
+  verifies each `--version`, and runs `swift test` with `PATH` prefixed by the
+  isolated bin directory and `QUACKCODE_LIVE_HARNESSES=1`; supports `install`,
+  `test`, `all`, `clean`, `--force` and Swift test arguments after `--`.
+- `Tests/QuackCodeCoreTests/HarnessLiveTests.swift`: live checks skipped in the
+  normal offline `swift test` run. With `QUACKCODE_LIVE_HARNESSES=1` it verifies
+  for all four CLI kinds that the binary reports its version, the generated
+  check script succeeds and parses (`command -v`, `--version`), each server-mode
+  handshake answers (Claude Code interactive stream-json emits `system/init`;
+  `codex app-server` answers `initialize`; `agy acp` and `opencode acp` answer
+  ACP `initialize` with protocol version 1, keeping stdin open for async server
+  startup), and each configuration-discovery script prints its sentinel and
+  reports `AGENTS.md`. Child processes run with isolated temporary
+  `HOME`/`CODEX_HOME`/`CLAUDE_CONFIG_DIR`/XDG directories, so no user config or
+  API credentials are used.
+- `.github/workflows/harness-live.yml`: triggered on pushes and pull requests
+  that touch harness models, chat/session/store/support/views, harness tests,
+  the script, `Package.swift` or the workflow itself, plus manual dispatch;
+  caches the isolated harness directory and runs
+  `Docs/scripts/harness-test-env.sh all`.
+- README documents the script, the skipped-by-default contract and the workflow.
+
+Verification evidence (macOS, Xcode toolchain):
+
+- `QUACKCODE_HARNESS_ENV=build/harness-env Docs/scripts/harness-test-env.sh
+  install`: installed Claude Code 2.1.352, Codex 0.180.0, Antigravity CLI 1.6.4
+  and OpenCode 2.6.7 in the isolated environment and verified every `--version`.
+- Live suite: `HarnessLiveTests` 4 tests, 0 failures against those four real
+  binaries (versions, check scripts, config scripts and all four server-mode
+  handshakes, including the OpenCode v2 ACP server).
+- `Docs/scripts/harness-test-env.sh test`: exit 0, `Executed 1027 tests, with 0
+  failures` with the four live tests running against the installed binaries
+  (`testEveryHarnessIsInstalledAndReportsItsVersion`,
+  `testCheckScriptSucceedsForEveryInstalledHarness`,
+  `testEveryHarnessAnswersItsServerModeHandshake`,
+  `testConfigDiscoveryScriptsRunForEveryInstalledHarness`).
+- Normal offline `swift test`: exit 0, `Executed 1027 tests, with 4 tests
+  skipped and 0 failures` (the live tests skip unless
+  `QUACKCODE_LIVE_HARNESSES=1`).
+- Clean builds: `swift package clean && swift build --build-tests` → Build
+  complete with 0 warnings and 0 errors; `xcodebuild ... clean build` →
+  `BUILD SUCCEEDED`, 0 warnings and 0 errors.
+
+### Sprint 16 — Review fixes and stronger live checks (F16)
+
+Follow-up review after the live environment was in place:
+
+- Added `ACPModePolicy`: OpenCode ACP uses `plan` for read-only and `build`
+  for workspace edits (OpenCode rejects `accept-edits` with `-32602`, which
+  caused a spurious mode notice on every workspace-write turn); Antigravity
+  keeps `plan` / `accept-edits`. `ACPClientDriver`, the demo ACP fixture and
+  the new tests use the policy.
+- OpenCode configuration discovery now reads `XDG_CONFIG_HOME/opencode` (with
+  `~/.config/opencode` as fallback) and the JSONC parser strips `//` and
+  `/* */` comments outside strings plus trailing commas before `}` or `]`, so
+  a real `opencode.jsonc` parses instead of showing as unreadable.
+- `HarnessLiveTests` now also sends `session/new` after ACP `initialize`
+  (requiring a real `sessionId` from OpenCode and accepting Antigravity's
+  auth-required answer without credentials), checks that the OpenCode config
+  script reads `XDG_CONFIG_HOME`, and the unit suite covers the actual
+  OpenCode v2 `run --format json` event shape with its token usage fields.
+
+Verification evidence (macOS, Xcode toolchain):
+
+- `Docs/scripts/harness-test-env.sh test`: `Executed 1030 tests, with 0
+  failures` (4 live harness tests against Claude Code 2.1.352, Codex 0.180.0,
+  Antigravity CLI 1.6.4 and OpenCode 2.6.7).
+- `swift test` offline: `Executed 1030 tests, with 4 tests skipped and 0
+  failures`.
+- Clean `swift package clean && swift build --build-tests`: Build complete,
+  0 warnings and 0 errors. Clean `xcodebuild ... clean build`: BUILD
+  SUCCEEDED, 0 warnings and 0 errors.

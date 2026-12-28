@@ -1188,6 +1188,7 @@ enum HarnessStreamDecoderBox {
     case claude(ClaudeStreamDecoder)
     case codex(CodexStreamDecoder)
     case antigravity(AntigravityStreamDecoder)
+    case openCode(OpenCodeStreamDecoder)
 
     mutating func consume(_ data: Data) -> [HarnessStreamEvent] {
         switch self {
@@ -1202,6 +1203,10 @@ enum HarnessStreamDecoderBox {
         case .antigravity(var decoder):
             let events = decoder.consume(data)
             self = .antigravity(decoder)
+            return events
+        case .openCode(var decoder):
+            let events = decoder.consume(data)
+            self = .openCode(decoder)
             return events
         }
     }
@@ -1220,6 +1225,10 @@ enum HarnessStreamDecoderBox {
             let events = decoder.finish(exitCode: exitCode, cancelled: cancelled)
             self = .antigravity(decoder)
             return events
+        case .openCode(var decoder):
+            let events = decoder.finish(exitCode: exitCode, cancelled: cancelled)
+            self = .openCode(decoder)
+            return events
         }
     }
 
@@ -1229,7 +1238,7 @@ enum HarnessStreamDecoderBox {
             let writes = decoder.drainPendingControlWrites()
             self = .claude(decoder)
             return writes
-        case .codex, .antigravity:
+        case .codex, .antigravity, .openCode:
             return []
         }
     }
@@ -1247,6 +1256,10 @@ enum HarnessStreamDecoderBox {
         case .antigravity(var decoder):
             let events = decoder.drainCompletionEvents()
             self = .antigravity(decoder)
+            return events
+        case .openCode(var decoder):
+            let events = decoder.drainCompletionEvents()
+            self = .openCode(decoder)
             return events
         }
     }

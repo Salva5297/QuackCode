@@ -96,7 +96,6 @@ final class HarnessConnectionValidationTests: XCTestCase {
     // MARK: - 2. Invalid fields and bilingual messages
 
     func testInvalidFieldsAndBilingualMessages() {
-        assertFailure(validate(kind: .openCode), .unsupportedKind)
         assertFailure(validate(kind: .localModel), .unsupportedKind)
 
         assertFailure(validate(host: ""), .emptyHost)
@@ -180,7 +179,6 @@ final class HarnessConnectionValidationTests: XCTestCase {
         XCTAssertEqual(named.name, "Sample")
         XCTAssertEqual(named.displayName, "Sample")
 
-        assertFailure(validate(kind: .openCode, isDemo: true), .unsupportedKind)
         assertFailure(validate(kind: .localModel, isDemo: true), .unsupportedKind)
     }
 
@@ -205,17 +203,32 @@ final class HarnessConnectionValidationTests: XCTestCase {
             XCTAssertEqual(try JSONDecoder().decode(HarnessKind.self, from: data), kind)
         }
 
-        XCTAssertEqual(HarnessKind.cliKinds, [.claudeCode, .codex, .antigravity])
+        XCTAssertEqual(HarnessKind.cliKinds, [.claudeCode, .codex, .antigravity, .openCode])
         XCTAssertEqual(HarnessKind.openCode.displayName, "OpenCode")
         XCTAssertEqual(HarnessKind.localModel.displayName, "Local model")
         XCTAssertEqual(HarnessKind.claudeCode.displayName, "Claude Code")
         XCTAssertEqual(HarnessKind.codex.displayName, "Codex")
         XCTAssertEqual(HarnessKind.antigravity.displayName, "Antigravity")
-        XCTAssertFalse(HarnessKind.openCode.isCLIKind)
+        XCTAssertTrue(HarnessKind.openCode.isCLIKind)
         XCTAssertFalse(HarnessKind.localModel.isCLIKind)
-        XCTAssertNil(HarnessKind.openCode.defaultCommand)
+        XCTAssertEqual(HarnessKind.openCode.defaultCommand, "opencode")
         XCTAssertNil(HarnessKind.localModel.capabilities)
-        XCTAssertEqual(HarnessKind.openCode.postures, [])
+        XCTAssertEqual(HarnessKind.openCode.postures, [.readOnly, .workspaceWrite])
+        XCTAssertEqual(HarnessKind.localModel.postures, [])
+        XCTAssertEqual(HarnessKind.claudeCode.serverModes, [.streamJSON])
+        XCTAssertEqual(HarnessKind.codex.serverModes, [.appServer])
+        XCTAssertEqual(HarnessKind.antigravity.serverModes, [.acp])
+        XCTAssertEqual(HarnessKind.openCode.serverModes, [.acp, .http])
+        XCTAssertEqual(HarnessKind.localModel.serverModes, [])
+        XCTAssertEqual(HarnessKind.claudeCode.serverMode, .streamJSON)
+        XCTAssertEqual(HarnessKind.codex.serverMode, .appServer)
+        XCTAssertEqual(HarnessKind.antigravity.serverMode, .acp)
+        XCTAssertEqual(HarnessKind.openCode.serverMode, .acp)
+        XCTAssertNil(HarnessKind.localModel.serverMode)
+        XCTAssertEqual(HarnessServerMode.appServer.subcommand, "app-server")
+        XCTAssertEqual(HarnessServerMode.acp.subcommand, "acp")
+        XCTAssertNil(HarnessServerMode.streamJSON.subcommand)
+        XCTAssertNil(HarnessServerMode.http.subcommand)
 
         let claude = try XCTUnwrap(HarnessKind.claudeCode.capabilities)
         XCTAssertTrue(claude.supportsNativeSessions)
@@ -241,6 +254,20 @@ final class HarnessConnectionValidationTests: XCTestCase {
         XCTAssertEqual(codex.defaultCommand, "codex")
         XCTAssertEqual(codex.postures, [.readOnly, .workspaceWrite])
         XCTAssertEqual(codex.configSources, ["AGENTS.md", ".codex/config.toml", ".agents/skills"])
+
+        let openCode = try XCTUnwrap(HarnessKind.openCode.capabilities)
+        XCTAssertFalse(openCode.supportsNativeSessions)
+        XCTAssertTrue(openCode.supportsStructuredStream)
+        XCTAssertTrue(openCode.supportsHeadlessPrompt)
+        XCTAssertFalse(openCode.supportsResume)
+        XCTAssertTrue(openCode.supportsQuestions)
+        XCTAssertTrue(openCode.supportsMultiSelectQuestions)
+        XCTAssertEqual(openCode.defaultCommand, "opencode")
+        XCTAssertEqual(openCode.postures, [.readOnly, .workspaceWrite])
+        XCTAssertEqual(
+            openCode.configSources,
+            ["AGENTS.md", "opencode.json", ".config/opencode/opencode.json", ".agents/skills"]
+        )
 
         let antigravity = try XCTUnwrap(HarnessKind.antigravity.capabilities)
         XCTAssertFalse(antigravity.supportsNativeSessions)

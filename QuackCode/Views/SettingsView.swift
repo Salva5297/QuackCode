@@ -267,8 +267,8 @@ struct SettingsView: View {
                         OCFormSection(title: model.t("Arneses CLI", "CLI harnesses")) {
                             if model.harnessConnections.isEmpty {
                                 Text(model.t(
-                                    "Sin conexiones CLI. Añade Claude Code, Codex o Antigravity por SSH.",
-                                    "No CLI connections. Add Claude Code, Codex or Antigravity over SSH."
+                                    "Sin conexiones CLI. Añade Claude Code, Codex, Antigravity u OpenCode por SSH.",
+                                    "No CLI connections. Add Claude Code, Codex, Antigravity or OpenCode over SSH."
                                 ))
                                 .font(OCTheme.mono(10))
                                 .foregroundStyle(OCTheme.textMuted)

@@ -142,7 +142,9 @@ struct HarnessChatPane: View {
                 ? app.t("Escribe abajo lo que quieres hacer. Codex trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. Codex works on your computer and here you see the answer as it arrives.")
                 : chat.connection?.kind == .antigravity
                     ? app.t("Escribe abajo lo que quieres hacer. Antigravity trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. Antigravity works on your computer and here you see the answer as it arrives.")
-                    : app.t("Escribe abajo lo que quieres hacer. Claude Code trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. Claude Code works on your computer and here you see the answer as it arrives."))
+                    : chat.connection?.kind == .openCode
+                        ? app.t("Escribe abajo lo que quieres hacer. OpenCode trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. OpenCode works on your computer and here you see the answer as it arrives.")
+                        : app.t("Escribe abajo lo que quieres hacer. Claude Code trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. Claude Code works on your computer and here you see the answer as it arrives."))
                 .font(OCTheme.mono(12))
                 .foregroundStyle(OCTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -150,7 +152,9 @@ struct HarnessChatPane: View {
                 ? app.t("Ejemplos: revisa un repositorio, explica un fallo o propone un cambio pequeño.", "Examples: review a repository, explain a failure or propose a small change.")
                 : chat.connection?.kind == .antigravity
                     ? app.t("Ejemplos: revisa un proyecto, explica un fallo o propone un cambio pequeño.", "Examples: review a project, explain a failure or propose a small change.")
-                    : app.t("Ejemplos: revisa un fichero, explica un fallo o propone un cambio pequeño.", "Examples: review a file, explain a failure or propose a small change."))
+                    : chat.connection?.kind == .openCode
+                        ? app.t("Ejemplos: revisa un proyecto, explica un fallo o propone un cambio pequeño.", "Examples: review a project, explain a failure or propose a small change.")
+                        : app.t("Ejemplos: revisa un fichero, explica un fallo o propone un cambio pequeño.", "Examples: review a file, explain a failure or propose a small change."))
                 .font(OCTheme.mono(10))
                 .foregroundStyle(OCTheme.textMuted)
                 .fixedSize(horizontal: false, vertical: true)

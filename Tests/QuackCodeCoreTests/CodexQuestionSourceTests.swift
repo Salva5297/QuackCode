@@ -205,12 +205,18 @@ final class CodexQuestionSourceTests: XCTestCase {
             "supportsQuestions: true",
             "supportsMultiSelectQuestions: false"
         ], in: codexCapabilities, label: "HarnessConnection.codex")
-        let antigravityCapabilities = slice(from: "case .antigravity:", to: "case .openCode, .localModel:", in: capabilities)
+        let antigravityCapabilities = slice(from: "case .antigravity:", to: "case .openCode:", in: capabilities)
         assertContains([
             "supportsQuestions: true",
             "supportsMultiSelectQuestions: true"
         ], in: antigravityCapabilities, label: "HarnessConnection.antigravity")
 
+        let openCodeCapabilities = slice(from: "case .openCode:", to: "case .localModel:", in: capabilities)
+        assertContains([
+            "supportsQuestions: true",
+            "supportsMultiSelectQuestions: true",
+            "defaultCommand: \"opencode\""
+        ], in: openCodeCapabilities, label: "HarnessConnection.openCode")
         let validation = source("Tests/QuackCodeCoreTests/HarnessConnectionValidationTests.swift")
         assertContains([
             "XCTAssertTrue(claude.supportsQuestions)",

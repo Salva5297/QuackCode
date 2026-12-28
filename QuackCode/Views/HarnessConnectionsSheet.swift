@@ -475,6 +475,12 @@ struct HarnessConnectionsSheet: View {
     private func checkSuccessText(_ result: HarnessCheckResult) -> String {
         let version = result.version ?? "demo"
         let path = result.executablePath ?? ""
+        if let mode = result.kind.serverMode {
+            return model.t(
+                "Comprobado: versión \(version) · \(path) · modo servidor: \(mode.displayName)",
+                "Checked: version \(version) · \(path) · server mode: \(mode.displayName)"
+            )
+        }
         return model.t(
             "Comprobado: versión \(version) · \(path)",
             "Checked: version \(version) · \(path)"

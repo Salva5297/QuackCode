@@ -505,7 +505,7 @@ struct ACPClientDriver: Sendable {
         let request = nextRequest()
         expectedResponseID = request.number
         awaitingMethod = "session/set_mode"
-        let mode = connection.posture == .readOnly ? "plan" : "accept-edits"
+        let mode = ACPModePolicy.modeID(kind: connection.kind, posture: connection.posture)
         step.writes.append(
             ACPCodec.encodeRequest(
                 id: request.id,
@@ -900,6 +900,19 @@ struct ACPClientDriver: Sendable {
 
     private func containsAuthRequired(_ text: String) -> Bool {
         text.contains("auth_required")
+    }
+}
+
+/// The mode id each ACP agent understands for the app's postures: OpenCode
+/// exposes `plan` and `build`; Antigravity exposes `plan` and `accept-edits`.
+enum ACPModePolicy {
+    static func modeID(kind: HarnessKind, posture: HarnessPosture) -> String {
+        switch kind {
+        case .openCode:
+            return posture == .readOnly ? "plan" : "build"
+        case .antigravity, .claudeCode, .codex, .localModel:
+            return posture == .readOnly ? "plan" : "accept-edits"
+        }
     }
 }
 

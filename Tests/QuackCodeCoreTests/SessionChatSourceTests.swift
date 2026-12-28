@@ -264,8 +264,12 @@ final class SessionChatSourceTests: XCTestCase {
 
         XCTAssertTrue(pane.contains(".onChange(of: scrollSignature) {"))
         XCTAssertTrue(pane.contains("if scrollPolicy.followsLatest {"))
-        XCTAssertTrue(pane.contains("proxy.scrollTo(\"bottom\", anchor: .bottom)"))
+        XCTAssertTrue(pane.contains("scrollToBottom()"))
         XCTAssertTrue(pane.contains("scrollPolicy.contentChanged()"))
+        XCTAssertTrue(pane.contains(".defaultScrollAnchor(.bottom, for: .initialOffset)"))
+        XCTAssertTrue(pane.contains(".defaultScrollAnchor(.bottom, for: .alignment)"))
+        XCTAssertTrue(pane.contains(".scrollPosition($scrollPosition)"))
+        XCTAssertTrue(pane.contains("if new.isPastBottom, sizeChanged {"))
         XCTAssertFalse(pane.contains(".onSubmit"))
         XCTAssertFalse(pane.contains(".submitLabel(.send)"))
         XCTAssertEqual(occurrences(of: "sendPrompt()", in: pane), 2)

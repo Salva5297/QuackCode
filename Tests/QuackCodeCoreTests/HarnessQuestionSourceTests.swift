@@ -293,9 +293,9 @@ final class HarnessQuestionSourceTests: XCTestCase {
             "supportsQuestions: true",
             "supportsMultiSelectQuestions: true"
         ], in: connection, label: "HarnessConnection.swift")
-        XCTAssertEqual(connection.components(separatedBy: "supportsQuestions: true").count - 1, 3)
+        XCTAssertEqual(connection.components(separatedBy: "supportsQuestions: true").count - 1, 4)
         XCTAssertFalse(connection.contains("supportsQuestions: false"))
-        XCTAssertEqual(connection.components(separatedBy: "supportsMultiSelectQuestions: true").count - 1, 2)
+        XCTAssertEqual(connection.components(separatedBy: "supportsMultiSelectQuestions: true").count - 1, 3)
         XCTAssertTrue(connection.contains("supportsMultiSelectQuestions: false"))
 
         let validationTests = source("Tests/QuackCodeCoreTests/HarnessConnectionValidationTests.swift")

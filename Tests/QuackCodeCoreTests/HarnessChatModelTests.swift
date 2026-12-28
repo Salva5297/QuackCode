@@ -196,8 +196,8 @@ final class HarnessChatModelTests: XCTestCase {
         )
         let nonCLI = HarnessConversation(
             connectionID: connection,
-            kind: .openCode,
-            title: "OpenCode",
+            kind: .localModel,
+            title: "Local",
             updatedAt: Date(timeIntervalSince1970: 30)
         )
         HarnessConversationStore.save([older, newer, nonCLI], defaults: defaults)

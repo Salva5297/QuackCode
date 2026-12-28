@@ -16,6 +16,7 @@ let coreSources = [
     "Models/CodexHarness.swift",
     "Models/CodexAppServer.swift",
     "Models/AntigravityHarness.swift",
+    "Models/OpenCodeHarness.swift",
     "Models/ACPClient.swift",
     "Models/ConnectionSettings.swift",
     "Models/FileModels.swift",

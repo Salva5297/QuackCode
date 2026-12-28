@@ -18,6 +18,9 @@ struct ChatPane: View {
     /// Request to jump to the end (opening, a prompt just sent, the activity
     /// bar or "New steps").
     @State private var scrollRequest = 0
+    /// Where the thread is scrolled to. Edge-based so going to the end never
+    /// depends on a lazy row having been laid out first.
+    @State private var scrollPosition = ScrollPosition(edge: .bottom)
     /// The end of the thread is in view, to follow again once the finger
     /// lets go there.
     @State private var isAtBottom = true
@@ -152,107 +155,131 @@ struct ChatPane: View {
     }
 
     private var transcript: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    if chat.messages.isEmpty && chat.pendingPrompts.isEmpty {
-                        emptyState
-                    }
-
-                    ForEach(chat.transcript.filter { !$0.id.hasPrefix("pending-") }) { message in
-                        ChatMessageRow(message: message, sessionID: chat.sessionID)
-                            .id(message.id)
-                    }
-
-                    ForEach(chat.pendingPrompts) { pending in
-                        pendingPromptRow(pending)
-                            .id("pending-\(pending.id.uuidString)")
-                    }
-
-                    // While the agent works, the thread says so with a
-                    // loading symbol even if nothing has been written yet.
-                    if chat.status.isRunning {
-                        ChatWorkingRow()
-                    }
-
-                    Color.clear
-                        .frame(height: 1)
-                        .id("bottom")
+        ScrollView {
+            // Not lazy: the thread has variable-height Markdown rows, and a
+            // lazy stack's estimated heights made the scroll end up past the
+            // last message after switching tabs, rotating the screen or
+            // folding a step, leaving the viewport empty.
+            VStack(alignment: .leading, spacing: 14) {
+                if chat.messages.isEmpty && chat.pendingPrompts.isEmpty {
+                    emptyState
                 }
-                .padding(14)
-            }
-            .refreshable {
-                await app.reloadChat(chat.sessionID)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .dismissKeyboardOnTap()
-            // A thread shorter than the screen sits at its end, next to the
-            // composer. A longer one opens where the work is: the first
-            // request below takes it to the end.
-            .defaultScrollAnchor(.bottom, for: .alignment)
-            // The bottom anchor also follows the keyboard and any other
-            // container size change while the thread is followed; when the
-            // reader takes over it is removed and the thread stays where
-            // they left it.
-            .defaultScrollAnchor(
-                scrollPolicy.followsLatest ? .bottom : nil,
-                for: .sizeChanges
-            )
-            // A thread shorter than the screen does not bounce: bouncing there
-            // read as the view escaping from the finger.
-            .scrollBounceBehavior(.basedOnSize)
-            // Touching the thread pauses following right away, before the
-            // gesture ends; letting go at the end follows again. Finishing a
-            // scroll further up does not pull the reader back down.
-            .onScrollPhaseChange { oldPhase, phase in
-                switch phase {
-                case .tracking, .interacting:
-                    scrollPolicy.userTouched()
 
-                case .idle:
-                    switch oldPhase {
-                    case .tracking, .interacting, .decelerating:
-                        scrollPolicy.userLetGo(atBottom: isAtBottom)
-                    default:
-                        break
-                    }
+                ForEach(chat.transcript.filter { !$0.id.hasPrefix("pending-") }) { message in
+                    ChatMessageRow(message: message, sessionID: chat.sessionID)
+                        .id(message.id)
+                }
 
+                ForEach(chat.pendingPrompts) { pending in
+                    pendingPromptRow(pending)
+                        .id("pending-\(pending.id.uuidString)")
+                }
+
+                // While the agent works, the thread says so with a
+                // loading symbol even if nothing has been written yet.
+                if chat.status.isRunning {
+                    ChatWorkingRow()
+                }
+            }
+            .padding(14)
+        }
+        .refreshable {
+            await app.reloadChat(chat.sessionID)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .dismissKeyboardOnTap()
+        // A thread shorter than the screen sits at its end, next to the
+        // composer, and a longer one opens where the work is.
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .alignment)
+        // A thread shorter than the screen does not bounce: bouncing there
+        // read as the view escaping from the finger.
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollPosition($scrollPosition)
+        // Touching the thread pauses following right away, before the
+        // gesture ends; letting go at the end follows again. Finishing a
+        // scroll further up does not pull the reader back down.
+        .onScrollPhaseChange { oldPhase, phase in
+            switch phase {
+            case .tracking, .interacting:
+                scrollPolicy.userTouched()
+
+            case .idle:
+                switch oldPhase {
+                case .tracking, .interacting, .decelerating:
+                    scrollPolicy.userLetGo(atBottom: isAtBottom)
                 default:
                     break
                 }
-            }
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentSize.height - geometry.visibleRect.maxY < 8
-            } action: { _, atBottom in
-                isAtBottom = atBottom
-            }
-            .onChange(of: scrollSignature) { _, _ in
-                // Each published change moves the end with it, without any
-                // throttle or animation: the old scroll every 0.12 s and the
-                // 80 pt threshold moved the view in jumps and pulled it
-                // towards the bottom from well above it. While the reader is
-                // further up it does not move, and the new content is
-                // announced with "New steps".
-                if scrollPolicy.followsLatest {
-                    proxy.scrollTo("bottom", anchor: .bottom)
-                } else {
-                    scrollPolicy.contentChanged()
-                }
-            }
-            .onChange(of: scrollRequest, initial: true) { _, _ in
-                // Only an explicit request moves the thread: opening, a prompt
-                // just sent, the activity bar or "New steps". No animation:
-                // with the stream running, an interrupted animation never
-                // lands at the end.
-                guard scrollPolicy.followsLatest else { return }
-                proxy.scrollTo("bottom", anchor: .bottom)
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if scrollPolicy.hasNewWhilePaused {
-                    newStepsButton
-                }
+
+            default:
+                break
             }
         }
+        // A step folding, the activity bar appearing, the keyboard or a
+        // rotation changes the height without the thread changing. If the
+        // old offset is left below the new content the viewport is empty, so
+        // follow the end while paused or bring it back into range when the
+        // content shrinks under a reader who was further up.
+        .onScrollGeometryChange(for: ChatScrollMetrics.self) { geometry in
+            ChatScrollMetrics(
+                contentHeight: geometry.contentSize.height,
+                containerHeight: geometry.containerSize.height,
+                contentOffsetY: geometry.contentOffset.y,
+                topInset: geometry.contentInsets.top,
+                bottomInset: geometry.contentInsets.bottom,
+                visibleMaxY: geometry.visibleRect.maxY
+            )
+        } action: { old, new in
+            scrollGeometryChanged(from: old, to: new)
+        }
+        .onChange(of: scrollSignature) { _, _ in
+            // Each published change moves the end with it, without any
+            // throttle or animation: the old scroll every 0.12 s and the
+            // 80 pt threshold moved the view in jumps and pulled it
+            // towards the bottom from well above it. While the reader is
+            // further up it does not move, and the new content is
+            // announced with "New steps".
+            if scrollPolicy.followsLatest {
+                scrollToBottom()
+            } else {
+                scrollPolicy.contentChanged()
+            }
+        }
+        .onChange(of: scrollRequest, initial: true) { _, _ in
+            // Only an explicit request moves the thread: opening, a prompt
+            // just sent, the activity bar or "New steps". No animation:
+            // with the stream running, an interrupted animation never
+            // lands at the end.
+            guard scrollPolicy.followsLatest else { return }
+            scrollToBottom()
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if scrollPolicy.hasNewWhilePaused {
+                newStepsButton
+            }
+        }
+    }
+
+    /// Keeps the end in view while following and repairs an offset left past
+    /// the content when the thread or the screen changes height. A user's
+    /// bounce at the end changes only the offset, not the sizes, so it is not
+    /// interrupted.
+    private func scrollGeometryChanged(from old: ChatScrollMetrics, to new: ChatScrollMetrics) {
+        isAtBottom = new.isAtBottom
+        let sizeChanged = new.changedSize(from: old)
+
+        if new.isPastBottom, sizeChanged {
+            scrollToBottom()
+            return
+        }
+
+        guard scrollPolicy.followsLatest, sizeChanged else { return }
+        scrollToBottom()
+    }
+
+    private func scrollToBottom() {
+        scrollPosition.scrollTo(edge: .bottom)
     }
 
     /// Follows the end again and jumps there once: tapping the activity bar

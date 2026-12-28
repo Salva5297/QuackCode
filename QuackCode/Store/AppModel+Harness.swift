@@ -162,7 +162,7 @@ extension AppModel {
     @discardableResult
     func newHarnessConversation(connectionID: UUID) -> UUID? {
         guard let connection = harnessConnections.first(where: { $0.id == connectionID }),
-              connection.kind == .claudeCode || connection.kind == .codex || connection.kind == .antigravity
+              connection.kind == .claudeCode || connection.kind == .codex || connection.kind == .antigravity || connection.kind == .openCode
         else {
             return nil
         }
@@ -398,7 +398,7 @@ extension AppModel {
         guard let connection = harnessConnections.first(where: { $0.id == connectionID }) else {
             return []
         }
-        guard connection.kind == .claudeCode || connection.kind == .codex || connection.kind == .antigravity else {
+        guard connection.kind == .claudeCode || connection.kind == .codex || connection.kind == .antigravity || connection.kind == .openCode else {
             harnessDetailErrors[connectionID] = .unsupportedKind
             return []
         }
@@ -411,6 +411,9 @@ extension AppModel {
         } else if connection.kind == .codex {
             script = CodexHarnessCommandBuilder.config(directory: connection.directory, nonce: nonce)
             timeout = CodexHarnessCommandBuilder.configTimeout
+        } else if connection.kind == .openCode {
+            script = OpenCodeHarnessCommandBuilder.config(directory: connection.directory, nonce: nonce)
+            timeout = OpenCodeHarnessCommandBuilder.configTimeout
         } else {
             script = AntigravityHarnessCommandBuilder.config(directory: connection.directory, nonce: nonce)
             timeout = AntigravityHarnessCommandBuilder.configTimeout
@@ -436,6 +439,8 @@ extension AppModel {
                 items = ClaudeConfigParser.inventory(output: output, nonce: nonce)
             } else if connection.kind == .codex {
                 items = CodexConfigParser.inventory(output: output, nonce: nonce)
+            } else if connection.kind == .openCode {
+                items = OpenCodeConfigParser.inventory(output: output, nonce: nonce)
             } else {
                 items = AntigravityConfigParser.inventory(output: output, nonce: nonce)
             }

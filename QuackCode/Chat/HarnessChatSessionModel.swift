@@ -98,7 +98,7 @@ final class HarnessChatSessionModel: ObservableObject {
             failure = .missingConnection
             return
         }
-        guard connection.kind == .claudeCode || connection.kind == .codex || connection.kind == .antigravity else {
+        guard connection.kind == .claudeCode || connection.kind == .codex || connection.kind == .antigravity || connection.kind == .openCode else {
             failure = .unsupportedKind
             return
         }
@@ -123,6 +123,16 @@ final class HarnessChatSessionModel: ObservableObject {
                 fallbackScript = value
                 interactiveScript = CodexHarnessCommandBuilder.appServer(connection: connection, nonce: nonce)
                 script = interactiveScript ?? ""
+            case .failure:
+                failure = .invalidPrompt
+                return
+            }
+        } else if connection.kind == .openCode {
+            interactiveScript = OpenCodeHarnessCommandBuilder.acp(connection: connection, nonce: nonce)
+            switch OpenCodeHarnessCommandBuilder.run(prompt: prompt, connection: connection, nonce: nonce) {
+            case .success(let value):
+                fallbackScript = value
+                script = value
             case .failure:
                 failure = .invalidPrompt
                 return
@@ -185,7 +195,7 @@ final class HarnessChatSessionModel: ObservableObject {
                 )
                 return
             }
-            if connection.kind == .antigravity {
+            if connection.kind == .antigravity || connection.kind == .openCode {
                 await self.runAntigravityACP(
                     prompt: prompt,
                     connection: connection,
@@ -200,6 +210,8 @@ final class HarnessChatSessionModel: ObservableObject {
             var decoder: HarnessStreamDecoderBox
             if connection.kind == .codex {
                 decoder = .codex(CodexStreamDecoder())
+            } else if connection.kind == .openCode {
+                decoder = .openCode(OpenCodeStreamDecoder())
             } else {
                 decoder = .antigravity(AntigravityStreamDecoder())
             }
@@ -359,11 +371,20 @@ final class HarnessChatSessionModel: ObservableObject {
         else {
             return
         }
-        let key = CompletionTurnKey.antigravityACP(
-            conversationID: engine.conversation.id,
-            sessionID: sessionID,
-            promptID: token
-        )
+        let key: String
+        if engine.conversation.kind == .openCode {
+            key = CompletionTurnKey.openCodeHarnessACP(
+                conversationID: engine.conversation.id,
+                sessionID: sessionID,
+                promptID: token
+            )
+        } else {
+            key = CompletionTurnKey.antigravityACP(
+                conversationID: engine.conversation.id,
+                sessionID: sessionID,
+                promptID: token
+            )
+        }
         if completionTurnKey != key {
             startCompletionTurn(turnKey: key, token: token)
         }
@@ -782,13 +803,23 @@ final class HarnessChatSessionModel: ObservableObject {
             sync()
             onChange?(engine.conversation)
             if let fallbackConnection, let fallbackScript {
-                runAntigravityHeadlessFallback(
-                    connection: fallbackConnection,
-                    fallbackScript: fallbackScript,
-                    nonce: fallbackNonce,
-                    password: fallbackPassword,
-                    token: token
-                )
+                if fallbackConnection.kind == .openCode {
+                    runOpenCodeHeadlessFallback(
+                        connection: fallbackConnection,
+                        fallbackScript: fallbackScript,
+                        nonce: fallbackNonce,
+                        password: fallbackPassword,
+                        token: token
+                    )
+                } else {
+                    runAntigravityHeadlessFallback(
+                        connection: fallbackConnection,
+                        fallbackScript: fallbackScript,
+                        nonce: fallbackNonce,
+                        password: fallbackPassword,
+                        token: token
+                    )
+                }
             } else {
                 finishTerminal(engine.fail(.connectionClosed, now: Date()), token: token)
             }
@@ -1260,11 +1291,101 @@ final class HarnessChatSessionModel: ObservableObject {
         }
     }
 
+    private func runOpenCodeHeadlessFallback(
+        connection: HarnessConnection,
+        fallbackScript: String,
+        nonce: String,
+        password: String,
+        token: Int
+    ) {
+        guard token == turnToken else { return }
+        startCompletionTurn(
+            turnKey: CompletionTurnKey.openCodeHarnessHeadless(
+                conversationID: engine.conversation.id,
+                nonce: nonce
+            ),
+            token: token
+        )
+        streamTask?.cancel()
+        streamTask = Task { [weak self] in
+            guard let self else { return }
+            let request = HarnessCommandRequest(
+                profile: connection.sshProfile,
+                script: fallbackScript,
+                nonce: nonce,
+                password: connection.isDemo ? "" : password,
+                timeout: nil,
+                streaming: true
+            )
+            let transport = transportProvider(connection)
+            var decoder: HarnessStreamDecoderBox = .openCode(OpenCodeStreamDecoder())
+            var exitCode: Int?
+            do {
+                for try await event in transport.run(request: request) {
+                    if Task.isCancelled || self.turnToken != token || !self.engine.isRunning {
+                        return
+                    }
+                    switch event {
+                    case .output(let data):
+                        let previousQuestions = self.engine.pendingQuestionBatches
+                        let events = decoder.consume(data)
+                        self.applyFallbackEvents(events, decoder: &decoder)
+                        self.syncQuestionCompletionSignals(previous: previousQuestions, token: token)
+                        self.feedCompletionEvents(decoder.drainCompletionEvents(), token: token)
+                        self.sync()
+                    case .exited(let code):
+                        exitCode = code
+                    case .missingSentinel:
+                        let previousQuestions = self.engine.pendingQuestionBatches
+                        let events = decoder.finish(exitCode: nil)
+                        self.applyFallbackEvents(events, decoder: &decoder)
+                        self.syncQuestionCompletionSignals(previous: previousQuestions, token: token)
+                        self.feedCompletionEvents(decoder.drainCompletionEvents(), token: token)
+                        self.finishTerminal(self.engine.fail(.missingSentinel, now: Date()), token: token)
+                        return
+                    }
+                }
+                if Task.isCancelled || self.turnToken != token || !self.engine.isRunning {
+                    return
+                }
+                guard let exitCode else {
+                    self.finishTerminal(self.engine.fail(.missingSentinel, now: Date()), token: token)
+                    return
+                }
+                let previousQuestions = self.engine.pendingQuestionBatches
+                let events = decoder.finish(exitCode: exitCode)
+                self.applyFallbackEvents(events, decoder: &decoder)
+                self.syncQuestionCompletionSignals(previous: previousQuestions, token: token)
+                self.feedCompletionEvents(decoder.drainCompletionEvents(), token: token)
+                let didFinish = self.engine.finish(exitCode: exitCode, now: Date())
+                self.finishTerminal(didFinish, token: token)
+            } catch is CancellationError {
+                return
+            } catch let error as HarnessRunError {
+                if Task.isCancelled || self.turnToken != token { return }
+                if error == .cancelled {
+                    self.finishTerminal(self.engine.cancel(now: Date()), token: token)
+                } else {
+                    self.finishTerminal(
+                        self.engine.fail(HarnessChatFailure.from(error), now: Date()),
+                        token: token
+                    )
+                }
+            } catch {
+                if Task.isCancelled || self.turnToken != token { return }
+                self.finishTerminal(
+                    self.engine.fail(.streamFailed(error.localizedDescription), now: Date()),
+                    token: token
+                )
+            }
+        }
+    }
+
     private func processDeferredQuestionEvents(_ events: [HarnessProcessEvent], token: Int) {
         for event in events {
             if connection?.kind == .codex {
                 processCodexAppServerEvent(event, token: token)
-            } else if connection?.kind == .antigravity {
+            } else if connection?.kind == .antigravity || connection?.kind == .openCode {
                 processAntigravityACPEvent(event, token: token)
             } else {
                 processInteractiveEvent(event, token: token)

@@ -1,4 +1,48 @@
+import CoreGraphics
 import Foundation
+
+/// What the scroll view's geometry says about the end of the thread.
+///
+/// The thread can change height without the scroll view moving its offset:
+/// a step folds, the window rotates, the activity bar appears or the answer
+/// is parsed into Markdown. When the content becomes shorter, the old offset
+/// can leave the viewport below the thread, an empty area where the text has
+/// disappeared. These rules are pure so they can be tested apart from the
+/// scroll view.
+struct ChatScrollMetrics: Equatable {
+    let contentHeight: CGFloat
+    let containerHeight: CGFloat
+    let contentOffsetY: CGFloat
+    let topInset: CGFloat
+    let bottomInset: CGFloat
+    let visibleMaxY: CGFloat
+
+    /// The furthest the scroll view can be offset towards the end. This is
+    /// the scroll view's own offset, with its safe-area insets, so a thread
+    /// shorter than the viewport sits at its top inset instead of below it.
+    var maxContentOffsetY: CGFloat {
+        max(-topInset, contentHeight + bottomInset - containerHeight)
+    }
+
+    /// The viewport is scrolled beyond the end of the thread: the content
+    /// shrank (or was laid out again) and the offset was left where it was.
+    var isPastBottom: Bool {
+        contentOffsetY > maxContentOffsetY + 1
+    }
+
+    /// The end of the thread is in view. Content shorter than the viewport is
+    /// at its end too, even when its visible rectangle is taller than it.
+    var isAtBottom: Bool {
+        contentHeight - visibleMaxY < 8
+    }
+
+    /// Whether the content or the container changed height, which can move
+    /// the end without changing the thread itself.
+    func changedSize(from old: ChatScrollMetrics) -> Bool {
+        abs(old.contentHeight - contentHeight) > 0.5
+            || abs(old.containerHeight - containerHeight) > 0.5
+    }
+}
 
 /// Who owns the end of the thread: the app while it follows the newest
 /// content, the reader as soon as they touch the thread to read further up.
