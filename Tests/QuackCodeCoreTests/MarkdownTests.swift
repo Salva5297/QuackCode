@@ -80,4 +80,122 @@ final class MarkdownBlockTests: XCTestCase {
         XCTAssertTrue(MarkdownBlock.parse("").isEmpty)
         XCTAssertTrue(MarkdownBlock.parse("\n\n").isEmpty)
     }
+
+    func testTableKeepsHeaderAlignmentsAndRows() {
+        let blocks = MarkdownBlock.parse("""
+        Antes
+
+        | Nombre | Estado | Nota |
+        | :--- | :---: | ---: |
+        | Uno | listo | 10 |
+        | Dos | `a | b` | 20 |
+        """)
+        XCTAssertEqual(blocks.count, 2)
+        XCTAssertEqual(blocks[1], .table(MarkdownTable(
+            header: ["Nombre", "Estado", "Nota"],
+            alignments: [.leading, .center, .trailing],
+            rows: [
+                ["Uno", "listo", "10"],
+                ["Dos", "`a | b`", "20"]
+            ]
+        )))
+    }
+
+    func testTableWithoutOuterPipesAndEscapedPipe() {
+        let blocks = MarkdownBlock.parse("""
+        a | b
+        --- | ---
+        x \\| y | z
+        """)
+        XCTAssertEqual(blocks, [.table(MarkdownTable(
+            header: ["a", "b"],
+            alignments: [.leading, .leading],
+            rows: [["x | y", "z"]]
+        ))])
+    }
+
+    func testTableRowsAreTrimmedAndPaddedToTheHeader() {
+        let blocks = MarkdownBlock.parse("""
+        | a | b | c |
+        | --- | --- | --- |
+        | 1 | 2 | 3 | 4 |
+        | 5 |
+        """)
+        XCTAssertEqual(blocks, [.table(MarkdownTable(
+            header: ["a", "b", "c"],
+            alignments: [.leading, .leading, .leading],
+            rows: [
+                ["1", "2", "3"],
+                ["5", "", ""]
+            ]
+        ))])
+    }
+
+    func testPipesWithoutDelimiterRowStayAParagraph() {
+        let blocks = MarkdownBlock.parse("a | b\nc | d")
+        XCTAssertEqual(blocks, [.paragraph("a | b c | d")])
+    }
+
+    func testTableEndsAtBlankLineAndAllowsLaterBlocks() {
+        let blocks = MarkdownBlock.parse("""
+        | a | b |
+        | --- | --- |
+        | 1 | 2 |
+
+        Después
+        """)
+        XCTAssertEqual(blocks, [
+            .table(MarkdownTable(
+                header: ["a", "b"],
+                alignments: [.leading, .leading],
+                rows: [["1", "2"]]
+            )),
+            .paragraph("Después")
+        ])
+    }
+
+    func testTaskListItems() {
+        let blocks = MarkdownBlock.parse("- [ ] pendiente\n- [x] hecho\n- [X] también")
+        XCTAssertEqual(blocks, [
+            .taskItem(0, false, "pendiente"),
+            .taskItem(0, true, "hecho"),
+            .taskItem(0, true, "también")
+        ])
+    }
+
+    func testLongerFenceKeepsInnerFence() {
+        let blocks = MarkdownBlock.parse("""
+        ````md
+        ```swift
+        let x = 1
+        ```
+        ````
+        """)
+        XCTAssertEqual(blocks, [
+            .code("md", "```swift\nlet x = 1\n```")
+        ])
+    }
+
+    func testFenceLanguageTakesTheFirstWord() {
+        let blocks = MarkdownBlock.parse("```swift title=\"Demo\"\nlet x = 1\n```")
+        XCTAssertEqual(blocks, [.code("swift", "let x = 1")])
+    }
+
+    func testConsecutiveQuoteLinesMerge() {
+        let blocks = MarkdownBlock.parse("> uno\n> dos\n> tres")
+        XCTAssertEqual(blocks, [.quote("uno\ndos\ntres")])
+    }
+
+    func testIndentedContinuationJoinsTheListItem() {
+        let blocks = MarkdownBlock.parse("- uno\n  sigue aquí\n1. paso\n   con detalle")
+        XCTAssertEqual(blocks, [
+            .bullet(0, "uno sigue aquí"),
+            .numbered(0, "1.", "paso con detalle")
+        ])
+    }
+
+    func testHardBreakInsideParagraph() {
+        let blocks = MarkdownBlock.parse("uno  \ndos\\\ntres")
+        XCTAssertEqual(blocks, [.paragraph("uno\ndos\ntres")])
+    }
 }

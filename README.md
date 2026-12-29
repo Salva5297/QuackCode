@@ -451,7 +451,8 @@ Each chat tab is an OpenCode session.
   panel framed in the accent colour with its **Answer** label on top and no
   vertical rule on the left; the foldable reasoning, tool and shell steps keep
   their own compact format. The answer is **always** interpreted as Markdown —headings,
-  lists, quotes and highlighted code blocks—, like the preview of a file: while
+  lists and task lists, quotes, tables with the delimiter's alignment, and
+  highlighted code blocks—, like the preview of a file: while
   the agent writes it is split a moment after the last change, and at once when
   the turn closes. A text block carried by a tool or system row follows the same
   rule: it is drawn as an expanded answer block outside the foldable steps;

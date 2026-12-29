@@ -18,6 +18,26 @@ final class SelfCheckTests: XCTestCase {
         XCTAssertEqual(Set(ids).count, ids.count)
     }
 
+    func testMarkdownCheckIsPresentAndPasses() {
+        withLanguage(.spanish) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Markdown: títulos, listas y código" }?.passed,
+                true,
+                "Falta la comprobación de Markdown"
+            )
+        }
+
+        withLanguage(.english) {
+            let results = SelfCheck.run()
+            XCTAssertEqual(
+                results.first { $0.name == "Markdown: headings, lists and code" }?.passed,
+                true,
+                "Missing Markdown check"
+            )
+        }
+    }
+
     func testComposerPolicyCheckIsPresentAndPasses() {
         withLanguage(.spanish) {
             let results = SelfCheck.run()

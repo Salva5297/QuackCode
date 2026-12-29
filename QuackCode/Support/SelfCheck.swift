@@ -1253,10 +1253,22 @@ enum SelfCheck {
                 let x = 1
                 ```
                 """)
+                let table = MarkdownBlock.parse("""
+                | Nombre | Estado |
+                | :--- | ---: |
+                | Uno | listo |
+                """)
+                let hasTable = table.count == 1
+                    && table.first == .table(MarkdownTable(
+                        header: ["Nombre", "Estado"],
+                        alignments: [.leading, .trailing],
+                        rows: [["Uno", "listo"]]
+                    ))
                 return blocks.count == 4
                     && blocks.first == .heading(1, "Título")
                     && blocks[1] == .bullet(0, "uno")
                     && blocks[3] == .code("swift", "let x = 1")
+                    && hasTable
             },
             check(L("Tablero de arneses: presencia y orden", "Harness board: presence and order")) {
                 let open = OpenCodeBoardInput(

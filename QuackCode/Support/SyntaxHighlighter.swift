@@ -352,7 +352,7 @@ enum SyntaxHighlighter {
                 blockComments: true
             )
 
-        case "js", "jsx", "ts", "tsx", "mjs", "cjs":
+        case "js", "jsx", "ts", "tsx", "mjs", "cjs", "javascript", "typescript", "node":
             return Language(
                 keywords: ["const", "let", "var", "function", "return", "if", "else", "for", "while",
                            "switch", "case", "default", "class", "extends", "new", "import", "export",
@@ -362,7 +362,7 @@ enum SyntaxHighlighter {
                 blockComments: true
             )
 
-        case "py", "pyw":
+        case "py", "pyw", "python", "python3":
             return Language(
                 keywords: ["def", "class", "import", "from", "return", "if", "elif", "else", "for",
                            "while", "try", "except", "finally", "with", "as", "pass", "lambda",
@@ -372,7 +372,7 @@ enum SyntaxHighlighter {
                 stringDelimiters: ["\"", "'"]
             )
 
-        case "rs":
+        case "rs", "rust":
             return Language(
                 keywords: ["fn", "let", "mut", "pub", "use", "mod", "struct", "enum", "impl", "trait",
                            "match", "if", "else", "return", "for", "while", "loop", "true", "false",
@@ -382,7 +382,7 @@ enum SyntaxHighlighter {
                 blockComments: true
             )
 
-        case "go":
+        case "go", "golang":
             return Language(
                 keywords: ["func", "var", "const", "type", "struct", "interface", "package", "import",
                            "return", "if", "else", "for", "range", "go", "defer", "chan", "map",
@@ -391,7 +391,7 @@ enum SyntaxHighlighter {
                 blockComments: true
             )
 
-        case "sh", "bash", "zsh", "bashrc", "zshrc", "profile":
+        case "sh", "bash", "zsh", "bashrc", "zshrc", "profile", "shell":
             return Language(
                 keywords: ["if", "then", "else", "elif", "fi", "for", "do", "done", "case", "esac",
                            "function", "echo", "export", "local", "return", "true", "false",
@@ -407,27 +407,27 @@ enum SyntaxHighlighter {
                 stringDelimiters: ["\"", "'"]
             )
 
-        case "yml", "yaml", "toml":
+        case "yml", "yaml", "toml", "ini", "dockerfile", "makefile", "mk":
             return Language(
                 keywords: ["true", "false", "null"],
                 lineComments: ["#"],
                 stringDelimiters: ["\"", "'"]
             )
 
-        case "html", "htm", "xml", "svg", "plist":
+        case "html", "htm", "xml", "svg", "plist", "xhtml", "vue", "svelte":
             return Language(
                 lineComments: ["<!--"],
                 stringDelimiters: ["\"", "'"]
             )
 
-        case "css", "scss", "less":
+        case "css", "scss", "sass", "less":
             return Language(
                 lineComments: [],
                 blockComments: true,
                 stringDelimiters: ["\"", "'"]
             )
 
-        case "sql":
+        case "sql", "mysql", "postgresql", "postgres", "sqlite":
             return Language(
                 keywords: ["select", "from", "where", "insert", "into", "values", "update", "set",
                            "delete", "create", "table", "drop", "alter", "join", "left", "right",
@@ -438,7 +438,8 @@ enum SyntaxHighlighter {
                 stringDelimiters: ["\"", "'"]
             )
 
-        case "c", "h", "m", "cpp", "cc", "hpp", "java", "kt", "kts", "cs", "php":
+        case "c", "h", "m", "mm", "cpp", "cxx", "cc", "hpp", "c++", "objc", "objective-c",
+             "java", "kt", "kts", "kotlin", "cs", "csharp", "php":
             return Language(
                 keywords: ["if", "else", "for", "while", "switch", "case", "default", "return",
                            "break", "continue", "class", "struct", "enum", "interface", "public",
@@ -450,7 +451,7 @@ enum SyntaxHighlighter {
                 blockComments: true
             )
 
-        case "rb":
+        case "rb", "ruby":
             return Language(
                 keywords: ["def", "class", "module", "if", "elsif", "else", "end", "do", "return",
                            "while", "for", "begin", "rescue", "ensure", "true", "false", "nil",
