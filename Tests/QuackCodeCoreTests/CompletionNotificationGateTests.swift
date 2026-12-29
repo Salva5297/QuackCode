@@ -166,6 +166,29 @@ final class CompletionNotificationGateTests: XCTestCase {
         XCTAssertTrue(gate.notifiedTurnKeys.isEmpty)
     }
 
+    func testContinuingMainEventsDoNotClearAwaitingWake() {
+        var gate = CompletionNotificationGate(source: source)
+        _ = gate.apply(.mainRunStarted(turnKey: key))
+        _ = gate.apply(.subagentStarted(turnKey: key, id: "a"))
+        _ = gate.apply(.subagentFinished(turnKey: key, id: "a"))
+        XCTAssertTrue(gate.awaitingWake)
+
+        // The main agent keeps streaming its current round after the subagent
+        // ended: that activity is not the wake its report still owes.
+        _ = gate.apply(.mainIntermediateTaskEnded(turnKey: key))
+        _ = gate.apply(.stepOrToolCompleted(turnKey: key, id: "tool_1"))
+        XCTAssertTrue(gate.awaitingWake)
+
+        let blocked = gate.apply(finalSignal(key: key))
+        XCTAssertFalse(blocked.shouldNotify)
+        XCTAssertEqual(blocked.suppression, .awaitingWake)
+
+        _ = gate.apply(.parentWoke(turnKey: key))
+        let final = gate.apply(finalSignal(key: key))
+        XCTAssertTrue(final.shouldNotify)
+        XCTAssertNil(final.suppression)
+    }
+
     func testPendingQuestionDedupeAndFinalAfterSettleNotifiesOnce() {
         var gate = CompletionNotificationGate(source: source)
         _ = gate.apply(.mainRunStarted(turnKey: key))

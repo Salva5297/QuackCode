@@ -1238,8 +1238,14 @@ final class AppModel: ObservableObject {
             return
         }
 
-        if Self.runningEvents.contains(event.type) {
+        if event.type == "session.execution.started" {
             chat.parentStarted()
+            scheduleRefresh(sessionID: sessionID)
+            return
+        }
+
+        if Self.runningEvents.contains(event.type) {
+            chat.parentActive()
             scheduleRefresh(sessionID: sessionID)
             return
         }
@@ -2143,9 +2149,11 @@ final class AppModel: ObservableObject {
 
     /// El turno de un chat ha terminado: con la app fuera —o con otro chat en
     /// pantalla— llega una notificación; con ese chat a la vista no, porque ya
-    /// se está viendo.
+    /// se está viendo. Un subagente nunca avisa por su cuenta: el turno acaba
+    /// cuando termina el agente principal, no cada subagente que lanzó.
     private func announceTurnEnd(sessionID: String, outcome: TurnOutcome) {
         guard let chat = chats[sessionID] else { return }
+        guard !subagents.isSubagent(sessionID) else { return }
         if let decision = chat.lastCompletionDecision, decision.shouldNotify {
             TurnNotifier.shared.announce(
                 decision: decision,
@@ -2847,6 +2855,17 @@ final class AppModel: ObservableObject {
 
         let chat = ChatSessionModel(sessionID: session.id, title: session.title)
         chats[session.id] = chat
+        if let parentID = session.parentID {
+            subagents.link(
+                child: session.id,
+                parent: parentID,
+                fork: session.isFork,
+                title: session.title,
+                agent: session.selection.agent,
+                at: Date()
+            )
+            recordSubagentLinks()
+        }
         chat.onTitleChange = { [weak self] title in
             self?.applyChatTitle(title, sessionID: session.id)
         }

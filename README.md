@@ -524,7 +524,9 @@ stopped.
 A turn with subagents is announced only when the main agent has finished its
 final round after their report: a subagent ending does not send the
 notification, even if the main agent is still executing a round (see
-[subagents](#chat)). The thread must carry the report and its final answer,
+[subagents](#chat)). The steps and deltas of a main round that is still going
+never count as that wake, and a subagent's own session tab does not notify as a
+main chat either. The thread must carry the report and its final answer,
 and a reading of the old answer arriving late does not count as the wake.
 
 When a harness is waiting for an answer to a question and its chat is not on

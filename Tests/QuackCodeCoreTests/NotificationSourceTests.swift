@@ -226,6 +226,33 @@ final class NotificationSourceTests: XCTestCase {
             XCTFail("Faltan anclas de compactionTurn en markIdle")
         }
 
+        let parentStarted = block(startingAt: "func parentStarted() {", in: chat)
+        assertContains([
+            "let wakesParent = !parentExecuting",
+            "if wakesParent {",
+            "snapshotExecution()",
+            "completionGate.apply(.parentWoke(turnKey: key))",
+            "turnGate.parentStarted()"
+        ], in: parentStarted, label: "ChatSessionModel.parentStarted")
+        let parentActive = block(startingAt: "func parentActive() {", in: chat)
+        assertContains([
+            "if !parentExecuting { snapshotExecution() }",
+            "parentExecuting = true"
+        ], in: parentActive, label: "ChatSessionModel.parentActive")
+        assertAbsent([
+            ".parentWoke", "turnGate.parentStarted()"
+        ], in: parentActive, label: "ChatSessionModel.parentActive")
+        let subagentFinished = block(startingAt: "func subagentFinished(_ id: String) {", in: chat)
+        assertContains([
+            "if heldBySubagents, !parentExecuting { holdForSubagents() }"
+        ], in: subagentFinished, label: "ChatSessionModel.subagentFinished")
+        let syncSubagents = block(startingAt: "func syncSubagents(active: Set<String>, parentRunning: Bool) {", in: chat)
+        assertContains([
+            "if turnGate.awaitingWake {",
+            "parentActive()",
+            "parentStarted()"
+        ], in: syncSubagents, label: "ChatSessionModel.syncSubagents")
+
         let turnGate = source("QuackCode/Models/ChatModels.swift")
         assertContains([
             "struct TurnGate",
@@ -245,6 +272,36 @@ final class NotificationSourceTests: XCTestCase {
             "if outcome == .finished {",
             "scheduleOpenCodeRelays(chat: chat, turnToken: chat.turnToken)"
         ], in: appModel, label: "AppModel.swift")
+        let handleChatEvent = block(
+            startingAt: "private func handleChatEvent(",
+            in: appModel
+        )
+        assertContains([
+            "if event.type == \"session.execution.started\" {",
+            "chat.parentStarted()",
+            "if Self.runningEvents.contains(event.type) {",
+            "chat.parentActive()"
+        ], in: handleChatEvent, label: "AppModel.handleChatEvent")
+        let announceTurnEnd = block(
+            startingAt: "private func announceTurnEnd(sessionID: String, outcome: TurnOutcome) {",
+            in: appModel
+        )
+        assertContains([
+            "guard !subagents.isSubagent(sessionID) else { return }"
+        ], in: announceTurnEnd, label: "AppModel.announceTurnEnd subagent guard")
+        if let guardSubagent = announceTurnEnd.range(of: "guard !subagents.isSubagent(sessionID) else { return }"),
+           let notify = announceTurnEnd.range(of: "TurnNotifier.shared.announce(") {
+            XCTAssertLessThan(guardSubagent.lowerBound, notify.lowerBound)
+        } else {
+            XCTFail("Falta el orden del guard de subagentes en announceTurnEnd")
+        }
+        let openChat = block(startingAt: "func openChat(_ session: ServerSession) {", in: appModel)
+        assertContains([
+            "if let parentID = session.parentID {",
+            "subagents.link(",
+            "fork: session.isFork",
+            "recordSubagentLinks()"
+        ], in: openChat, label: "AppModel.openChat subagent link")
     }
 
     // MARK: - 2. Claude decoder and harness source

@@ -672,15 +672,35 @@ final class ChatSessionModel: ObservableObject {
         }
     }
 
-    /// The main session started, or was woken by a subagent report.
+    /// The main session started a new execution, or was woken by a subagent
+    /// report. Only a real start counts as the wake: the steps and deltas of a
+    /// round that is still running do not clear the pending report, or the
+    /// turn would end and notify when that intermediate round ends instead of
+    /// when the main agent finishes its final one.
     func parentStarted() {
         ensureCompletionTurnStarted()
-        if let key = completionTurnKey {
-            _ = completionGate.apply(.parentWoke(turnKey: key))
+        let wakesParent = !parentExecuting
+        if wakesParent {
+            snapshotExecution()
+            if let key = completionTurnKey {
+                _ = completionGate.apply(.parentWoke(turnKey: key))
+            }
+            turnGate.parentStarted()
         }
+        parentExecuting = true
+        if activityState.signals.waitingSubagents {
+            activityState.signals.waitingSubagents = false
+            publishActivity()
+        }
+        markRunning()
+    }
+
+    /// Activity of the main agent inside the round it is already executing: a
+    /// step, a delta or a tool call. It keeps the parent marked as executing,
+    /// but never clears the wake a subagent report still owes it.
+    func parentActive() {
         if !parentExecuting { snapshotExecution() }
         parentExecuting = true
-        turnGate.parentStarted()
         if activityState.signals.waitingSubagents {
             activityState.signals.waitingSubagents = false
             publishActivity()
@@ -718,7 +738,7 @@ final class ChatSessionModel: ObservableObject {
         if !status.isRunning && !status.isAwaitingPermission {
             markRunning()
         }
-        if heldBySubagents { holdForSubagents() }
+        if heldBySubagents, !parentExecuting { holdForSubagents() }
     }
 
     /// The main session ended an execution. Returns `true` only when no
@@ -767,7 +787,11 @@ final class ChatSessionModel: ObservableObject {
         if changed { turnGate.replaceActive(active) }
 
         if parentRunning {
-            parentStarted()
+            if turnGate.awaitingWake {
+                parentActive()
+            } else {
+                parentStarted()
+            }
         } else if !active.isEmpty {
             parentExecuting = false
             markRunning()
