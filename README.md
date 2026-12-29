@@ -451,7 +451,10 @@ Each chat tab is an OpenCode session.
   rule on the left. The answer is **always** interpreted as Markdown —headings,
   lists, quotes and highlighted code blocks—, like the preview of a file: while
   the agent writes it is split a moment after the last change, and at once when
-  the turn closes.
+  the turn closes. A text block carried by a tool or system row follows the same
+  rule: it is drawn as an expanded answer block outside the foldable steps;
+  only reasoning, tools and shell output fold. Every code block keeps the
+  command exactly as written and offers **Copy**.
 - When the agent asks for permission an amber card appears with **Once**,
   **Always** and **Reject**. If it is waiting for the answer to a server form,
   the chat shows the pending question in a notice above the composer.

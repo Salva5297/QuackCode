@@ -1296,8 +1296,15 @@ struct ChatMessageRow: View, Equatable {
 
     private var stepRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(blocks) { block in
+            ForEach(stepProcessBlocks) { block in
                 ChatStepView(block: block)
+            }
+
+            // A text block of a tool or system row is still an answer: it is
+            // shown expanded and apart from the foldable steps, never inside
+            // ChatStepView. Only reasoning, tools and shell output fold.
+            if !stepAnswerText.isEmpty {
+                ChatAnswerBlock(text: stepAnswerText, isFinished: true)
             }
 
             timestampLabel
@@ -1316,6 +1323,18 @@ struct ChatMessageRow: View, Equatable {
                 body: message.text
             )
         ]
+    }
+
+    private var stepProcessBlocks: [ChatBlock] {
+        blocks.filter { $0.kind != .text }
+    }
+
+    private var stepAnswerText: String {
+        blocks
+            .filter { $0.kind == .text }
+            .map(\.body)
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .joined(separator: "\n\n")
     }
 
     @ViewBuilder

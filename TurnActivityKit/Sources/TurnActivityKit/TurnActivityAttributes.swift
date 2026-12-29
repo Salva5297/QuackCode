@@ -1,5 +1,6 @@
-import ActivityKit
 import Foundation
+#if os(iOS)
+import ActivityKit
 
 /// The turn the agent is running, as the Dynamic Island and the Lock Screen
 /// show it while the app is in the background.
@@ -94,3 +95,4 @@ public struct TurnActivityAttributes: ActivityAttributes {
         URL(string: "opencode://session/\(sessionID)")
     }
 }
+#endif
