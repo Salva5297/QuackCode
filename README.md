@@ -447,8 +447,10 @@ Each chat tab is an OpenCode session.
   server does not publish it only the used tokens are shown. The same usage is
   the 2 pt rule under the chat's title (see [Design](#design)).
 - Your prompt and the agent's answer are always separate blocks and never fold:
-  the answer stays in view, apart from the process that produced it, with its blue
-  rule on the left. The answer is **always** interpreted as Markdown —headings,
+  the answer stays in view, apart from the process that produced it, in its own
+  panel framed in the accent colour with its **Answer** label on top and no
+  vertical rule on the left; the foldable reasoning, tool and shell steps keep
+  their own compact format. The answer is **always** interpreted as Markdown —headings,
   lists, quotes and highlighted code blocks—, like the preview of a file: while
   the agent writes it is split a moment after the last change, and at once when
   the turn closes. A text block carried by a tool or system row follows the same

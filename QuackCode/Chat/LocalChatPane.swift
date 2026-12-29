@@ -663,34 +663,29 @@ private struct LocalChatMessageRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contextMenu { messageMenu }
         } else {
-            HStack(alignment: .top, spacing: 10) {
-                Rectangle()
-                    .fill(OCTheme.accent)
-                    .frame(width: 2)
-                VStack(alignment: .leading, spacing: 6) {
-                    if let reasoning = message.reasoning, !reasoning.isEmpty {
-                        LocalChatReasoningBlock(text: reasoning, initiallyExpanded: false)
-                    }
-                    if !message.text.isEmpty {
-                        ChatAnswerMarkdown(text: message.text, isFinished: true)
-                    }
-                    if let metrics = message.metrics {
-                        LocalChatMetaLine(metrics: metrics)
-                    }
-                    if message.finishReason == "length" {
-                        Text(app.t(
-                            "Respuesta cortada por el límite de tokens.",
-                            "Answer cut off at the token limit."
-                        ))
-                            .font(OCTheme.mono(10))
-                            .foregroundStyle(OCTheme.amber)
-                    }
-                    if let failure = message.failure {
-                        Text(failure.errorDescription ?? "")
-                            .font(OCTheme.mono(10))
-                            .foregroundStyle(OCTheme.amber)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+            VStack(alignment: .leading, spacing: 6) {
+                if let reasoning = message.reasoning, !reasoning.isEmpty {
+                    LocalChatReasoningBlock(text: reasoning, initiallyExpanded: false)
+                }
+                if !message.text.isEmpty {
+                    ChatAnswerBlock(text: message.text, isFinished: true)
+                }
+                if let metrics = message.metrics {
+                    LocalChatMetaLine(metrics: metrics)
+                }
+                if message.finishReason == "length" {
+                    Text(app.t(
+                        "Respuesta cortada por el límite de tokens.",
+                        "Answer cut off at the token limit."
+                    ))
+                        .font(OCTheme.mono(10))
+                        .foregroundStyle(OCTheme.amber)
+                }
+                if let failure = message.failure {
+                    Text(failure.errorDescription ?? "")
+                        .font(OCTheme.mono(10))
+                        .foregroundStyle(OCTheme.amber)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -751,17 +746,12 @@ private struct LocalStreamingAnswerRow: View {
     let reasoning: String
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Rectangle()
-                .fill(OCTheme.accent)
-                .frame(width: 2)
-            VStack(alignment: .leading, spacing: 6) {
-                if !reasoning.isEmpty {
-                    LocalChatReasoningBlock(text: reasoning, initiallyExpanded: true)
-                }
-                if !text.isEmpty {
-                    ChatAnswerMarkdown(text: text, isFinished: false)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            if !reasoning.isEmpty {
+                LocalChatReasoningBlock(text: reasoning, initiallyExpanded: true)
+            }
+            if !text.isEmpty {
+                ChatAnswerBlock(text: text, isFinished: false)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

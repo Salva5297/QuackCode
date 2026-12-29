@@ -1588,7 +1588,9 @@ struct ChatStepView: View, Equatable {
 }
 
 /// The agent's answer. It goes apart from the process, always expanded and
-/// with no folding control: it never stops being visible.
+/// with no folding control: it never stops being visible. Its format is its
+/// own, not that of the foldable steps: an open panel framed in the accent
+/// colour with its label on top, and no rule on the left.
 struct ChatAnswerBlock: View, Equatable {
     @EnvironmentObject private var app: AppModel
     let text: String
@@ -1602,23 +1604,31 @@ struct ChatAnswerBlock: View, Equatable {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Rectangle()
-                .fill(OCTheme.accent)
-                .frame(width: 2)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(app.t("Respuesta", "Answer"))
+                .font(OCTheme.mono(10, weight: .semibold))
+                .textCase(.uppercase)
+                .tracking(1.3)
+                .foregroundStyle(OCTheme.accent)
 
-            VStack(alignment: .leading, spacing: 6) {
-                OCEyebrow(text: app.t("Respuesta", "Answer"))
-
-                // La respuesta se enseña siempre como Markdown, igual que la
-                // vista previa de un fichero: antes, mientras el agente
-                // escribía, el texto salía tal cual y solo al acabar aparecía
-                // con su formato.
-                ChatAnswerMarkdown(text: text, isFinished: isFinished)
-            }
+            // La respuesta se enseña siempre como Markdown, igual que la
+            // vista previa de un fichero: antes, mientras el agente
+            // escribía, el texto salía tal cual y solo al acabar aparecía
+            // con su formato.
+            ChatAnswerMarkdown(text: text, isFinished: isFinished)
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
+                .fill(OCTheme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
+                .stroke(OCTheme.accent.opacity(0.45), lineWidth: 1)
+        )
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

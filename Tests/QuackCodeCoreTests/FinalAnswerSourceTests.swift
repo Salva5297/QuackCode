@@ -83,6 +83,10 @@ final class FinalAnswerSourceTests: XCTestCase {
         XCTAssertFalse(answerBlock.contains("ChatStepView"))
         XCTAssertFalse(answerBlock.contains("toggled"))
         XCTAssertFalse(answerBlock.contains("isExpanded"))
+        XCTAssertFalse(answerBlock.contains("frame(width: 2)"))
+        XCTAssertFalse(answerBlock.contains("HStack(alignment: .top"))
+        XCTAssertTrue(answerBlock.contains("OCTheme.radiusPanel"))
+        XCTAssertTrue(answerBlock.contains("OCTheme.accent.opacity(0.45)"))
     }
 
     func testHarnessAnswerAndLiveTextAreNeverInsideAFoldControl() throws {
@@ -91,12 +95,12 @@ final class FinalAnswerSourceTests: XCTestCase {
             startingAt: "private func assistantRow(_ message: HarnessMessage) -> some View {",
             in: pane
         )
-        XCTAssertTrue(assistant.contains("ChatAnswerMarkdown(text: message.text, isFinished: true)"))
+        XCTAssertTrue(assistant.contains("ChatAnswerBlock(text: message.text, isFinished: true)"))
         XCTAssertFalse(assistant.contains("DisclosureGroup"))
         XCTAssertFalse(assistant.contains("ChatStepView"))
 
         let live = block(startingAt: "private var liveRow: some View {", in: pane)
-        XCTAssertTrue(live.contains("ChatAnswerMarkdown(text: chat.streamingText, isFinished: false)"))
+        XCTAssertTrue(live.contains("ChatAnswerBlock(text: chat.streamingText, isFinished: false)"))
         XCTAssertFalse(live.contains("DisclosureGroup"))
         XCTAssertFalse(live.contains("ChatStepView"))
     }
@@ -105,13 +109,13 @@ final class FinalAnswerSourceTests: XCTestCase {
         let pane = source("QuackCode/Chat/LocalChatPane.swift")
         let row = block(startingAt: "private struct LocalChatMessageRow: View {", in: pane)
         let reasoning = try XCTUnwrap(row.range(of: "LocalChatReasoningBlock(text: reasoning"))
-        let answer = try XCTUnwrap(row.range(of: "ChatAnswerMarkdown(text: message.text, isFinished: true)"))
+        let answer = try XCTUnwrap(row.range(of: "ChatAnswerBlock(text: message.text, isFinished: true)"))
         XCTAssertLessThan(reasoning.lowerBound, answer.lowerBound)
 
         let reasoningBlock = block(startingAt: "private struct LocalChatReasoningBlock: View {", in: pane)
         XCTAssertFalse(reasoningBlock.contains("ChatAnswerMarkdown"))
         let streaming = block(startingAt: "private struct LocalStreamingAnswerRow: View {", in: pane)
-        XCTAssertTrue(streaming.contains("ChatAnswerMarkdown(text: text, isFinished: false)"))
+        XCTAssertTrue(streaming.contains("ChatAnswerBlock(text: text, isFinished: false)"))
     }
 
     func testMarkdownCodeBlocksKeepCommandsAndCopyThem() throws {

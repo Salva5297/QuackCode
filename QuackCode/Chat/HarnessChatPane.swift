@@ -245,19 +245,14 @@ struct HarnessChatPane: View {
     }
 
     private func assistantRow(_ message: HarnessMessage) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Rectangle()
-                .fill(OCTheme.accent)
-                .frame(width: 2)
-            VStack(alignment: .leading, spacing: 6) {
-                if !message.text.isEmpty {
-                    ChatAnswerMarkdown(text: message.text, isFinished: true)
-                }
-                if let usage = message.usage, let summary = usage.summary {
-                    Text(summary)
-                        .font(OCTheme.mono(10))
-                        .foregroundStyle(OCTheme.textMuted)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            if !message.text.isEmpty {
+                ChatAnswerBlock(text: message.text, isFinished: true)
+            }
+            if let usage = message.usage, let summary = usage.summary {
+                Text(summary)
+                    .font(OCTheme.mono(10))
+                    .foregroundStyle(OCTheme.textMuted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -289,13 +284,8 @@ struct HarnessChatPane: View {
     @ViewBuilder
     private var liveRow: some View {
         if !chat.streamingText.isEmpty {
-            HStack(alignment: .top, spacing: 10) {
-                Rectangle()
-                    .fill(OCTheme.accent)
-                    .frame(width: 2)
-                ChatAnswerMarkdown(text: chat.streamingText, isFinished: false)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            ChatAnswerBlock(text: chat.streamingText, isFinished: false)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             HStack(spacing: 8) {
                 ProgressView()
