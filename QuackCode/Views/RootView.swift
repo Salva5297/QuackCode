@@ -206,14 +206,26 @@ struct RootView: View {
     /// A slim notice while the built-in demo is active: the data is sample
     /// data and the way back to a real server is one tap away.
     private var demoBanner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 10, weight: .semibold))
+        HStack(spacing: OCTheme.spaceS) {
+            Text(model.t("Demo", "Demo"))
+                .font(OCTheme.mono(10, weight: .semibold))
+                .textCase(.uppercase)
+                .tracking(1)
                 .foregroundStyle(OCTheme.accent)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(
+                    RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
+                        .fill(OCTheme.accent.opacity(0.12))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
+                        .stroke(OCTheme.accent.opacity(0.3), lineWidth: 1)
+                )
 
             Text(model.t(
-                "Demo local · datos de ejemplo en tu iPhone",
-                "Local demo · sample data on your iPhone"
+                "Local · datos de ejemplo en tu iPhone",
+                "Local · sample data on your iPhone"
             ))
             .font(OCTheme.mono(10, weight: .medium))
             .foregroundStyle(OCTheme.textSecondary)
@@ -227,8 +239,8 @@ struct RootView: View {
             }
             .buttonStyle(OCGhostButtonStyle())
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
+        .padding(.horizontal, OCTheme.spaceM)
+        .padding(.vertical, 5)
         .background(OCTheme.surface)
         .overlay(alignment: .bottom) { OCDivider() }
     }
@@ -371,8 +383,8 @@ struct RootView: View {
     }
 
     private func statusBanner(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            OCStatusDot(color: OCTheme.amber, size: 4)
+        HStack(spacing: OCTheme.spaceS) {
+            OCStatusDot(color: OCTheme.amber, size: 5)
 
             Text(text)
                 .font(OCTheme.mono(10))
@@ -394,12 +406,19 @@ struct RootView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(OCTheme.textMuted)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.horizontal, OCTheme.spaceM)
+        .padding(.vertical, OCTheme.spaceS)
         .background(OCTheme.surface)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(OCTheme.amber.opacity(0.35))
+                .frame(height: 1)
+        }
         .overlay(alignment: .bottom) { OCDivider() }
     }
 
@@ -526,25 +545,35 @@ struct RootView: View {
     // MARK: - Screen without tabs
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            OCMark(size: 26)
+        ScrollView {
+            VStack(alignment: .leading, spacing: OCTheme.spaceL) {
+                OCMark(size: 24)
+                    .frame(width: 46, height: 46)
+                    .background(
+                        RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
+                            .fill(OCTheme.surface)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
+                            .stroke(OCTheme.border, lineWidth: 1)
+                    )
 
-            if model.activeServerID == nil {
-                welcome
-            } else {
-                readyState
+                if model.activeServerID == nil {
+                    welcome
+                } else {
+                    readyState
+                }
             }
-
-            Spacer()
+            .padding(OCTheme.spaceXL)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .scrollBounceBehavior(.basedOnSize)
         .background(OCTheme.canvas)
     }
 
     /// First use: there is no saved server, so the first thing is to pair one.
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: OCTheme.spaceL) {
             OCEyebrow(text: "QuackCode for iOS")
 
             Text(model.t("Conecta tu QuackCode", "Connect your QuackCode"))
@@ -556,43 +585,52 @@ struct RootView: View {
                 .foregroundStyle(OCTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text(model.t(
-                "Chat con el agente, terminales, archivos y navegador. La demo integrada te deja probarlo todo sin ordenador.",
-                "Chat with the agent, terminals, files and browser. The built-in demo lets you try everything with no computer."
-            ))
-            .font(OCTheme.mono(11))
-            .foregroundStyle(OCTheme.textMuted)
-            .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: OCTheme.spaceS) {
+                OCSectionHeader(title: model.t("Empieza", "Get started"))
 
-            Button(model.t("Probar la demo", "Try the demo")) {
-                Task { await model.startDemo() }
-            }
-            .buttonStyle(OCPrimaryButtonStyle(fullWidth: true))
+                Button {
+                    Task { await model.startDemo() }
+                } label: {
+                    Label(model.t("Probar la demo", "Try the demo"), systemImage: "play.circle")
+                }
+                .buttonStyle(OCPrimaryButtonStyle(fullWidth: true))
 
-            Button(model.t("Chat con un modelo local", "Chat with a local model")) {
-                openLocalChatEntry()
-            }
-            .buttonStyle(OCSecondaryButtonStyle())
+                Text(model.t(
+                    "Chat con el agente, terminales, archivos y navegador. La demo integrada te deja probarlo todo sin ordenador.",
+                    "Chat with the agent, terminals, files and browser. The built-in demo lets you try everything with no computer."
+                ))
+                .font(OCTheme.mono(11))
+                .foregroundStyle(OCTheme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 2)
 
-            Button(model.t("Tablero de arneses", "Harness board")) {
-                showHarnessBoard = true
-            }
-            .buttonStyle(OCSecondaryButtonStyle())
+                OCActionRow(symbol: "cpu", title: model.t("Chat con un modelo local", "Chat with a local model")) {
+                    openLocalChatEntry()
+                }
 
-            Button(model.t("Escanear QR del servidor", "Scan server QR")) {
-                showPair = true
+                OCActionRow(symbol: "square.grid.2x2", title: model.t("Tablero de arneses", "Harness board")) {
+                    showHarnessBoard = true
+                }
+
+                OCActionRow(symbol: "qrcode.viewfinder", title: model.t("Escanear QR del servidor", "Scan server QR")) {
+                    showPair = true
+                }
             }
-            .buttonStyle(OCSecondaryButtonStyle())
 
             TailscaleStatusRow()
 
-            VStack(alignment: .leading, spacing: 8) {
-                OCEyebrow(text: model.t("En tu ordenador", "On your computer"))
+            VStack(alignment: .leading, spacing: OCTheme.spaceS) {
+                OCSectionHeader(title: model.t("En tu ordenador", "On your computer"))
 
                 // The command is the first thing anyone needs: it can be copied
                 // instead of typed, which is what the reference does with a
                 // selection handle alone.
-                HStack(spacing: 8) {
+                HStack(spacing: OCTheme.spaceS) {
+                    Image(systemName: "terminal")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(OCTheme.accent)
+                        .frame(width: 16)
+
                     Text("opencode serve --hostname 0.0.0.0 --port 4096")
                         .font(OCTheme.mono(11))
                         .foregroundStyle(OCTheme.textPrimary)
@@ -612,23 +650,15 @@ struct RootView: View {
                     .buttonStyle(OCGhostButtonStyle())
                     .accessibilityLabel(model.t("Copiar el comando", "Copy the command"))
                 }
-                .padding(10)
+                .padding(OCTheme.spaceM)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
-                        .fill(OCTheme.surfaceRaised)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
-                        .stroke(OCTheme.borderSoft, lineWidth: 1)
-                )
+                .ocPanel(fill: OCTheme.surfaceRaised, border: OCTheme.borderSoft, radius: OCTheme.radiusControl)
 
                 Text(model.t("En el ordenador, el script pair-qr.sh del repositorio muestra el QR de emparejamiento. También puedes compartir el QR desde otro iPhone que ya use la app.", "On the computer, the repository's pair-qr.sh script shows the pairing QR. You can also share the QR from another iPhone already using the app."))
                     .font(OCTheme.mono(11))
                     .foregroundStyle(OCTheme.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.top, 6)
 
             Button(model.t("Escribir los datos a mano", "Type the details by hand")) {
                 showPair = true
@@ -639,7 +669,7 @@ struct RootView: View {
 
     /// Server ready and no tabs open: a starting point to work.
     private var readyState: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: OCTheme.spaceL) {
             OCEyebrow(text: "QuackCode")
 
             Text(model.t("Sin pestañas", "No tabs"))
@@ -652,17 +682,27 @@ struct RootView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             if case .failed(let message) = model.connection {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(message)
-                        .font(OCTheme.mono(11))
-                        .foregroundStyle(OCTheme.amber)
-                        .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: OCTheme.spaceS) {
+                    HStack(alignment: .top, spacing: OCTheme.spaceS) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(OCTheme.amber)
+                            .frame(width: 16)
+
+                        Text(message)
+                            .font(OCTheme.mono(11))
+                            .foregroundStyle(OCTheme.amber)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     Button(model.t("Reintentar", "Retry")) {
                         Task { await model.connect() }
                     }
                     .buttonStyle(OCSecondaryButtonStyle())
                 }
+                .padding(OCTheme.spaceM)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .ocPanel(fill: OCTheme.surface, border: OCTheme.amber.opacity(0.35))
             }
 
             if let error = model.lastError {
@@ -672,38 +712,36 @@ struct RootView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Button(model.t("Nueva sesión", "New session")) {
+            VStack(alignment: .leading, spacing: OCTheme.spaceS) {
+                OCSectionHeader(title: model.t("Abrir", "Open"))
+
+                Button {
                     Task { await model.newChat() }
+                } label: {
+                    Label(model.t("Nueva sesión", "New session"), systemImage: "plus.bubble")
                 }
                 .buttonStyle(OCPrimaryButtonStyle(fullWidth: true))
 
-                Button(model.t("Sesiones del servidor", "Server sessions")) {
+                OCActionRow(symbol: "list.bullet", title: model.t("Sesiones del servidor", "Server sessions")) {
                     showSessions = true
                 }
-                .buttonStyle(OCSecondaryButtonStyle())
 
-                Button(model.t("Tablero de arneses", "Harness board")) {
+                OCActionRow(symbol: "square.grid.2x2", title: model.t("Tablero de arneses", "Harness board")) {
                     showHarnessBoard = true
                 }
-                .buttonStyle(OCSecondaryButtonStyle())
 
-                Button(model.t("Nueva terminal", "New terminal")) {
+                OCActionRow(symbol: "terminal", title: model.t("Nueva terminal", "New terminal")) {
                     Task { await model.newTerminal() }
                 }
-                .buttonStyle(OCGhostButtonStyle())
 
-                Button(model.t("Terminal por SSH", "Terminal over SSH")) {
+                OCActionRow(symbol: "network", title: model.t("Terminal por SSH", "Terminal over SSH")) {
                     showSSHPrompt = true
                 }
-                .buttonStyle(OCGhostButtonStyle())
 
-                Button(model.t("Nuevo navegador", "New browser")) {
+                OCActionRow(symbol: "globe", title: model.t("Nuevo navegador", "New browser")) {
                     showBrowserPrompt = true
                 }
-                .buttonStyle(OCGhostButtonStyle())
             }
-            .padding(.top, 6)
         }
     }
 }

@@ -27,6 +27,9 @@ struct ChatPane: View {
     /// The help sheet: what each thing in the app is for.
     @State private var showHelp = false
     @State private var showRelay = false
+    /// Focus of the composer: its border turns accent while the prompt is
+    /// being written.
+    @FocusState private var composerFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -92,12 +95,25 @@ struct ChatPane: View {
             HStack(spacing: 6) {
                 OCEyebrow(text: app.t("Sesión", "Session"))
                 Spacer()
-                OCStatusDot(color: statusColor, size: 4)
-                Text(statusLabel)
-                    .font(OCTheme.mono(10, weight: .semibold))
-                    .textCase(.uppercase)
-                    .tracking(1)
-                    .foregroundStyle(statusColor)
+                HStack(spacing: 5) {
+                    OCStatusDot(color: statusColor, size: 4)
+                    Text(statusLabel)
+                        .font(OCTheme.mono(10, weight: .semibold))
+                        .textCase(.uppercase)
+                        .tracking(1)
+                        .foregroundStyle(statusColor)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(statusColor.opacity(0.10))
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .stroke(statusColor.opacity(0.28), lineWidth: 1)
+                )
+                .accessibilityElement(children: .combine)
             }
 
             HStack(spacing: 8) {
@@ -123,7 +139,7 @@ struct ChatPane: View {
             contextRule
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(OCTheme.canvas)
         .contentShape(Rectangle())
@@ -390,18 +406,24 @@ struct ChatPane: View {
     /// Empty session: what to do, in the order it is done. It is the first
     /// screen anyone meets and it said only "write a message".
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            OCEyebrow(text: app.t("Sesión vacía", "Empty session"))
+        VStack(alignment: .leading, spacing: OCTheme.spaceM) {
+            HStack(alignment: .top, spacing: OCTheme.spaceM) {
+                OCIconBadge(symbol: "bubble.left.and.text.bubble.right", size: 38)
 
-            Text(app.t(
-                "Escribe abajo lo que quieres hacer. El agente trabaja en tu ordenador y aquí ves lo que hace, paso a paso.",
-                "Write below what you want done. The agent works on your computer and here you see what it does, step by step."
-            ))
-            .font(OCTheme.mono(12))
-            .foregroundStyle(OCTheme.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    OCEyebrow(text: app.t("Sesión vacía", "Empty session"))
 
-            VStack(alignment: .leading, spacing: 8) {
+                    Text(app.t(
+                        "Escribe abajo lo que quieres hacer. El agente trabaja en tu ordenador y aquí ves lo que hace, paso a paso.",
+                        "Write below what you want done. The agent works on your computer and here you see what it does, step by step."
+                    ))
+                    .font(OCTheme.mono(12))
+                    .foregroundStyle(OCTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: OCTheme.spaceS) {
                 helpLine(
                     "return",
                     app.t(
@@ -438,14 +460,16 @@ struct ChatPane: View {
                     )
                 )
             }
+            .padding(OCTheme.spaceM)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .ocPanel(fill: OCTheme.surface, border: OCTheme.borderSoft, radius: OCTheme.radiusPanel)
 
             Button(app.t("Cómo funciona la app", "How the app works")) {
                 showHelp = true
             }
             .buttonStyle(OCGhostButtonStyle())
-            .padding(.top, 2)
         }
-        .padding(.vertical, 18)
+        .padding(.vertical, 16)
     }
 
     /// One line of the empty state's help: a symbol, then what it explains.
@@ -523,9 +547,10 @@ struct ChatPane: View {
     /// model and, if the model allows it, its power level (`default`, `low`,
     /// `high`, `max`…), the context it carries and the commands button.
     private var configBar: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             agentMenu
             modelMenu
+                .layoutPriority(1)
             variantMenu
 
             Button {
@@ -564,7 +589,7 @@ struct ChatPane: View {
             .accessibilityLabel(app.t("Comandos de barra", "Slash commands"))
             .disabled(app.allCommands.isEmpty)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(OCTheme.canvas)
         .overlay(alignment: .top) { OCDivider() }
@@ -745,23 +770,24 @@ struct ChatPane: View {
         text: String,
         tint: Color = OCTheme.textSecondary
     ) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: OCTheme.spaceXS) {
             Image(systemName: symbol)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
             Text(text)
                 .font(OCTheme.mono(10, weight: .medium))
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 7)
-        .padding(.vertical, 4)
+        .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
-                .fill(OCTheme.surface)
+                .fill(OCTheme.surfaceRaised)
         )
         .overlay(
             RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
-                .stroke(OCTheme.borderSoft, lineWidth: 1)
+                .stroke(OCTheme.border.opacity(0.75), lineWidth: 1)
         )
     }
 
@@ -940,8 +966,12 @@ struct ChatPane: View {
                         .foregroundStyle(armed.contains(modifier) ? OCTheme.canvas : OCTheme.textPrimary)
                         .frame(minWidth: 30, minHeight: 30)
                         .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
                                 .fill(armed.contains(modifier) ? OCTheme.accent : OCTheme.surfaceButton)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                                .stroke(armed.contains(modifier) ? OCTheme.accent : OCTheme.border.opacity(0.75), lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
@@ -984,6 +1014,7 @@ struct ChatPane: View {
                     .submitLabel(.return)
                     .accessibilityLabel(app.t("Mensaje", "Message"))
                     .accessibilityIdentifier("chat.composer")
+                    .focused($composerFocused)
                     .padding(10)
                     .background(
                         RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
@@ -991,8 +1022,9 @@ struct ChatPane: View {
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
-                            .stroke(OCTheme.borderSoft, lineWidth: 1)
+                            .stroke(composerFocused ? OCTheme.accent.opacity(0.85) : OCTheme.borderSoft, lineWidth: 1)
                     )
+                    .animation(.easeOut(duration: 0.15), value: composerFocused)
 
                 // Dictation: the prompt is asked out loud instead of typed,
                 // and what is heard is written in the field above.
@@ -1605,11 +1637,15 @@ struct ChatAnswerBlock: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(app.t("Respuesta", "Answer"))
-                .font(OCTheme.mono(10, weight: .semibold))
-                .textCase(.uppercase)
-                .tracking(1.3)
-                .foregroundStyle(OCTheme.accent)
+            HStack(spacing: 6) {
+                OCStatusDot(color: OCTheme.accent, size: 4)
+                Text(app.t("Respuesta", "Answer"))
+                    .font(OCTheme.mono(10, weight: .semibold))
+                    .textCase(.uppercase)
+                    .tracking(1.3)
+                    .foregroundStyle(OCTheme.accent)
+            }
+            .accessibilityAddTraits(.isHeader)
 
             // La respuesta se enseña siempre como Markdown, igual que la
             // vista previa de un fichero: antes, mientras el agente

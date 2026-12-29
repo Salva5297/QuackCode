@@ -51,22 +51,31 @@ struct ServerPane: View {
 
     private var connectionSection: some View {
         OCFormSection(title: model.t("Conexión", "Connection")) {
-            HStack(spacing: 6) {
-                OCStatusDot(color: model.connection.tint, size: 4)
+            HStack(alignment: .center, spacing: OCTheme.spaceM) {
+                OCIconBadge(symbol: connectionSymbol, size: 34, tint: model.connection.tint)
 
-                Text(model.connection.summary)
-                    .font(OCTheme.mono(11))
-                    .foregroundStyle(OCTheme.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        OCStatusDot(color: model.connection.tint, size: 4)
 
-                Spacer()
+                        Text(model.connection.summary)
+                            .font(OCTheme.mono(11, weight: .medium))
+                            .foregroundStyle(OCTheme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
-                if let version = model.serverVersion {
-                    Text("v\(version)")
-                        .font(OCTheme.mono(9))
-                        .foregroundStyle(OCTheme.textMuted)
+                    if let version = model.serverVersion {
+                        Text("v\(version)")
+                            .font(OCTheme.mono(10))
+                            .foregroundStyle(OCTheme.textMuted)
+                    }
                 }
+
+                Spacer(minLength: 0)
             }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .ocPanel(fill: OCTheme.surfaceRaised, border: OCTheme.borderSoft, radius: OCTheme.radiusControl)
 
             if let address = model.settings.normalizedBaseURL?.absoluteString {
                 Text(address)
@@ -107,6 +116,20 @@ struct ServerPane: View {
                     .foregroundStyle(OCTheme.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    private var connectionSymbol: String {
+        let connection = model.connection
+        switch connection {
+        case .connected:
+            return "checkmark.circle"
+        case .connecting, .reconnecting:
+            return "arrow.triangle.2.circlepath"
+        case .failed:
+            return "exclamationmark.triangle"
+        case .unknown:
+            return "network"
         }
     }
 
@@ -178,9 +201,10 @@ struct ServerPane: View {
             Task { await model.switchServer(to: server.id) }
         } label: {
             HStack(spacing: 10) {
-                OCStatusDot(
-                    color: active ? model.connection.tint : OCTheme.textFaint,
-                    size: 5
+                OCIconBadge(
+                    symbol: active ? "checkmark.circle" : "server.rack",
+                    size: 30,
+                    tint: active ? model.connection.tint : OCTheme.textMuted
                 )
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -190,7 +214,7 @@ struct ServerPane: View {
                         .lineLimit(1)
 
                     Text(server.baseURL)
-                        .font(OCTheme.mono(9))
+                        .font(OCTheme.mono(10))
                         .foregroundStyle(OCTheme.textMuted)
                         .lineLimit(1)
                 }
@@ -199,13 +223,28 @@ struct ServerPane: View {
 
                 if active {
                     Text(model.t("activo", "active"))
-                        .font(OCTheme.mono(9, weight: .semibold))
+                        .font(OCTheme.mono(10, weight: .semibold))
                         .textCase(.uppercase)
                         .tracking(1)
-                        .foregroundStyle(OCTheme.textMuted)
+                        .foregroundStyle(OCTheme.accent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
+                                .fill(OCTheme.accent.opacity(0.12))
+                        )
                 }
             }
-            .padding(.vertical, 4)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                    .fill(active ? OCTheme.surfaceRaised : OCTheme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                    .stroke(active ? OCTheme.accent.opacity(0.45) : OCTheme.borderSoft, lineWidth: 1)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

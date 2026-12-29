@@ -104,14 +104,20 @@ struct HarnessBoardSheet: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            OCEyebrow(text: HarnessBoardCopy.emptyEyebrow)
-            Text(HarnessBoardCopy.emptyMessage)
-                .font(OCTheme.mono(12))
-                .foregroundStyle(OCTheme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: OCTheme.spaceM) {
+            HStack(alignment: .top, spacing: OCTheme.spaceM) {
+                OCIconBadge(symbol: "square.grid.2x2", size: 38)
 
-            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    OCEyebrow(text: HarnessBoardCopy.emptyEyebrow)
+                    Text(HarnessBoardCopy.emptyMessage)
+                        .font(OCTheme.mono(12))
+                        .foregroundStyle(OCTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: OCTheme.spaceS) {
                 if app.client != nil {
                     Button(HarnessBoardCopy.newSessionLabel) {
                         dismiss()
@@ -128,16 +134,9 @@ struct HarnessBoardSheet: View {
                 .accessibilityIdentifier("harness.board.newLocal")
             }
         }
-        .padding(14)
+        .padding(OCTheme.spaceL)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
-                .fill(OCTheme.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
-                .stroke(OCTheme.borderSoft, lineWidth: 1)
-        )
+        .ocPanel(fill: OCTheme.surface, border: OCTheme.borderSoft, radius: OCTheme.radiusPanel)
         .padding(18)
     }
 

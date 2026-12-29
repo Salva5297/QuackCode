@@ -3,6 +3,7 @@ import SwiftUI
 struct HarnessChatPane: View {
     @EnvironmentObject private var app: AppModel
     @ObservedObject var chat: HarnessChatSessionModel
+    @FocusState private var composerFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -63,6 +64,16 @@ struct HarnessChatPane: View {
                         .tracking(1)
                         .foregroundStyle(OCTheme.textSecondary)
                 }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(statusColor.opacity(0.10))
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .stroke(statusColor.opacity(0.28), lineWidth: 1)
+                )
                 .accessibilityElement(children: .combine)
             }
         }
@@ -136,32 +147,47 @@ struct HarnessChatPane: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            OCEyebrow(text: app.t("Nueva conversación", "New conversation"))
-            Text(chat.connection?.kind == .codex
-                ? app.t("Escribe abajo lo que quieres hacer. Codex trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. Codex works on your computer and here you see the answer as it arrives.")
-                : chat.connection?.kind == .antigravity
-                    ? app.t("Escribe abajo lo que quieres hacer. Antigravity trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. Antigravity works on your computer and here you see the answer as it arrives.")
-                    : chat.connection?.kind == .openCode
-                        ? app.t("Escribe abajo lo que quieres hacer. OpenCode trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. OpenCode works on your computer and here you see the answer as it arrives.")
-                        : app.t("Escribe abajo lo que quieres hacer. Claude Code trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. Claude Code works on your computer and here you see the answer as it arrives."))
-                .font(OCTheme.mono(12))
-                .foregroundStyle(OCTheme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(chat.connection?.kind == .codex
-                ? app.t("Ejemplos: revisa un repositorio, explica un fallo o propone un cambio pequeño.", "Examples: review a repository, explain a failure or propose a small change.")
-                : chat.connection?.kind == .antigravity
-                    ? app.t("Ejemplos: revisa un proyecto, explica un fallo o propone un cambio pequeño.", "Examples: review a project, explain a failure or propose a small change.")
-                    : chat.connection?.kind == .openCode
+        VStack(alignment: .leading, spacing: OCTheme.spaceM) {
+            HStack(alignment: .top, spacing: OCTheme.spaceM) {
+                OCIconBadge(symbol: "hammer", size: 38)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    OCEyebrow(text: app.t("Nueva conversación", "New conversation"))
+                    Text(chat.connection?.kind == .codex
+                        ? app.t("Escribe abajo lo que quieres hacer. Codex trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. Codex works on your computer and here you see the answer as it arrives.")
+                        : chat.connection?.kind == .antigravity
+                            ? app.t("Escribe abajo lo que quieres hacer. Antigravity trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. Antigravity works on your computer and here you see the answer as it arrives.")
+                            : chat.connection?.kind == .openCode
+                                ? app.t("Escribe abajo lo que quieres hacer. OpenCode trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. OpenCode works on your computer and here you see the answer as it arrives.")
+                                : app.t("Escribe abajo lo que quieres hacer. Claude Code trabaja en tu ordenador y aquí ves la respuesta mientras llega.", "Write below what you want done. Claude Code works on your computer and here you see the answer as it arrives."))
+                        .font(OCTheme.mono(12))
+                        .foregroundStyle(OCTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: OCTheme.spaceS) {
+                Text(chat.connection?.kind == .codex
+                    ? app.t("Ejemplos: revisa un repositorio, explica un fallo o propone un cambio pequeño.", "Examples: review a repository, explain a failure or propose a small change.")
+                    : chat.connection?.kind == .antigravity
                         ? app.t("Ejemplos: revisa un proyecto, explica un fallo o propone un cambio pequeño.", "Examples: review a project, explain a failure or propose a small change.")
-                        : app.t("Ejemplos: revisa un fichero, explica un fallo o propone un cambio pequeño.", "Examples: review a file, explain a failure or propose a small change."))
-                .font(OCTheme.mono(10))
-                .foregroundStyle(OCTheme.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(app.t("Return añade una línea nueva; la flecha de enviar manda el mensaje.", "Return adds a new line; the send arrow sends the message."))
-                .font(OCTheme.mono(10))
-                .foregroundStyle(OCTheme.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
+                        : chat.connection?.kind == .openCode
+                            ? app.t("Ejemplos: revisa un proyecto, explica un fallo o propone un cambio pequeño.", "Examples: review a project, explain a failure or propose a small change.")
+                            : app.t("Ejemplos: revisa un fichero, explica un fallo o propone un cambio pequeño.", "Examples: review a file, explain a failure or propose a small change."))
+                    .font(OCTheme.mono(10))
+                    .foregroundStyle(OCTheme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                OCDivider()
+
+                Text(app.t("Return añade una línea nueva; la flecha de enviar manda el mensaje.", "Return adds a new line; the send arrow sends the message."))
+                    .font(OCTheme.mono(10))
+                    .foregroundStyle(OCTheme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(OCTheme.spaceM)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .ocPanel(fill: OCTheme.surface, border: OCTheme.borderSoft, radius: OCTheme.radiusPanel)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -241,7 +267,16 @@ struct HarnessChatPane: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                .fill(OCTheme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                .stroke(OCTheme.border, lineWidth: 1)
+        )
     }
 
     private func assistantRow(_ message: HarnessMessage) -> some View {
@@ -262,14 +297,25 @@ struct HarnessChatPane: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "hammer")
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(OCTheme.accent)
+                .foregroundStyle(OCTheme.amber)
                 .accessibilityHidden(true)
+                .frame(width: 16)
             Text(message.text)
                 .font(OCTheme.mono(11))
                 .foregroundStyle(OCTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                .fill(OCTheme.surfaceRaised)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                .stroke(OCTheme.borderSoft, lineWidth: 1)
+        )
         .accessibilityElement(children: .combine)
     }
 
@@ -321,6 +367,7 @@ struct HarnessChatPane: View {
                     .disabled(chat.hasPendingQuestion)
                     .accessibilityLabel(app.t("Mensaje", "Message"))
                     .accessibilityIdentifier("harness.chat")
+                    .focused($composerFocused)
                     .padding(10)
                     .background(
                         RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
@@ -328,8 +375,9 @@ struct HarnessChatPane: View {
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
-                            .stroke(OCTheme.borderSoft, lineWidth: 1)
+                            .stroke(composerFocused ? OCTheme.accent.opacity(0.85) : OCTheme.borderSoft, lineWidth: 1)
                     )
+                    .animation(.easeOut(duration: 0.15), value: composerFocused)
 
                 Button {
                     chat.send()

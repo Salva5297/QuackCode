@@ -108,19 +108,25 @@ struct SessionsSheet: View {
                     }
 
                     if sessions.isEmpty && !loading && errorText == nil {
-                        Text(model.t(
-                            "El servidor no tiene sesiones todavía.",
-                            "The server has no sessions yet."
-                        ))
+                        VStack(spacing: OCTheme.spaceM) {
+                            OCIconBadge(symbol: "list.bullet", size: 38, tint: OCTheme.textMuted)
+
+                            Text(model.t(
+                                "El servidor no tiene sesiones todavía.",
+                                "The server has no sessions yet."
+                            ))
                             .font(OCTheme.mono(12))
                             .foregroundStyle(OCTheme.textSecondary)
+                            .multilineTextAlignment(.center)
+                        }
+                        .padding(OCTheme.spaceXL)
+                        .frame(maxWidth: .infinity, alignment: .center)
                     }
 
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
+                        LazyVStack(alignment: .leading, spacing: OCTheme.spaceS) {
                             ForEach(sessions, id: \.id) { session in
                                 sessionRow(session)
-                                OCDivider()
                             }
                         }
                     }
@@ -230,21 +236,23 @@ struct SessionsSheet: View {
             HStack(spacing: 10) {
                 if isSelecting {
                     Image(systemName: selection.contains(session.id) ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(selection.contains(session.id) ? OCTheme.accent : OCTheme.textFaint)
+                } else {
+                    OCIconBadge(symbol: "bubble.left.and.text.bubble.right", size: 32, tint: OCTheme.textSecondary)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(displayTitle(session))
-                        .font(OCTheme.mono(13))
-                        .foregroundStyle(OCTheme.textPrimary)
+                        .font(OCTheme.mono(13, weight: .medium))
+                        .foregroundStyle(OCTheme.textBright)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     // The identifier in view: it is what is copied to cite this
                     // session from another chat.
                     Text(session.id)
-                        .font(OCTheme.mono(9))
+                        .font(OCTheme.mono(10))
                         .foregroundStyle(OCTheme.textFaint)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -253,11 +261,24 @@ struct SessionsSheet: View {
 
                 if session.updated > 0 {
                     Text(Date(timeIntervalSince1970: session.updated / 1000), style: .relative)
-                        .font(OCTheme.mono(9))
+                        .font(OCTheme.mono(10))
                         .foregroundStyle(OCTheme.textMuted)
+                        .lineLimit(1)
                 }
             }
-            .padding(.vertical, 12)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
+                    .fill(selection.contains(session.id) ? OCTheme.surfaceRaised : OCTheme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
+                    .stroke(
+                        selection.contains(session.id) ? OCTheme.accent.opacity(0.45) : OCTheme.borderSoft,
+                        lineWidth: 1
+                    )
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

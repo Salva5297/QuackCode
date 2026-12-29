@@ -33,8 +33,13 @@ struct FilePane: View {
     // MARK: - Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
+                Image(systemName: document.isMarkdown ? "doc.richtext" : "doc.text")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(OCTheme.accent)
+                    .frame(width: 16)
+
                 Text(document.fileName)
                     .font(OCTheme.mono(13, weight: .medium))
                     .foregroundStyle(OCTheme.textBright)
@@ -73,7 +78,7 @@ struct FilePane: View {
 
             HStack(spacing: 6) {
                 Text(document.path)
-                    .font(OCTheme.mono(9))
+                    .font(OCTheme.mono(10))
                     .foregroundStyle(OCTheme.textMuted)
                     .lineLimit(1)
                     .truncationMode(.head)
@@ -82,19 +87,20 @@ struct FilePane: View {
 
                 if document.text != nil {
                     Text("\(document.lineCount) \(model.t("líneas", "lines"))")
-                        .font(OCTheme.mono(9))
+                        .font(OCTheme.mono(10))
                         .foregroundStyle(OCTheme.textFaint)
 
                     if document.highlighted {
                         Text(model.t("resaltado", "highlighted"))
-                            .font(OCTheme.mono(9))
+                            .font(OCTheme.mono(10))
                             .foregroundStyle(OCTheme.textFaint)
                     }
                 }
             }
+            .padding(.leading, 24)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
         .background(OCTheme.canvas)
     }
 
@@ -172,7 +178,7 @@ struct FilePane: View {
     }
 
     private var loadingState: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: OCTheme.spaceM) {
             ProgressView()
                 .tint(OCTheme.textSecondary)
             OCEyebrow(text: model.t("Cargando archivo", "Loading file"))
@@ -183,15 +189,13 @@ struct FilePane: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
         }
-        .padding(24)
+        .padding(OCTheme.spaceXL)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func errorState(_ error: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 18))
-                .foregroundStyle(OCTheme.amber)
+        VStack(spacing: OCTheme.spaceM) {
+            OCIconBadge(symbol: "exclamationmark.triangle", size: 38, tint: OCTheme.amber)
 
             Text(error)
                 .font(OCTheme.mono(11))
@@ -204,7 +208,7 @@ struct FilePane: View {
             }
             .buttonStyle(OCSecondaryButtonStyle())
         }
-        .padding(24)
+        .padding(OCTheme.spaceXL)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

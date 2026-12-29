@@ -9,16 +9,20 @@ struct TailscaleStatusRow: View {
     @State private var report = TailscaleStatus.current()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                OCStatusDot(color: report.connected ? OCTheme.green : OCTheme.textFaint, size: 4)
+        VStack(alignment: .leading, spacing: OCTheme.spaceM) {
+            HStack(alignment: .center, spacing: OCTheme.spaceM) {
+                OCIconBadge(
+                    symbol: "network",
+                    size: 32,
+                    tint: report.connected ? OCTheme.green : OCTheme.textMuted
+                )
 
                 Text(statusText)
                     .font(OCTheme.mono(11))
                     .foregroundStyle(OCTheme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Spacer()
+                Spacer(minLength: 0)
             }
 
             Button(model.t("Comprobar Tailscale", "Check Tailscale")) {
@@ -31,6 +35,9 @@ struct TailscaleStatusRow: View {
             }
             .buttonStyle(OCSecondaryButtonStyle())
         }
+        .padding(OCTheme.spaceM)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .ocPanel(fill: OCTheme.surface, border: OCTheme.borderSoft, radius: OCTheme.radiusPanel)
         .onAppear {
             report = TailscaleStatus.current()
         }

@@ -53,9 +53,17 @@ struct SubagentBar: View {
                     Text("\(SubagentRoster.shortID(entry.id)) · \(SubagentRoster.statusLabel(entry.status))").font(OCTheme.mono(10)).foregroundStyle(OCTheme.textMuted)
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .frame(minHeight: OCTheme.tapTarget)
+            .background(
+                RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                    .fill(OCTheme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                    .stroke(OCTheme.borderSoft, lineWidth: 1)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

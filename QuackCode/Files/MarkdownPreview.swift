@@ -147,14 +147,26 @@ private struct MarkdownCodeBlock: View {
                     )
                     .font(OCTheme.mono(9, weight: .semibold))
                     .foregroundStyle(copied ? OCTheme.green : OCTheme.textSecondary)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
+                            .fill(copied ? OCTheme.green.opacity(0.12) : OCTheme.surfaceButton)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
+                            .stroke(copied ? OCTheme.green.opacity(0.35) : OCTheme.border, lineWidth: 1)
+                    )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(app.t("Copiar el código", "Copy the code"))
             }
             .padding(.horizontal, 10)
-            .padding(.top, 6)
+            .padding(.top, 7)
+            .padding(.bottom, 5)
+
+            OCDivider()
 
             ScrollView(.horizontal, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {

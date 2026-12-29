@@ -54,6 +54,14 @@ enum OCTheme {
     static let radiusControl: CGFloat = 4
     static let radiusPanel: CGFloat = 6
 
+    // Spacing scale: every gap in the app comes from here, so the rhythm is
+    // the same in the chat, the forms and the sheets.
+    static let spaceXS: CGFloat = 4
+    static let spaceS: CGFloat = 8
+    static let spaceM: CGFloat = 12
+    static let spaceL: CGFloat = 16
+    static let spaceXL: CGFloat = 20
+
     // Hit areas: the site's controls are small, so the visible box stays small
     // and the tap target grows around it, up to 44 pt as iOS asks.
     static let tapTarget: CGFloat = 44
@@ -118,6 +126,12 @@ struct OCStatusDot: View {
         Circle()
             .fill(color)
             .frame(width: size, height: size)
+            .overlay(
+                Circle()
+                    .stroke(color.opacity(0.28), lineWidth: size >= 5 ? 2 : 1)
+                    .padding(-2)
+            )
+            .accessibilityHidden(true)
     }
 }
 
@@ -129,6 +143,121 @@ struct OCDivider: View {
     }
 }
 
+/// Uppercase section label with a hairline that carries the eye to the end of
+/// the row. It is the same header in forms, lists and empty states.
+struct OCSectionHeader: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: OCTheme.spaceS) {
+            OCEyebrow(text: title)
+            Rectangle()
+                .fill(OCTheme.borderSoft)
+                .frame(height: 1)
+        }
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Small symbol in a bordered tile, used by empty states and panel rows.
+struct OCIconBadge: View {
+    let symbol: String
+    var size: CGFloat = 34
+    var tint: Color = OCTheme.accent
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.4, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(
+                RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
+                    .fill(OCTheme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
+                    .stroke(OCTheme.border, lineWidth: 1)
+            )
+            .accessibilityHidden(true)
+    }
+}
+
+/// One tappable row of an empty state or a starting panel: symbol, title,
+/// optional detail and a chevron, in a panel that responds to the press.
+struct OCActionRow: View {
+    let symbol: String
+    let title: String
+    var detail: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: OCTheme.spaceM) {
+                OCIconBadge(symbol: symbol, size: 32, tint: OCTheme.accent)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(OCTheme.mono(12, weight: .medium))
+                        .foregroundStyle(OCTheme.textPrimary)
+                        .lineLimit(2)
+
+                    if let detail, !detail.isEmpty {
+                        Text(detail)
+                            .font(OCTheme.mono(10))
+                            .foregroundStyle(OCTheme.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                Spacer(minLength: OCTheme.spaceXS)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(OCTheme.textFaint)
+            }
+            .padding(.horizontal, OCTheme.spaceM)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: OCTheme.tapTarget, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
+                    .fill(OCTheme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
+                    .stroke(OCTheme.borderSoft, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+extension View {
+    /// The app's panel surface: a rounded fill, a hairline border and a faint
+    /// top edge that separates layers without a shadow.
+    func ocPanel(
+        fill: Color = OCTheme.surface,
+        border: Color = OCTheme.border,
+        radius: CGFloat = OCTheme.radiusPanel
+    ) -> some View {
+        self
+            .background(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(fill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .stroke(border, lineWidth: 1)
+            )
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(OCTheme.textBright.opacity(0.04))
+                    .frame(height: 1)
+                    .padding(.horizontal, radius + 2)
+            }
+    }
+}
+
 struct OCPrimaryButtonStyle: ButtonStyle {
     var fullWidth = false
 
@@ -136,15 +265,23 @@ struct OCPrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(OCTheme.mono(12, weight: .medium))
             .foregroundStyle(OCTheme.canvas)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .padding(.horizontal, OCTheme.spaceM)
+            .padding(.vertical, 8)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .frame(minHeight: OCTheme.controlHeight + 4)
             .background(
                 RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
-                    .fill(OCTheme.textBright)
+                    .fill(configuration.isPressed ? OCTheme.textPrimary : OCTheme.textBright)
             )
-            .opacity(configuration.isPressed ? 0.85 : 1)
+            .overlay(
+                RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                    .stroke(OCTheme.textBright.opacity(configuration.isPressed ? 0 : 0.18), lineWidth: 1)
+            )
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(
                 RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
             )
@@ -156,13 +293,21 @@ struct OCSecondaryButtonStyle: ButtonStyle {
         configuration.label
             .font(OCTheme.mono(12, weight: .medium))
             .foregroundStyle(OCTheme.textPrimary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .padding(.horizontal, OCTheme.spaceM)
+            .padding(.vertical, 8)
             .frame(minHeight: OCTheme.controlHeight)
             .background(
                 RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
                     .fill(configuration.isPressed ? OCTheme.chip : OCTheme.surfaceButton)
             )
+            .overlay(
+                RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                    .stroke(OCTheme.border.opacity(configuration.isPressed ? 1 : 0.75), lineWidth: 1)
+            )
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(
                 RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
             )
@@ -186,8 +331,10 @@ struct OCGhostButtonStyle: ButtonStyle {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
-                    .stroke(OCTheme.border, lineWidth: 1)
+                    .stroke(configuration.isPressed ? OCTheme.textMuted.opacity(0.55) : OCTheme.border, lineWidth: 1)
             )
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(
                 RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
             )
@@ -201,32 +348,27 @@ struct OCFormSection<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            OCEyebrow(text: title)
+        VStack(alignment: .leading, spacing: OCTheme.spaceS) {
+            OCSectionHeader(title: title)
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: OCTheme.spaceM) {
                 content
             }
-            .padding(12)
+            .padding(OCTheme.spaceL)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
-                    .fill(OCTheme.surface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: OCTheme.radiusPanel, style: .continuous)
-                    .stroke(OCTheme.border, lineWidth: 1)
-            )
+            .ocPanel()
         }
     }
 }
 
-/// The site's text field: #171717 fill, radius 4, no border.
+/// The site's text field: #171717 fill, radius 4, with an accent ring while
+/// it has the focus so the active field is obvious in every form.
 struct OCTextField: View {
     let placeholder: String
     @Binding var text: String
     var keyboard: UIKeyboardType = .default
     var secure = false
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         Group {
@@ -236,6 +378,7 @@ struct OCTextField: View {
                 TextField(placeholder, text: $text)
             }
         }
+        .focused($isFocused)
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .keyboardType(keyboard)
@@ -249,7 +392,8 @@ struct OCTextField: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
-                .stroke(OCTheme.borderSoft, lineWidth: 1)
+                .stroke(isFocused ? OCTheme.accent.opacity(0.85) : OCTheme.borderSoft, lineWidth: 1)
         )
+        .animation(.easeOut(duration: 0.15), value: isFocused)
     }
 }

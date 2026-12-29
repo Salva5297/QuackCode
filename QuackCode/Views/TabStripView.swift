@@ -71,8 +71,8 @@ private struct TabItemView: View {
                 .opacity(model.indicator(for: item) == .none ? 0 : 1)
 
             Image(systemName: item.tab.iconName)
-                .font(.system(size: 10))
-                .foregroundStyle(isActive ? OCTheme.textSecondary : OCTheme.textFaint)
+                .font(.system(size: 10, weight: isActive ? .semibold : .regular))
+                .foregroundStyle(isActive ? OCTheme.accent : OCTheme.textFaint)
 
             Text(model.title(for: item))
                 .font(OCTheme.mono(12, weight: isActive ? .medium : .regular))
@@ -87,7 +87,7 @@ private struct TabItemView: View {
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
                     .background(
-                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
                             .fill(OCTheme.accent)
                     )
             }
@@ -113,8 +113,8 @@ private struct TabItemView: View {
         .background(isActive ? OCTheme.surfaceRaised : Color.clear, ignoresSafeAreaEdges: [])
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(isActive ? OCTheme.textBright : Color.clear)
-                .frame(height: 1)
+                .fill(isActive ? OCTheme.accent : Color.clear)
+                .frame(height: 2)
         }
         .contentShape(Rectangle())
         .onTapGesture {

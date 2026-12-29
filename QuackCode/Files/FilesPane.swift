@@ -95,13 +95,20 @@ struct FilesPane: View {
                     }
 
                     if tree.rows.isEmpty, !tree.isLoadingRoot {
-                        Text(model.t(
-                            "Esta carpeta está vacía o el servidor no deja verla.",
-                            "This folder is empty or the server does not allow it."
-                        ))
-                        .font(OCTheme.mono(11))
-                        .foregroundStyle(OCTheme.textMuted)
-                        .padding(14)
+                        VStack(spacing: OCTheme.spaceS) {
+                            OCIconBadge(symbol: "folder", size: 34, tint: OCTheme.textMuted)
+                            Text(model.t(
+                                "Esta carpeta está vacía o el servidor no deja verla.",
+                                "This folder is empty or the server does not allow it."
+                            ))
+                            .font(OCTheme.mono(11))
+                            .foregroundStyle(OCTheme.textMuted)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(OCTheme.spaceL)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(OCTheme.spaceL)
                     }
                 }
                 .padding(.vertical, 6)
@@ -113,31 +120,39 @@ struct FilesPane: View {
     }
 
     private var pathHeader: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(tree.root)
-                .font(OCTheme.mono(10))
-                .foregroundStyle(OCTheme.textMuted)
-                .lineLimit(2)
-                .textSelection(.enabled)
+        HStack(alignment: .center, spacing: OCTheme.spaceM) {
+            OCIconBadge(symbol: "folder", size: 32, tint: OCTheme.textSecondary)
 
-            HStack(spacing: 6) {
-                OCStatusDot(
-                    color: tree.rootEntries.isEmpty ? OCTheme.textFaint : OCTheme.green,
-                    size: 4
-                )
+            VStack(alignment: .leading, spacing: 4) {
+                Text(tree.root)
+                    .font(OCTheme.mono(11, weight: .medium))
+                    .foregroundStyle(OCTheme.textPrimary)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
 
-                Text(model.t(
-                    "\(tree.rootEntries.count) entradas · carga por carpetas",
-                    "\(tree.rootEntries.count) entries · loads per folder"
-                ))
-                .font(OCTheme.mono(9))
-                .foregroundStyle(OCTheme.textFaint)
-                .lineLimit(1)
+                HStack(spacing: 6) {
+                    OCStatusDot(
+                        color: tree.rootEntries.isEmpty ? OCTheme.textFaint : OCTheme.green,
+                        size: 5
+                    )
+
+                    Text(model.t(
+                        "\(tree.rootEntries.count) entradas · carga por carpetas",
+                        "\(tree.rootEntries.count) entries · loads per folder"
+                    ))
+                    .font(OCTheme.mono(10))
+                    .foregroundStyle(OCTheme.textMuted)
+                    .lineLimit(1)
+                }
             }
+
+            Spacer(minLength: 0)
         }
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .ocPanel(fill: OCTheme.surface, border: OCTheme.borderSoft, radius: OCTheme.radiusPanel)
+        .padding(.horizontal, OCTheme.spaceM)
+        .padding(.vertical, OCTheme.spaceS)
     }
 
     private func rowView(_ row: FileTreeRow) -> some View {
@@ -170,8 +185,8 @@ struct FilesPane: View {
                 }
 
                 Image(systemName: icon(for: row))
-                    .font(.system(size: 11))
-                    .foregroundStyle(row.isDirectory ? OCTheme.textSecondary : OCTheme.textMuted)
+                    .font(.system(size: 11, weight: row.isDirectory ? .medium : .regular))
+                    .foregroundStyle(row.isDirectory ? OCTheme.accent : OCTheme.textMuted)
                     .frame(width: 14)
 
                 Text(row.name)
@@ -196,7 +211,8 @@ struct FilesPane: View {
                 }
             }
             .padding(.vertical, 6)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: OCTheme.tapTarget, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -247,10 +263,8 @@ struct FilesPane: View {
     }
 
     private func errorState(_ error: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 18))
-                .foregroundStyle(OCTheme.amber)
+        VStack(spacing: OCTheme.spaceM) {
+            OCIconBadge(symbol: "exclamationmark.triangle", size: 38, tint: OCTheme.amber)
 
             Text(error)
                 .font(OCTheme.mono(11))
@@ -258,7 +272,7 @@ struct FilesPane: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 8) {
+            HStack(spacing: OCTheme.spaceS) {
                 Button(model.t("Raíz configurada", "Configured root")) {
                     Task { await tree.configure(root: root, client: model.client) }
                 }
@@ -270,7 +284,9 @@ struct FilesPane: View {
                 .buttonStyle(OCGhostButtonStyle())
             }
         }
-        .padding(24)
+        .padding(OCTheme.spaceXL)
+        .frame(maxWidth: 360)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// The active session's folder, relative to the root, if it hangs below it.

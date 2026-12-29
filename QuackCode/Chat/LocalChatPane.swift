@@ -11,6 +11,7 @@ struct LocalChatPane: View {
     @State private var showModelInfo = false
     @State private var showActivity = false
     @State private var showRelay = false
+    @FocusState private var composerFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,7 +53,17 @@ struct LocalChatPane: View {
                         .font(OCTheme.mono(10, weight: .semibold))
                         .textCase(.uppercase)
                         .tracking(0.8)
-                        .foregroundStyle(OCTheme.textMuted)
+                        .foregroundStyle(OCTheme.accent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
+                                .fill(OCTheme.accent.opacity(0.12))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
+                                .stroke(OCTheme.accent.opacity(0.3), lineWidth: 1)
+                        )
                 }
                 Spacer()
                 if chat.isGenerating {
@@ -84,6 +95,16 @@ struct LocalChatPane: View {
                             .tracking(1)
                             .foregroundStyle(OCTheme.textSecondary)
                     }
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(statusColor.opacity(0.10))
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .stroke(statusColor.opacity(0.28), lineWidth: 1)
+                    )
                     .accessibilityElement(children: .combine)
                 }
             }
@@ -281,29 +302,41 @@ struct LocalChatPane: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            OCEyebrow(text: app.t("CHAT LOCAL", "LOCAL CHAT"))
-            Text(app.t(
-                "Los modelos se ejecutan en tu servidor local; la conversación no sale de tu red.",
-                "Models run on your local server; the conversation stays on your network."
-            ))
-                .font(OCTheme.mono(12))
-                .foregroundStyle(OCTheme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            helpLine(
-                "cpu",
-                app.t(
-                    "El menú del modelo agrupa los servidores locales y permite actualizar sus modelos.",
-                    "The model menu groups local servers and reloads their models."
+        VStack(alignment: .leading, spacing: OCTheme.spaceM) {
+            HStack(alignment: .top, spacing: OCTheme.spaceM) {
+                OCIconBadge(symbol: "cpu", size: 38)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    OCEyebrow(text: app.t("CHAT LOCAL", "LOCAL CHAT"))
+                    Text(app.t(
+                        "Los modelos se ejecutan en tu servidor local; la conversación no sale de tu red.",
+                        "Models run on your local server; the conversation stays on your network."
+                    ))
+                    .font(OCTheme.mono(12))
+                    .foregroundStyle(OCTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: OCTheme.spaceS) {
+                helpLine(
+                    "cpu",
+                    app.t(
+                        "El menú del modelo agrupa los servidores locales y permite actualizar sus modelos.",
+                        "The model menu groups local servers and reloads their models."
+                    )
                 )
-            )
-            helpLine(
-                "gauge.with.dots.needle.67percent",
-                app.t(
-                    "La tira superior muestra tok/s, primer token, tokens y contexto del último turno.",
-                    "The strip above shows tok/s, first token, tokens and context for the last turn."
+                helpLine(
+                    "gauge.with.dots.needle.67percent",
+                    app.t(
+                        "La tira superior muestra tok/s, primer token, tokens y contexto del último turno.",
+                        "The strip above shows tok/s, first token, tokens and context for the last turn."
+                    )
                 )
-            )
+            }
+            .padding(OCTheme.spaceM)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .ocPanel(fill: OCTheme.surface, border: OCTheme.borderSoft, radius: OCTheme.radiusPanel)
         }
         .padding(.vertical, 12)
     }
@@ -312,7 +345,7 @@ struct LocalChatPane: View {
         HStack(alignment: .top, spacing: 7) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(OCTheme.textMuted)
+                .foregroundStyle(OCTheme.accent)
                 .frame(width: 14)
             Text(text)
                 .font(OCTheme.mono(11))
@@ -444,23 +477,24 @@ struct LocalChatPane: View {
     }
 
     private func configChip(symbol: String, text: String) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: OCTheme.spaceXS) {
             Image(systemName: symbol)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
             Text(text)
                 .font(OCTheme.mono(10, weight: .medium))
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .foregroundStyle(OCTheme.textSecondary)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
-                .fill(OCTheme.surface)
+                .fill(OCTheme.surfaceRaised)
         )
         .overlay(
             RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
-                .stroke(OCTheme.borderSoft, lineWidth: 1)
+                .stroke(OCTheme.border.opacity(0.75), lineWidth: 1)
         )
     }
 
@@ -484,6 +518,7 @@ struct LocalChatPane: View {
                     .submitLabel(.return)
                     .accessibilityLabel(app.t("Mensaje", "Message"))
                     .accessibilityIdentifier("local.composer")
+                    .focused($composerFocused)
                     .padding(10)
                     .background(
                         RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
@@ -491,8 +526,9 @@ struct LocalChatPane: View {
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
-                            .stroke(OCTheme.borderSoft, lineWidth: 1)
+                            .stroke(composerFocused ? OCTheme.accent.opacity(0.85) : OCTheme.borderSoft, lineWidth: 1)
                     )
+                    .animation(.easeOut(duration: 0.15), value: composerFocused)
 
                 Button(action: toggleVoice) {
                     Image(systemName: voice.isBusy ? "waveform" : "mic")
@@ -660,7 +696,16 @@ private struct LocalChatMessageRow: View {
                     .foregroundStyle(OCTheme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                    .fill(OCTheme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                    .stroke(OCTheme.border, lineWidth: 1)
+            )
             .contextMenu { messageMenu }
         } else {
             VStack(alignment: .leading, spacing: 6) {
@@ -773,11 +818,12 @@ private struct LocalChatReasoningBlock: View {
             Button {
                 expanded.toggle()
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: 5) {
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
                     Text(app.t("Razonamiento", "Reasoning"))
                         .font(OCTheme.mono(10, weight: .semibold))
+                    Spacer(minLength: 0)
                 }
                 .foregroundStyle(OCTheme.textMuted)
                 .frame(minHeight: OCTheme.tapTarget, alignment: .leading)
@@ -789,8 +835,20 @@ private struct LocalChatReasoningBlock: View {
                     .font(OCTheme.mono(11))
                     .foregroundStyle(OCTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 10)
             }
         }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                .fill(OCTheme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
+                .stroke(OCTheme.borderSoft, lineWidth: 1)
+        )
     }
 }
 
