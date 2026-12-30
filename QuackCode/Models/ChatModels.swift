@@ -232,6 +232,16 @@ enum ChatRunState {
         return assistant.isFinished && !assistant.hasRunningStep && hasResult(messages)
     }
 
+    /// A completed tool call is a displayable result, not the parent's answer.
+    static func hasFinalAnswer(_ messages: [ChatMessage]) -> Bool {
+        guard let last = messages.last, last.role == .assistant, !last.isSynthetic,
+              last.isFinished, !last.hasRunningStep, last.compaction == nil,
+              let tail = last.blocks.last(where: { block in
+                  block.kind != .text || !block.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+              }) else { return false }
+        return tail.kind == .text && !tail.isStreaming && !tail.isFailed
+    }
+
     /// The thread carries the report of a finished subagent. While the report
     /// is the last message the turn is alive: the main agent still has to
     /// answer after it.

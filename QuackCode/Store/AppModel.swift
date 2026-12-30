@@ -1941,8 +1941,17 @@ final class AppModel: ObservableObject {
         if splitTabID == id { splitTabID = nil }
 
         ensureReady(item)
-        persist()
+        // Coalesce rapid tab switches instead of encoding the entire workspace
+        // on the frame that mounts each pane. Persist the latest state only.
+        selectionSave?.cancel()
+        selectionSave = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let self, self.activeTabID == id else { return }
+            self.persist()
+        }
     }
+
+    private var selectionSave: Task<Void, Never>?
 
     func selectRelative(_ offset: Int) {
         guard let activeTabID,

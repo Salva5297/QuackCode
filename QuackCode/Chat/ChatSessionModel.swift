@@ -110,6 +110,7 @@ final class ChatSessionModel: ObservableObject {
     private var threadHasResult: Bool {
         !heldBySubagents && threadHasTurn && executionHasProgress
             && ChatRunState.isFinished(messages)
+            && (compactionTurn || ChatRunState.hasFinalAnswer(messages))
     }
 
     var hasPendingSubagents: Bool { heldBySubagents }
@@ -641,7 +642,11 @@ final class ChatSessionModel: ObservableObject {
     }
 
     private func ensureCompletionTurnStarted() {
-        if completionTurnKey == nil {
+        if completionTurnKey == nil, !compactionTurn {
+            // A server-started turn must not reuse a previously notified key.
+            turnToken += 1
+            settlingToken = nil
+            lastCompletionDecision = nil
             let key = CompletionTurnKey.openCode(sessionID: sessionID, turnToken: turnToken)
             completionTurnKey = key
             _ = completionGate.apply(.mainRunStarted(turnKey: key))
