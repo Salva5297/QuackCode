@@ -82,6 +82,20 @@ final class ComposerSourceTests: XCTestCase {
         return haystack.components(separatedBy: needle).count - 1
     }
 
+    func testConfigRowsScrollHorizontally() {
+        let chatPane = source("QuackCode/Chat/ChatPane.swift")
+        let configBar = block(startingAt: "private var configBar: some View {", in: chatPane)
+        XCTAssertTrue(configBar.contains("ScrollView(.horizontal, showsIndicators: false)"))
+        XCTAssertTrue(configBar.contains(".scrollBounceBehavior(.basedOnSize)"))
+        XCTAssertTrue(chatPane.contains(".fixedSize(horizontal: true, vertical: false)"))
+
+        let localPane = source("QuackCode/Chat/LocalChatPane.swift")
+        let configRow = block(startingAt: "private var configRow: some View {", in: localPane)
+        XCTAssertTrue(configRow.contains("ScrollView(.horizontal, showsIndicators: false)"))
+        XCTAssertTrue(configRow.contains(".scrollBounceBehavior(.basedOnSize)"))
+        XCTAssertTrue(localPane.contains(".fixedSize(horizontal: true, vertical: false)"))
+    }
+
     func testComposerBlockReturnKeyAndIdentifiers() {
         let chatPane = source("QuackCode/Chat/ChatPane.swift")
         let composer = block(startingAt: "private var composer: some View {", in: chatPane)

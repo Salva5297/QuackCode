@@ -356,49 +356,53 @@ struct LocalChatPane: View {
 
     // MARK: - Config row
 
+    /// Model menu and the local chat's actions. It scrolls sideways like the
+    /// OpenCode chat's row, so on a narrow screen every menu stays whole.
     private var configRow: some View {
-        HStack(spacing: 8) {
-            modelMenu
-            Spacer()
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                modelMenu
 
-            Button {
-                showRelay = true
-            } label: {
-                Image(systemName: "arrowshape.turn.up.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(relayRuleCount > 0 ? OCTheme.accent : OCTheme.textSecondary)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(OCGhostButtonStyle())
-            .accessibilityLabel(app.t("Retransmitir la respuesta", "Relay the answer"))
-            .accessibilityValue(relayRuleCount > 0 ? app.t("\(relayRuleCount) reglas activas", "\(relayRuleCount) active rules") : "")
-            .accessibilityIdentifier("local.relay")
+                Button {
+                    showRelay = true
+                } label: {
+                    Image(systemName: "arrowshape.turn.up.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(relayRuleCount > 0 ? OCTheme.accent : OCTheme.textSecondary)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(OCGhostButtonStyle())
+                .accessibilityLabel(app.t("Retransmitir la respuesta", "Relay the answer"))
+                .accessibilityValue(relayRuleCount > 0 ? app.t("\(relayRuleCount) reglas activas", "\(relayRuleCount) active rules") : "")
+                .accessibilityIdentifier("local.relay")
 
-            Button {
-                showModelInfo = true
-            } label: {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 12, weight: .semibold))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(OCGhostButtonStyle())
-            .accessibilityLabel(app.t("Información del modelo", "Model info"))
-            .accessibilityIdentifier("local.modelInfo")
-            .disabled(chat.model == nil)
+                Button {
+                    showModelInfo = true
+                } label: {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 12, weight: .semibold))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(OCGhostButtonStyle())
+                .accessibilityLabel(app.t("Información del modelo", "Model info"))
+                .accessibilityIdentifier("local.modelInfo")
+                .disabled(chat.model == nil)
 
-            Button {
-                showActivity = true
-            } label: {
-                Image(systemName: "chart.bar")
-                    .font(.system(size: 12, weight: .semibold))
-                    .contentShape(Rectangle())
+                Button {
+                    showActivity = true
+                } label: {
+                    Image(systemName: "chart.bar")
+                        .font(.system(size: 12, weight: .semibold))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(OCGhostButtonStyle())
+                .accessibilityLabel(app.t("Actividad local", "Local activity"))
+                .accessibilityIdentifier("local.activity")
             }
-            .buttonStyle(OCGhostButtonStyle())
-            .accessibilityLabel(app.t("Actividad local", "Local activity"))
-            .accessibilityIdentifier("local.activity")
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .scrollBounceBehavior(.basedOnSize)
         .background(OCTheme.canvas)
         .overlay(alignment: .top) { OCDivider() }
     }
@@ -496,6 +500,7 @@ struct LocalChatPane: View {
             RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
                 .stroke(OCTheme.border.opacity(0.75), lineWidth: 1)
         )
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     // MARK: - Composer

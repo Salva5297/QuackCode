@@ -545,52 +545,56 @@ struct ChatPane: View {
 
     /// Row over the composer with what can be chosen for the session: agent,
     /// model and, if the model allows it, its power level (`default`, `low`,
-    /// `high`, `max`…), the context it carries and the commands button.
+    /// `high`, `max`…), the context it carries and the commands button. The
+    /// row scrolls sideways so a narrow screen (an iPhone, or the Duo folded)
+    /// never squeezes or hides a menu.
     private var configBar: some View {
-        HStack(spacing: 5) {
-            agentMenu
-            modelMenu
-                .layoutPriority(1)
-            variantMenu
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 5) {
+                agentMenu
+                modelMenu
+                variantMenu
 
-            Button {
-                showRelay = true
-            } label: {
-                Image(systemName: "arrowshape.turn.up.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(relayRuleCount > 0 ? OCTheme.accent : OCTheme.textSecondary)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(OCGhostButtonStyle())
-            .accessibilityLabel(app.t("Retransmitir la respuesta", "Relay the answer"))
-            .accessibilityValue(relayRuleCount > 0 ? app.t("\(relayRuleCount) reglas activas", "\(relayRuleCount) active rules") : "")
-            .accessibilityIdentifier("relay.button")
-
-            Spacer(minLength: 0)
-
-            if chat.isSwitching {
-                ProgressView()
-                    .controlSize(.mini)
-                    .tint(OCTheme.textSecondary)
-            }
-
-            contextMenu
-
-            Button {
-                let draft = chat.draft
-                if draft.isEmpty || draft.hasSuffix(" ") || draft.hasSuffix("\n") {
-                    chat.draft = draft + "/"
+                Button {
+                    showRelay = true
+                } label: {
+                    Image(systemName: "arrowshape.turn.up.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(relayRuleCount > 0 ? OCTheme.accent : OCTheme.textSecondary)
+                        .contentShape(Rectangle())
                 }
-            } label: {
-                Image(systemName: "slash.circle")
-                    .font(.system(size: 12, weight: .semibold))
+                .buttonStyle(OCGhostButtonStyle())
+                .accessibilityLabel(app.t("Retransmitir la respuesta", "Relay the answer"))
+                .accessibilityValue(relayRuleCount > 0 ? app.t("\(relayRuleCount) reglas activas", "\(relayRuleCount) active rules") : "")
+                .accessibilityIdentifier("relay.button")
+
+                Spacer(minLength: 0)
+
+                if chat.isSwitching {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(OCTheme.textSecondary)
+                }
+
+                contextMenu
+
+                Button {
+                    let draft = chat.draft
+                    if draft.isEmpty || draft.hasSuffix(" ") || draft.hasSuffix("\n") {
+                        chat.draft = draft + "/"
+                    }
+                } label: {
+                    Image(systemName: "slash.circle")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .buttonStyle(OCGhostButtonStyle())
+                .accessibilityLabel(app.t("Comandos de barra", "Slash commands"))
+                .disabled(app.allCommands.isEmpty)
             }
-            .buttonStyle(OCGhostButtonStyle())
-            .accessibilityLabel(app.t("Comandos de barra", "Slash commands"))
-            .disabled(app.allCommands.isEmpty)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .scrollBounceBehavior(.basedOnSize)
         .background(OCTheme.canvas)
         .overlay(alignment: .top) { OCDivider() }
         // Un agente instalado con la app abierta aparece sin reiniciar: al
@@ -789,6 +793,7 @@ struct ChatPane: View {
             RoundedRectangle(cornerRadius: OCTheme.radiusChip, style: .continuous)
                 .stroke(OCTheme.border.opacity(0.75), lineWidth: 1)
         )
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     // MARK: - Context
