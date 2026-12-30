@@ -266,7 +266,7 @@ final class SessionChatSourceTests: XCTestCase {
         XCTAssertTrue(pane.contains("if scrollPolicy.followsLatest {"))
         XCTAssertTrue(pane.contains("scrollToBottom()"))
         XCTAssertTrue(pane.contains("scrollPolicy.contentChanged()"))
-        XCTAssertTrue(pane.contains(".defaultScrollAnchor(.bottom, for: .initialOffset)"))
+        XCTAssertTrue(pane.contains(".defaultScrollAnchor(restoresReadingPoint ? nil : UnitPoint.bottom, for: .initialOffset)"))
         XCTAssertTrue(pane.contains(".defaultScrollAnchor(.bottom, for: .alignment)"))
         XCTAssertTrue(pane.contains(".scrollPosition($scrollPosition)"))
         XCTAssertTrue(pane.contains("if new.isPastBottom, sizeChanged {"))
@@ -281,6 +281,8 @@ final class SessionChatSourceTests: XCTestCase {
             "ScrollPosition(idType: String.self, edge: .bottom)",
             "init(chat: ChatSessionModel)",
             "ScrollPosition(idType: String.self, point: CGPoint(x: 0, y: pointY))",
+            "_restoresReadingPoint = State(initialValue: true)",
+            "restoresReadingPoint ? nil : UnitPoint.bottom",
             "chat.scrollPolicy = scrollPolicy",
             "chat.scrollPointY = pointY",
             ".scrollTargetLayout()",

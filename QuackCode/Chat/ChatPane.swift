@@ -22,6 +22,10 @@ struct ChatPane: View {
     /// saved point; otherwise it follows the end. Tied to the rows' identities
     /// so rotating keeps the message being read in view.
     @State private var scrollPosition: ScrollPosition
+    /// The pane opened at a saved point instead of at the end. The bottom
+    /// initial anchor has to stay off then, or a height change (a new message
+    /// or Markdown being laid out) pulls the restored point back to the end.
+    @State private var restoresReadingPoint: Bool
     /// The end of the thread is in view, to follow again once the finger
     /// lets go there.
     @State private var isAtBottom = true
@@ -37,8 +41,10 @@ struct ChatPane: View {
         _scrollPolicy = State(initialValue: chat.scrollPolicy)
         if !chat.scrollPolicy.followsLatest, let pointY = chat.scrollPointY {
             _scrollPosition = State(initialValue: ScrollPosition(idType: String.self, point: CGPoint(x: 0, y: pointY)))
+            _restoresReadingPoint = State(initialValue: true)
         } else {
             _scrollPosition = State(initialValue: ScrollPosition(idType: String.self, edge: .bottom))
+            _restoresReadingPoint = State(initialValue: false)
         }
     }
 
@@ -219,8 +225,10 @@ struct ChatPane: View {
         .scrollDismissesKeyboard(.interactively)
         .dismissKeyboardOnTap()
         // A thread shorter than the screen sits at its end, next to the
-        // composer, and a longer one opens where the work is.
-        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        // composer, and a longer one opens where the work is. A pane restored
+        // at a saved point keeps that point through height changes instead of
+        // falling back to the end.
+        .defaultScrollAnchor(restoresReadingPoint ? nil : UnitPoint.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         // A thread shorter than the screen does not bounce: bouncing there
         // read as the view escaping from the finger.
