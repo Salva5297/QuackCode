@@ -244,8 +244,8 @@ final class AppStoreReadinessSourceTests: XCTestCase {
         XCTAssertEqual(info["CFBundlePackageType"] as? String, "APPL")
         for token in [
             "PRODUCT_BUNDLE_IDENTIFIER = com.salva.QuackCode;",
-            "MARKETING_VERSION = 1.0;",
-            "CURRENT_PROJECT_VERSION = 1;",
+            "MARKETING_VERSION = \"1.$(CURRENT_PROJECT_VERSION)\";",
+            "CURRENT_PROJECT_VERSION = \"$(CI_BUILD_NUMBER:default=34)\";",
             "IPHONEOS_DEPLOYMENT_TARGET = 18.0;",
             "TARGETED_DEVICE_FAMILY = \"1,2\";",
             "INFOPLIST_FILE = QuackCode/Info.plist;"
@@ -453,8 +453,8 @@ final class AppStoreReadinessSourceTests: XCTestCase {
         let project = read("QuackCode.xcodeproj/project.pbxproj")
         for token in [
             "PRODUCT_BUNDLE_IDENTIFIER = com.salva.QuackCode.widgets;",
-            "MARKETING_VERSION = 1.0;",
-            "CURRENT_PROJECT_VERSION = 1;",
+            "MARKETING_VERSION = \"1.$(CURRENT_PROJECT_VERSION)\";",
+            "CURRENT_PROJECT_VERSION = \"$(CI_BUILD_NUMBER:default=34)\";",
             "IPHONEOS_DEPLOYMENT_TARGET = 18.0;",
             "INFOPLIST_FILE = QuackCodeWidgets/Info.plist;",
             "CODE_SIGN_ENTITLEMENTS = QuackCodeWidgets/QuackCodeWidgets.entitlements;"
