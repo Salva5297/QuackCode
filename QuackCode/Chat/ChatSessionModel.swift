@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// State of a chat tab. The real thread lives on the server; only what the tab
@@ -20,6 +21,11 @@ final class ChatSessionModel: ObservableObject {
     /// of language.
     private var lastFailure: Error?
     @Published var loaded = false
+
+    /// Where the reader left the thread and whether it was following the end,
+    /// kept on the session so switching tabs returns to the same place.
+    var scrollPolicy = ChatScrollPolicy()
+    var scrollPointY: CGFloat?
 
     /// Tokens the conversation's context occupies. The limit comes from the
     /// chosen model and is set by the view, from the server catalogue.

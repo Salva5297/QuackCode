@@ -1098,6 +1098,14 @@ enum SelfCheck {
                 policy.resume()
                 return policy.followsLatest && !policy.hasNewWhilePaused
             },
+            check(L("Chat: al volver a la pestaña conserva la posición", "Chat: returning to the tab keeps the position")) {
+                var memory = ChatScrollMemory()
+                guard memory.restorePointY == nil else { return false }
+                memory.remember(followsEnd: false, pointY: 240)
+                guard memory.restorePointY == 240 else { return false }
+                memory.remember(followsEnd: true, pointY: 800)
+                return memory.restorePointY == nil
+            },
             check(L("Chat: un desplazamiento más allá del final se repara", "Chat: a scroll past the end is repaired")) {
                 let atEnd = ChatScrollMetrics(
                     contentHeight: 1000,

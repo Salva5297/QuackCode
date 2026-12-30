@@ -12,9 +12,19 @@ struct LocalChatPane: View {
     @State private var showActivity = false
     @State private var showRelay = false
     @FocusState private var composerFocused: Bool
-    /// Follows the end while there; tied to the rows' identities so rotating
-    /// keeps the message being read in view.
-    @State private var scrollPosition = ScrollPosition(idType: String.self, edge: .bottom)
+    /// Restores where the conversation was left when the tab returns, else
+    /// follows the end. Tied to the rows' identities so rotating keeps the
+    /// message being read in view.
+    @State private var scrollPosition: ScrollPosition
+
+    init(chat: LocalChatSessionModel) {
+        _chat = ObservedObject(wrappedValue: chat)
+        if let pointY = chat.scrollMemory.restorePointY {
+            _scrollPosition = State(initialValue: ScrollPosition(idType: String.self, point: CGPoint(x: 0, y: pointY)))
+        } else {
+            _scrollPosition = State(initialValue: ScrollPosition(idType: String.self, edge: .bottom))
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -307,6 +317,23 @@ struct LocalChatPane: View {
         }
         .defaultScrollAnchor(.bottom, for: .alignment)
         .scrollPosition($scrollPosition)
+        .onScrollGeometryChange(for: ChatScrollMetrics.self) { geometry in
+            ChatScrollMetrics(
+                contentHeight: geometry.contentSize.height,
+                containerHeight: geometry.containerSize.height,
+                contentOffsetY: geometry.contentOffset.y,
+                topInset: geometry.contentInsets.top,
+                bottomInset: geometry.contentInsets.bottom,
+                visibleMaxY: geometry.visibleRect.maxY,
+                containerWidth: geometry.containerSize.width
+            )
+        } action: { _, new in
+            guard new.containerHeight > 0, new.contentHeight > 0 else { return }
+            chat.scrollMemory.remember(
+                followsEnd: new.isAtBottom,
+                pointY: new.contentOffsetY + new.topInset
+            )
+        }
         .dismissKeyboardOnTap()
     }
 

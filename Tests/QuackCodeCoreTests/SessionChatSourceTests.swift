@@ -279,6 +279,10 @@ final class SessionChatSourceTests: XCTestCase {
         let pane = source("QuackCode/Chat/ChatPane.swift")
         for token in [
             "ScrollPosition(idType: String.self, edge: .bottom)",
+            "init(chat: ChatSessionModel)",
+            "ScrollPosition(idType: String.self, point: CGPoint(x: 0, y: pointY))",
+            "chat.scrollPolicy = scrollPolicy",
+            "chat.scrollPointY = pointY",
             ".scrollTargetLayout()",
             ".scrollPosition($scrollPosition)",
             "containerWidth: geometry.containerSize.width",
@@ -293,6 +297,10 @@ final class SessionChatSourceTests: XCTestCase {
         let local = source("QuackCode/Chat/LocalChatPane.swift")
         for token in [
             "ScrollPosition(idType: String.self, edge: .bottom)",
+            "init(chat: LocalChatSessionModel)",
+            "ScrollPosition(idType: String.self, point: CGPoint(x: 0, y: pointY))",
+            "chat.scrollMemory.remember(",
+            "pointY: new.contentOffsetY + new.topInset",
             ".scrollTargetLayout()",
             ".scrollPosition($scrollPosition)"
         ] {
@@ -302,11 +310,21 @@ final class SessionChatSourceTests: XCTestCase {
         let harness = source("QuackCode/Chat/HarnessChatPane.swift")
         for token in [
             "ScrollPosition(idType: String.self, edge: .bottom)",
+            "init(chat: HarnessChatSessionModel)",
+            "ScrollPosition(idType: String.self, point: CGPoint(x: 0, y: pointY))",
+            "chat.scrollMemory.remember(",
+            "pointY: new.contentOffsetY + new.topInset",
             ".scrollTargetLayout()",
             ".scrollPosition($scrollPosition)"
         ] {
             XCTAssertTrue(harness.contains(token), "Falta \(token) en HarnessChatPane")
         }
+
+        let sessionModel = source("QuackCode/Chat/ChatSessionModel.swift")
+        XCTAssertTrue(sessionModel.contains("var scrollPolicy = ChatScrollPolicy()"))
+        XCTAssertTrue(sessionModel.contains("var scrollPointY: CGFloat?"))
+        XCTAssertTrue(source("QuackCode/Chat/LocalChatSessionModel.swift").contains("var scrollMemory = ChatScrollMemory()"))
+        XCTAssertTrue(source("QuackCode/Chat/HarnessChatSessionModel.swift").contains("var scrollMemory = ChatScrollMemory()"))
 
         let preview = source("QuackCode/Files/MarkdownPreview.swift")
         for token in [

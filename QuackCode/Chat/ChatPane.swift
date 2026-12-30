@@ -14,14 +14,14 @@ struct ChatPane: View {
 
     /// Who owns the end of the thread: the app while it follows, the reader
     /// as soon as they touch it to read further up.
-    @State private var scrollPolicy = ChatScrollPolicy()
+    @State private var scrollPolicy: ChatScrollPolicy
     /// Request to jump to the end (opening, a prompt just sent, the activity
     /// bar or "New steps").
     @State private var scrollRequest = 0
-    /// Where the thread is scrolled to. Edge-based so going to the end never
-    /// depends on a lazy row having been laid out first, and tied to the
-    /// rows' identities so rotating keeps the message being read in view.
-    @State private var scrollPosition = ScrollPosition(idType: String.self, edge: .bottom)
+    /// Where the thread is scrolled to. A tab left further up restores its
+    /// saved point; otherwise it follows the end. Tied to the rows' identities
+    /// so rotating keeps the message being read in view.
+    @State private var scrollPosition: ScrollPosition
     /// The end of the thread is in view, to follow again once the finger
     /// lets go there.
     @State private var isAtBottom = true
@@ -31,6 +31,16 @@ struct ChatPane: View {
     /// Focus of the composer: its border turns accent while the prompt is
     /// being written.
     @FocusState private var composerFocused: Bool
+
+    init(chat: ChatSessionModel) {
+        _chat = ObservedObject(wrappedValue: chat)
+        _scrollPolicy = State(initialValue: chat.scrollPolicy)
+        if !chat.scrollPolicy.followsLatest, let pointY = chat.scrollPointY {
+            _scrollPosition = State(initialValue: ScrollPosition(idType: String.self, point: CGPoint(x: 0, y: pointY)))
+        } else {
+            _scrollPosition = State(initialValue: ScrollPosition(idType: String.self, edge: .bottom))
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -223,11 +233,13 @@ struct ChatPane: View {
             switch phase {
             case .tracking, .interacting:
                 scrollPolicy.userTouched()
+                rememberScrollPolicy()
 
             case .idle:
                 switch oldPhase {
                 case .tracking, .interacting, .decelerating:
                     scrollPolicy.userLetGo(atBottom: isAtBottom)
+                    rememberScrollPolicy()
                 default:
                     break
                 }
@@ -265,6 +277,7 @@ struct ChatPane: View {
                 scrollToBottom()
             } else {
                 scrollPolicy.contentChanged()
+                rememberScrollPolicy()
             }
         }
         .onChange(of: scrollRequest, initial: true) { _, _ in
@@ -288,6 +301,13 @@ struct ChatPane: View {
     /// interrupted.
     private func scrollGeometryChanged(from old: ChatScrollMetrics, to new: ChatScrollMetrics) {
         isAtBottom = new.isAtBottom
+        if new.containerHeight > 0, new.contentHeight > 0 {
+            let pointY = new.contentOffsetY + new.topInset
+            if chat.scrollPointY != pointY {
+                chat.scrollPointY = pointY
+            }
+        }
+        rememberScrollPolicy()
         let sizeChanged = new.changedSize(from: old)
 
         if new.isPastBottom, sizeChanged {
@@ -308,11 +328,20 @@ struct ChatPane: View {
         scrollPosition.scrollTo(edge: .bottom)
     }
 
+    /// Keeps the session's follow state up to date so switching tabs restores
+    /// it with the position instead of following the end again.
+    private func rememberScrollPolicy() {
+        if chat.scrollPolicy != scrollPolicy {
+            chat.scrollPolicy = scrollPolicy
+        }
+    }
+
     /// Follows the end again and jumps there once: tapping the activity bar
     /// or the **New steps** button.
     private func jumpToLatest() {
         Haptics.tap()
         scrollPolicy.resume()
+        rememberScrollPolicy()
         scrollRequest += 1
     }
 
@@ -320,6 +349,7 @@ struct ChatPane: View {
     /// was: that is where the answer is going to be written.
     private func sendPrompt() {
         scrollPolicy.sentPrompt()
+        rememberScrollPolicy()
         scrollRequest += 1
         Task { await app.sendPrompt(sessionID: chat.sessionID) }
     }

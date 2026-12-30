@@ -108,3 +108,30 @@ struct ChatScrollPolicy: Equatable {
         hasNewWhilePaused = false
     }
 }
+
+/// The place a chat tab was left at, kept on its session model so switching
+/// tabs returns to the same place instead of jumping to the end again.
+///
+/// `pointY` is the offset from the top of the scroll content (the scroll
+/// view's content offset plus its top inset), so it does not depend on the
+/// safe area changing between views.
+struct ChatScrollMemory: Equatable, Sendable {
+    var followsEnd: Bool
+    var pointY: CGFloat?
+
+    init(followsEnd: Bool = true, pointY: CGFloat? = nil) {
+        self.followsEnd = followsEnd
+        self.pointY = pointY
+    }
+
+    /// The offset to restore when the tab is opened again, or nil when the
+    /// tab was at the end and should keep following it.
+    var restorePointY: CGFloat? {
+        followsEnd ? nil : pointY
+    }
+
+    mutating func remember(followsEnd: Bool, pointY: CGFloat) {
+        self.followsEnd = followsEnd
+        self.pointY = pointY
+    }
+}

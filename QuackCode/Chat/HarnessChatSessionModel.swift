@@ -12,6 +12,8 @@ final class HarnessChatSessionModel: ObservableObject {
     @Published private(set) var questionBatches: [HarnessPendingQuestion] = []
     @Published private(set) var questionError: String?
     @Published private(set) var questionSubmissionInFlight = false
+    /// Where the conversation was left, kept across tab switches.
+    var scrollMemory = ChatScrollMemory()
 
     private let transportProvider: (HarnessConnection) -> any HarnessCommandTransport
     private let processTransportProvider: (HarnessConnection) -> any HarnessProcessTransport

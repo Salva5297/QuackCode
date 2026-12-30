@@ -69,6 +69,20 @@ final class ChatScrollPolicyTests: XCTestCase {
         XCTAssertFalse(policy.hasNewWhilePaused)
     }
 
+    func testScrollMemoryRestoresPointOnlyWhenAwayFromTheEnd() {
+        var memory = ChatScrollMemory()
+        XCTAssertTrue(memory.followsEnd)
+        XCTAssertNil(memory.restorePointY)
+
+        memory.remember(followsEnd: false, pointY: 320)
+        XCTAssertEqual(memory.restorePointY, 320)
+
+        memory.remember(followsEnd: true, pointY: 900)
+        XCTAssertTrue(memory.followsEnd)
+        XCTAssertNil(memory.restorePointY)
+        XCTAssertEqual(memory.pointY, 900)
+    }
+
     func testMetricsAtEndOfLongThreadAreAtBottom() {
         let metrics = ChatScrollMetrics(
             contentHeight: 1000,

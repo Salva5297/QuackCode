@@ -15,6 +15,8 @@ final class LocalChatSessionModel: ObservableObject {
     @Published private(set) var failure: LocalChatFailure?
     @Published private(set) var needsRecovery = false
     @Published private(set) var unreadCount = 0
+    /// Where the conversation was left, kept across tab switches.
+    var scrollMemory = ChatScrollMemory()
 
     /// Persists conversations at turn boundaries, never per delta.
     var onChange: ((LocalConversation) -> Void)?
