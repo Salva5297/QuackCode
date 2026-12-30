@@ -199,3 +199,30 @@ final class MarkdownBlockTests: XCTestCase {
         XCTAssertEqual(blocks, [.paragraph("uno\ndos\ntres")])
     }
 }
+
+final class MarkdownBlockCacheTests: XCTestCase {
+    func testCacheReturnsStoredBlocksAndRefreshesTheirOrder() {
+        let cache = MarkdownBlockCache(limit: 2)
+        let one = [MarkdownBlock.paragraph("uno")]
+        let two = [MarkdownBlock.paragraph("dos")]
+        let three = [MarkdownBlock.paragraph("tres")]
+
+        cache.store(one, for: "uno")
+        cache.store(two, for: "dos")
+        XCTAssertEqual(cache.blocks(for: "uno"), one)
+        cache.store(three, for: "tres")
+
+        XCTAssertEqual(cache.blocks(for: "uno"), one)
+        XCTAssertEqual(cache.blocks(for: "tres"), three)
+        XCTAssertNil(cache.blocks(for: "dos"))
+
+        cache.removeAll()
+        XCTAssertNil(cache.blocks(for: "uno"))
+    }
+
+    func testCacheIgnoresEmptyText() {
+        let cache = MarkdownBlockCache(limit: 2)
+        cache.store([.rule], for: "")
+        XCTAssertNil(cache.blocks(for: ""))
+    }
+}

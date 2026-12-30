@@ -12,6 +12,8 @@ struct FilePane: View {
     @ObservedObject var document: FileDocument
 
     @State private var showPreview: Bool
+    /// Keeps the line being read in view when the screen rotates.
+    @State private var sourcePosition = ScrollPosition(idType: Int.self, edge: .top)
 
     init(document: FileDocument) {
         _document = ObservedObject(wrappedValue: document)
@@ -128,10 +130,12 @@ struct FilePane: View {
                     ProgressView()
                         .tint(OCTheme.textSecondary)
                         .frame(maxWidth: .infinity, minHeight: 180)
+                        .id(-1)
                 }
 
                 ForEach(document.lines) { line in
                     lineRow(line)
+                        .id(line.id)
                 }
 
                 if document.truncated {
@@ -145,11 +149,14 @@ struct FilePane: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(OCTheme.surface)
+                    .id(-2)
                 }
             }
+            .scrollTargetLayout()
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollPosition($sourcePosition)
         .textSelection(.enabled)
     }
 

@@ -1331,7 +1331,13 @@ conversations.
   the same value does not rebuild the whole conversation.
 - The answer is read as Markdown **off the main thread**, once per change and
   a moment after the last one while the agent writes; the turn bar and the steps
-  only show the beginning or the last 12 lines, never the whole block.
+  only show the beginning or the last 12 lines, never the whole block. Finished
+  answers stay in a bounded in-memory cache, so going back to a chat tab shows
+  them formatted at once instead of flashing the raw text.
+- The chat scroll positions are tied to the message and line identities, so
+  rotating the phone keeps the text being read in view instead of jumping to
+  the end or an empty area. The tab strip only scrolls to the active tab when it
+  is actually off screen; tapping a visible tab does not move the strip.
 - The thread rules the stream: once the server has closed the turn's message,
   nothing from the stream reopens a step, changes its output or is added behind
   it. A step the stream missed the notice of used to stay «running» for ever,

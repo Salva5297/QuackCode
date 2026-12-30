@@ -10,6 +10,8 @@ struct MarkdownPreview: View {
     let text: String
 
     private let blocks: [MarkdownBlock]
+    /// Keeps the block being read in view when the screen rotates.
+    @State private var scrollPosition = ScrollPosition(idType: Int.self, edge: .top)
 
     init(text: String) {
         self.text = text
@@ -21,12 +23,15 @@ struct MarkdownPreview: View {
             LazyVStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { item in
                     MarkdownBlockView(block: item.element)
+                        .id(item.offset)
                 }
             }
+            .scrollTargetLayout()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
             .textSelection(.enabled)
         }
+        .scrollPosition($scrollPosition)
     }
 }
 

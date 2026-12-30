@@ -12,6 +12,9 @@ struct LocalChatPane: View {
     @State private var showActivity = false
     @State private var showRelay = false
     @FocusState private var composerFocused: Bool
+    /// Follows the end while there; tied to the rows' identities so rotating
+    /// keeps the message being read in view.
+    @State private var scrollPosition = ScrollPosition(idType: String.self, edge: .bottom)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -278,9 +281,11 @@ struct LocalChatPane: View {
             LazyVStack(alignment: .leading, spacing: 14) {
                 if chat.conversation.messages.isEmpty, !chat.isGenerating {
                     emptyState
+                        .id("local-empty")
                 } else {
                     ForEach(chat.conversation.messages) { message in
                         LocalChatMessageRow(message: message, conversationID: chat.conversation.id)
+                            .id("local-\(message.id.uuidString)")
                     }
                     if chat.isGenerating {
                         if !chat.streamingText.isEmpty || !chat.streamingReasoning.isEmpty {
@@ -288,16 +293,20 @@ struct LocalChatPane: View {
                                 text: chat.streamingText,
                                 reasoning: chat.streamingReasoning
                             )
+                            .id("local-streaming")
                         } else {
                             ChatWorkingRow()
+                                .id("local-working")
                         }
                     }
                 }
             }
+            .scrollTargetLayout()
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .defaultScrollAnchor(.bottom, for: .alignment)
+        .scrollPosition($scrollPosition)
         .dismissKeyboardOnTap()
     }
 

@@ -275,6 +275,68 @@ final class SessionChatSourceTests: XCTestCase {
         XCTAssertEqual(occurrences(of: "sendPrompt()", in: pane), 2)
     }
 
+    func testReadingPositionsSurviveRotationAndTabSwitches() {
+        let pane = source("QuackCode/Chat/ChatPane.swift")
+        for token in [
+            "ScrollPosition(idType: String.self, edge: .bottom)",
+            ".scrollTargetLayout()",
+            ".scrollPosition($scrollPosition)",
+            "containerWidth: geometry.containerSize.width",
+            "new.changedWidth(from: old)",
+            "if new.isPastBottom, sizeChanged {"
+        ] {
+            XCTAssertTrue(pane.contains(token), "Falta \(token) en ChatPane")
+        }
+        XCTAssertTrue(pane.contains("MarkdownBlockCache.shared.blocks(for: text)"))
+        XCTAssertTrue(pane.contains("MarkdownBlockCache.shared.store(parsedBlocks, for: value)"))
+
+        let local = source("QuackCode/Chat/LocalChatPane.swift")
+        for token in [
+            "ScrollPosition(idType: String.self, edge: .bottom)",
+            ".scrollTargetLayout()",
+            ".scrollPosition($scrollPosition)"
+        ] {
+            XCTAssertTrue(local.contains(token), "Falta \(token) en LocalChatPane")
+        }
+
+        let harness = source("QuackCode/Chat/HarnessChatPane.swift")
+        for token in [
+            "ScrollPosition(idType: String.self, edge: .bottom)",
+            ".scrollTargetLayout()",
+            ".scrollPosition($scrollPosition)"
+        ] {
+            XCTAssertTrue(harness.contains(token), "Falta \(token) en HarnessChatPane")
+        }
+
+        let preview = source("QuackCode/Files/MarkdownPreview.swift")
+        for token in [
+            "ScrollPosition(idType: Int.self, edge: .top)",
+            ".scrollTargetLayout()",
+            ".scrollPosition($scrollPosition)"
+        ] {
+            XCTAssertTrue(preview.contains(token), "Falta \(token) en MarkdownPreview")
+        }
+
+        let file = source("QuackCode/Files/FilePane.swift")
+        for token in [
+            "ScrollPosition(idType: Int.self, edge: .top)",
+            ".scrollTargetLayout()",
+            ".scrollPosition($sourcePosition)"
+        ] {
+            XCTAssertTrue(file.contains(token), "Falta \(token) en FilePane")
+        }
+
+        let strip = source("QuackCode/Views/TabStripView.swift")
+        for token in [
+            "private final class TabStripGeometry",
+            "func isVisible(_ id: UUID) -> Bool",
+            "if geometry.isVisible(id) { return }",
+            "proxy.scrollTo(id, anchor: .center)"
+        ] {
+            XCTAssertTrue(strip.contains(token), "Falta \(token) en TabStripView")
+        }
+    }
+
     func testSubagentBarAndAppModelSource() {
         let bar = source("QuackCode/Chat/SubagentBar.swift")
         XCTAssertTrue(bar.contains("struct SubagentBar: View"))

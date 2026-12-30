@@ -83,6 +83,7 @@ let coreSources = [
     "Support/LocalReadout.swift",
     "Support/LocalRunLog.swift",
     "Support/Localization.swift",
+    "Support/MarkdownBlockCache.swift",
     "Support/PendingPromptQueue.swift",
     "Support/RelayEngine.swift",
     "Support/SelfCheck.swift",

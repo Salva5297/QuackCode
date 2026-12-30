@@ -4,6 +4,9 @@ struct HarnessChatPane: View {
     @EnvironmentObject private var app: AppModel
     @ObservedObject var chat: HarnessChatSessionModel
     @FocusState private var composerFocused: Bool
+    /// Follows the end while there; tied to the rows' identities so rotating
+    /// keeps the message being read in view.
+    @State private var scrollPosition = ScrollPosition(idType: String.self, edge: .bottom)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -114,23 +117,28 @@ struct HarnessChatPane: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     if chat.conversation.messages.isEmpty && !chat.isRunning {
                         emptyState
+                            .id("harness-empty")
                     } else {
                         ForEach(chat.conversation.messages) { message in
                             row(message)
+                                .id("harness-\(message.id.uuidString)")
                         }
                     }
                     if chat.isRunning {
                         liveRow
+                            .id("harness-live")
                     }
                     if chat.hasPendingQuestion, let id = chat.currentQuestionID {
                         HarnessQuestionsPanel(chat: chat)
                             .id(id)
                     }
                 }
+                .scrollTargetLayout()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
             }
             .accessibilityIdentifier("harness.chat.transcript")
+            .scrollPosition($scrollPosition)
             .onChange(of: chat.currentQuestionID) { _, newID in
                 guard let newID else { return }
                 withAnimation(.easeOut(duration: 0.18)) {

@@ -16,6 +16,8 @@ struct ChatScrollMetrics: Equatable {
     let topInset: CGFloat
     let bottomInset: CGFloat
     let visibleMaxY: CGFloat
+    /// The width of the viewport; a rotation or a split pane changes it.
+    var containerWidth: CGFloat = 0
 
     /// The furthest the scroll view can be offset towards the end. This is
     /// the scroll view's own offset, with its safe-area insets, so a thread
@@ -41,6 +43,11 @@ struct ChatScrollMetrics: Equatable {
     func changedSize(from old: ChatScrollMetrics) -> Bool {
         abs(old.contentHeight - contentHeight) > 0.5
             || abs(old.containerHeight - containerHeight) > 0.5
+    }
+
+    /// Whether the viewport changed width, as a rotation or a split pane does.
+    func changedWidth(from old: ChatScrollMetrics) -> Bool {
+        abs(old.containerWidth - containerWidth) > 0.5
     }
 }
 

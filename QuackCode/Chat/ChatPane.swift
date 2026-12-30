@@ -19,8 +19,9 @@ struct ChatPane: View {
     /// bar or "New steps").
     @State private var scrollRequest = 0
     /// Where the thread is scrolled to. Edge-based so going to the end never
-    /// depends on a lazy row having been laid out first.
-    @State private var scrollPosition = ScrollPosition(edge: .bottom)
+    /// depends on a lazy row having been laid out first, and tied to the
+    /// rows' identities so rotating keeps the message being read in view.
+    @State private var scrollPosition = ScrollPosition(idType: String.self, edge: .bottom)
     /// The end of the thread is in view, to follow again once the finger
     /// lets go there.
     @State private var isAtBottom = true
@@ -179,6 +180,7 @@ struct ChatPane: View {
             VStack(alignment: .leading, spacing: 14) {
                 if chat.messages.isEmpty && chat.pendingPrompts.isEmpty {
                     emptyState
+                        .id("chat-empty")
                 }
 
                 ForEach(chat.transcript.filter { !$0.id.hasPrefix("pending-") }) { message in
@@ -195,8 +197,10 @@ struct ChatPane: View {
                 // loading symbol even if nothing has been written yet.
                 if chat.status.isRunning {
                     ChatWorkingRow()
+                        .id("chat-working")
                 }
             }
+            .scrollTargetLayout()
             .padding(14)
         }
         .refreshable {
@@ -244,7 +248,8 @@ struct ChatPane: View {
                 contentOffsetY: geometry.contentOffset.y,
                 topInset: geometry.contentInsets.top,
                 bottomInset: geometry.contentInsets.bottom,
-                visibleMaxY: geometry.visibleRect.maxY
+                visibleMaxY: geometry.visibleRect.maxY,
+                containerWidth: geometry.containerSize.width
             )
         } action: { old, new in
             scrollGeometryChanged(from: old, to: new)
@@ -286,7 +291,12 @@ struct ChatPane: View {
         let sizeChanged = new.changedSize(from: old)
 
         if new.isPastBottom, sizeChanged {
-            scrollToBottom()
+            // On a rotation the row being read stays in view through the
+            // position's identity; only bring the end back when a step folded
+            // at the same width or the end is being followed.
+            if scrollPolicy.followsLatest || !new.changedWidth(from: old) {
+                scrollToBottom()
+            }
             return
         }
 
@@ -1683,12 +1693,20 @@ struct ChatAnswerMarkdown: View, Equatable {
     /// instead of for every piece.
     var isFinished: Bool = true
 
-    @State private var blocks: [MarkdownBlock] = []
+    @State private var blocks: [MarkdownBlock]
     /// The text the blocks were taken from, so the same answer is not split
     /// twice when the view comes back.
-    @State private var parsed = ""
+    @State private var parsed: String
     /// The split that is waiting for the text to be still.
     @State private var parseTask: Task<Void, Never>?
+
+    init(text: String, isFinished: Bool = true) {
+        self.text = text
+        self.isFinished = isFinished
+        let cached = MarkdownBlockCache.shared.blocks(for: text)
+        _blocks = State(initialValue: cached ?? [])
+        _parsed = State(initialValue: cached == nil ? "" : text)
+    }
 
     /// The answer is drawn again only when its text changed.
     static func == (lhs: ChatAnswerMarkdown, rhs: ChatAnswerMarkdown) -> Bool {
@@ -1731,6 +1749,12 @@ struct ChatAnswerMarkdown: View, Equatable {
         parseTask?.cancel()
         guard value != parsed else { return }
 
+        if let cached = MarkdownBlockCache.shared.blocks(for: value) {
+            parsed = value
+            if blocks != cached { blocks = cached }
+            return
+        }
+
         let delay: UInt64 = immediately || isFinished ? 0 : 240_000_000
         parseTask = Task {
             if delay > 0 {
@@ -1743,6 +1767,11 @@ struct ChatAnswerMarkdown: View, Equatable {
             }.value
 
             guard !Task.isCancelled else { return }
+            // Only closed answers are kept: the partial text of a streaming
+            // answer changes many times a second and would fill the cache.
+            if isFinished {
+                MarkdownBlockCache.shared.store(parsedBlocks, for: value)
+            }
             parsed = value
             if blocks != parsedBlocks { blocks = parsedBlocks }
         }

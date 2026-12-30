@@ -1108,8 +1108,29 @@ enum SelfCheck {
                     bottomInset: 0,
                     visibleMaxY: 1000
                 )
+                let portrait = ChatScrollMetrics(
+                    contentHeight: 1000,
+                    containerHeight: 500,
+                    contentOffsetY: 200,
+                    topInset: 0,
+                    bottomInset: 0,
+                    visibleMaxY: 700,
+                    containerWidth: 390
+                )
+                let landscape = ChatScrollMetrics(
+                    contentHeight: 700,
+                    containerHeight: 390,
+                    contentOffsetY: 200,
+                    topInset: 0,
+                    bottomInset: 0,
+                    visibleMaxY: 590,
+                    containerWidth: 844
+                )
                 return atEnd.isAtBottom && !atEnd.isPastBottom
                     && pastEnd.isPastBottom && pastEnd.changedSize(from: atEnd)
+                    && portrait.changedWidth(from: landscape)
+                    && landscape.changedWidth(from: portrait)
+                    && !portrait.changedWidth(from: portrait)
             },
             check(L("Terminal: frame «attached» con cursor", "Terminal: “attached” frame with cursor")) {
                 let control = PtyControl.parse("""

@@ -1,7 +1,22 @@
 import SwiftUI
 
+/// Geometry tracked without redrawing the strip on every scroll frame: where
+/// each tab sits and how wide the visible viewport is. It lets a tab change
+/// move the strip only when the new tab is actually off screen.
+private final class TabStripGeometry {
+    var frames: [UUID: CGRect] = [:]
+    var viewportWidth: CGFloat = 0
+
+    func isVisible(_ id: UUID) -> Bool {
+        guard viewportWidth > 0, let frame = frames[id] else { return false }
+        return frame.minX >= 0 && frame.maxX <= viewportWidth
+    }
+}
+
 struct TabStripView: View {
     @EnvironmentObject private var model: AppModel
+
+    @State private var geometry = TabStripGeometry()
 
     var compact = false
     var onNewBrowser: (() -> Void)?
@@ -20,14 +35,27 @@ struct TabStripView: View {
                         ForEach(model.tabs) { item in
                             TabItemView(item: item, isActive: item.id == model.activeTabID, compact: compact)
                                 .id(item.id)
+                                .onGeometryChange(for: CGRect.self) { tab in
+                                    tab.frame(in: .named("tabStrip"))
+                                } action: { frame in
+                                    geometry.frames[item.id] = frame
+                                }
                         }
                     }
                     .padding(.horizontal, 6)
                 }
+                .coordinateSpace(.named("tabStrip"))
+                .onGeometryChange(for: CGFloat.self) { strip in
+                    strip.size.width
+                } action: { width in
+                    geometry.viewportWidth = width
+                }
                 // Con muchas pestañas la activa puede quedar fuera del tramo
-                // visible: al abrirla o cambiarla, la tira se desplaza hasta ella.
+                // visible: al abrirla o cambiarla, la tira se desplaza hasta ella
+                // solo si de verdad no se ve; si ya se ve, no se mueve.
                 .onChange(of: model.activeTabID, initial: true) { _, id in
                     guard let id else { return }
+                    if geometry.isVisible(id) { return }
                     withAnimation(.easeOut(duration: 0.2)) {
                         proxy.scrollTo(id, anchor: .center)
                     }
@@ -120,6 +148,7 @@ private struct TabItemView: View {
         .onTapGesture {
             model.selectTab(item.id)
         }
+        .animation(.easeOut(duration: 0.16), value: isActive)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .accessibilityValue(unreadValue)

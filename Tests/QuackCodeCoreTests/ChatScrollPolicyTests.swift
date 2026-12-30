@@ -187,4 +187,38 @@ final class ChatScrollPolicyTests: XCTestCase {
         XCTAssertFalse(base.changedSize(from: moved))
         XCTAssertTrue(base.changedSize(from: rotated))
     }
+
+    func testMetricsDetectWidthChangesFromRotation() {
+        let portrait = ChatScrollMetrics(
+            contentHeight: 1000,
+            containerHeight: 500,
+            contentOffsetY: 200,
+            topInset: 0,
+            bottomInset: 0,
+            visibleMaxY: 700,
+            containerWidth: 390
+        )
+        let landscape = ChatScrollMetrics(
+            contentHeight: 700,
+            containerHeight: 390,
+            contentOffsetY: 200,
+            topInset: 0,
+            bottomInset: 0,
+            visibleMaxY: 590,
+            containerWidth: 844
+        )
+        let moved = ChatScrollMetrics(
+            contentHeight: 1000,
+            containerHeight: 500,
+            contentOffsetY: 300,
+            topInset: 0,
+            bottomInset: 0,
+            visibleMaxY: 800,
+            containerWidth: 390
+        )
+
+        XCTAssertTrue(portrait.changedWidth(from: landscape))
+        XCTAssertTrue(landscape.changedWidth(from: portrait))
+        XCTAssertFalse(portrait.changedWidth(from: moved))
+    }
 }
