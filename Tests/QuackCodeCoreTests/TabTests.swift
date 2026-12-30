@@ -152,6 +152,31 @@ final class TabTests: XCTestCase {
         )
     }
 
+    func testBrowserTabMatcherExactOnlyMatchesTheSamePage() {
+        let otherPage = TabItem(tab: .browser(url: "https://mac.ts.net/other", title: "Other"))
+        let docs = TabItem(tab: .browser(url: "https://mac.ts.net/docs", title: "Docs"))
+        let tabs = [otherPage, docs]
+
+        XCTAssertEqual(
+            BrowserTabMatcher.exactTabID(for: "https://mac.ts.net/docs", in: tabs),
+            docs.id
+        )
+        XCTAssertNil(
+            BrowserTabMatcher.exactTabID(for: "https://mac.ts.net/docs#intro", in: tabs)
+        )
+        XCTAssertNil(
+            BrowserTabMatcher.exactTabID(for: "https://mac.ts.net", in: tabs)
+        )
+    }
+
+    func testBrowserTabMatcherExactTreatsEmptyAndRootPathAsTheSamePage() {
+        let root = TabItem(tab: .browser(url: "https://example.com/", title: "Example"))
+        XCTAssertEqual(
+            BrowserTabMatcher.exactTabID(for: "https://example.com", in: [root]),
+            root.id
+        )
+    }
+
     func testTabItemDecodesWorkspaceWithoutCustomTitle() throws {
         let json = """
         {"id":"\(UUID().uuidString)","tab":{"kind":"chat","sessionID":"ses_1"},"titleOverride":"Login"}

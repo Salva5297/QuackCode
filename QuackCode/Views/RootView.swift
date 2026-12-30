@@ -122,6 +122,9 @@ struct RootView: View {
                 .opacity(0.01)
         }
         .preferredColorScheme(OCTheme.isDark ? .dark : .light)
+        .environment(\.openURL, OpenURLAction { url in
+            model.openLinkInBrowser(url)
+        })
     }
 
     /// Main column: the system navigation bar carries the title and the

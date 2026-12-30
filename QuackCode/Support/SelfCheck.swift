@@ -795,6 +795,13 @@ enum SelfCheck {
             check(L("Navegador rechaza ftp", "Browser rejects ftp")) {
                 BrowserURL.normalize("ftp://0.0.0.0") == nil
             },
+            check(L("Navegador: enlace reutiliza la pestaña exacta", "Browser: link reuses the exact tab")) {
+                let page = TabItem(tab: .browser(url: "https://mac.ts.net/docs", title: "Docs"))
+                let other = TabItem(tab: .browser(url: "https://mac.ts.net/other", title: "Other"))
+                let tabs = [other, page]
+                return BrowserTabMatcher.exactTabID(for: "https://mac.ts.net/docs", in: tabs) == page.id
+                    && BrowserTabMatcher.exactTabID(for: "https://mac.ts.net/settings", in: tabs) == nil
+            },
             check(L("Mensaje de usuario", "User message")) {
                 let data = Data("""
                 {"data":[{"id":"m1","type":"user","text":"hola"}]}

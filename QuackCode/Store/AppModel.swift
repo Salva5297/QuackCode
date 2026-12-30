@@ -2706,6 +2706,23 @@ final class AppModel: ObservableObject {
         newBrowser(rawURL: address)
     }
 
+    /// Opens a web link from an answer or a document in the app's browser. A
+    /// tab already showing that exact page is brought back; otherwise a new
+    /// browser tab opens. Non-web links keep the system handler.
+    @discardableResult
+    func openLinkInBrowser(_ url: URL) -> OpenURLAction.Result {
+        guard let normalized = BrowserURL.normalize(url.absoluteString) else {
+            return .systemAction
+        }
+        if let id = BrowserTabMatcher.exactTabID(for: normalized.absoluteString, in: tabs) {
+            activeSection = .work
+            selectTab(id)
+            return .handled
+        }
+        newBrowser(rawURL: normalized.absoluteString)
+        return .handled
+    }
+
     /// Reopens the terminals that are still alive on the server and are not
     /// already in a tab.
     func reopenLiveTerminals() async {

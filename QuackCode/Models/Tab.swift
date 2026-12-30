@@ -264,7 +264,7 @@ enum BrowserTabMatcher {
                 continue
             }
 
-            if candidate.absoluteString == target.absoluteString {
+            if samePage(candidate, target) {
                 return item.id
             }
             if sameOrigin == nil, BrowserURL.sameOrigin(candidate, target) {
@@ -272,5 +272,30 @@ enum BrowserTabMatcher {
             }
         }
         return sameOrigin
+    }
+
+    /// The browser tab already showing exactly this page, if any. A link in
+    /// an answer reuses it instead of stacking duplicate browser tabs.
+    static func exactTabID(for address: String, in tabs: [TabItem]) -> UUID? {
+        guard let target = BrowserURL.normalize(address) else { return nil }
+        for item in tabs {
+            guard case .browser(let raw, _) = item.tab,
+                  let candidate = BrowserURL.normalize(raw),
+                  samePage(candidate, target)
+            else {
+                continue
+            }
+            return item.id
+        }
+        return nil
+    }
+
+    private static func samePage(_ first: URL, _ second: URL) -> Bool {
+        guard BrowserURL.sameOrigin(first, second) else { return false }
+        let firstPath = first.path.isEmpty ? "/" : first.path
+        let secondPath = second.path.isEmpty ? "/" : second.path
+        return firstPath == secondPath
+            && first.query == second.query
+            && first.fragment == second.fragment
     }
 }

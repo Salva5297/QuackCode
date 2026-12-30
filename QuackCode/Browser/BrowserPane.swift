@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import WebKit
 
@@ -17,7 +18,7 @@ final class BrowserWebView: WKWebView {
 }
 
 @MainActor
-final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
+final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     /// Identity of this browser: the view is made again when the model of a
     /// tab changes (another server's workspace, say), with its own web view.
     let id = UUID()
@@ -28,6 +29,9 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
     @Published var isLoading = false
     @Published private(set) var failure: Error?
     @Published var address: String
+    /// While the user edits the address field, page updates must not replace
+    /// the text being typed.
+    var isEditingAddress = false
 
     /// The browser's failure in the app's language. It is written when read
     /// so the text follows a change of language.
@@ -50,6 +54,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
         super.init()
 
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         webView.onWindow = { [weak self] in
             self?.webViewDidAppear()
@@ -75,6 +80,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
     }
 
     func submitAddress() {
+        isEditingAddress = false
         guard let url = BrowserURL.normalize(address) else {
             failure = MessageError(
                 spanish: "La dirección no es válida. Usa http:// o https://.",
@@ -112,6 +118,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
         if webView.isLoading {
             pendingURL = nil
             webView.stopLoading()
+            isLoading = false
         } else if webView.url != nil {
             webView.reload()
         } else if let url = BrowserURL.normalize(currentURL) {
@@ -122,7 +129,9 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
     private func syncFromWebView() {
         if let url = webView.url?.absoluteString, !url.isEmpty, url != "about:blank" {
             currentURL = url
-            address = url
+            if !isEditingAddress {
+                address = url
+            }
         }
         if let title = webView.title, !title.isEmpty {
             pageTitle = title
@@ -134,6 +143,15 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
 
     // MARK: - WKNavigationDelegate
 
+    private func isWebURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return scheme == "http" || scheme == "https"
+    }
+
+    private func isCancellation(_ error: Error) -> Bool {
+        (error as? URLError)?.code == .cancelled
+    }
+
     func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
@@ -144,11 +162,23 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
             return
         }
 
-        if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
-            decisionHandler(.allow)
-        } else {
-            decisionHandler(.cancel)
+        decisionHandler(isWebURL(url) ? .allow : .cancel)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        // target="_blank" and window.open were dropped without a UI delegate:
+        // load them in this same browser tab so navigation never gets stuck.
+        if navigationAction.targetFrame == nil,
+           let url = navigationAction.request.url,
+           isWebURL(url) {
+            webView.load(navigationAction.request)
         }
+        return nil
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -162,6 +192,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        failure = nil
         syncFromWebView()
         isLoading = false
     }
@@ -171,18 +202,27 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate {
         didFailProvisionalNavigation navigation: WKNavigation!,
         withError error: Error
     ) {
+        guard !isCancellation(error) else {
+            syncFromWebView()
+            return
+        }
         isLoading = false
         failure = error
         syncFromWebView()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        guard !isCancellation(error) else {
+            syncFromWebView()
+            return
+        }
         isLoading = false
         failure = error
         syncFromWebView()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        isLoading = false
         failure = MessageError(
             spanish: "El navegador se cerró por falta de memoria. Recarga la página.",
             english: "The browser closed for lack of memory. Reload the page."
@@ -195,6 +235,7 @@ struct BrowserPane: View {
     @EnvironmentObject private var app: AppModel
     @ObservedObject var browser: BrowserModel
     let onLocationChange: (String, String) -> Void
+    @FocusState private var addressFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -222,9 +263,13 @@ struct BrowserPane: View {
         }
         .onChange(of: browser.currentURL) { _, newValue in
             onLocationChange(newValue, browser.pageTitle)
+            if addressFocused { addressFocused = false }
         }
         .onChange(of: browser.pageTitle) { _, newValue in
             onLocationChange(browser.currentURL, newValue)
+        }
+        .onChange(of: addressFocused) { _, focused in
+            browser.isEditingAddress = focused
         }
     }
 
@@ -237,6 +282,7 @@ struct BrowserPane: View {
             .buttonStyle(OCGhostButtonStyle())
             .disabled(!browser.canGoBack)
             .opacity(browser.canGoBack ? 1 : 0.4)
+            .accessibilityLabel(app.t("Atrás", "Back"))
 
             Button { browser.goForward() } label: {
                 Image(systemName: "chevron.right")
@@ -245,12 +291,18 @@ struct BrowserPane: View {
             .buttonStyle(OCGhostButtonStyle())
             .disabled(!browser.canGoForward)
             .opacity(browser.canGoForward ? 1 : 0.4)
+            .accessibilityLabel(app.t("Adelante", "Forward"))
 
             Button { browser.reload() } label: {
                 Image(systemName: browser.isLoading ? "xmark" : "arrow.clockwise")
                     .font(.system(size: 10, weight: .semibold))
             }
             .buttonStyle(OCGhostButtonStyle())
+            .accessibilityLabel(
+                browser.isLoading
+                    ? app.t("Detener", "Stop")
+                    : app.t("Recargar", "Reload")
+            )
 
             TextField("http://0.0.0.0:3000", text: $browser.address)
                 .textInputAutocapitalization(.never)
@@ -259,7 +311,8 @@ struct BrowserPane: View {
                 .textFieldStyle(.plain)
                 .font(OCTheme.mono(11))
                 .foregroundStyle(OCTheme.textPrimary)
-                .padding(.horizontal, 8)
+                .padding(.leading, 8)
+                .padding(.trailing, addressFocused && !browser.address.isEmpty ? 30 : 8)
                 .padding(.vertical, 7)
                 .background(
                     RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
@@ -267,15 +320,41 @@ struct BrowserPane: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: OCTheme.radiusControl, style: .continuous)
-                        .stroke(OCTheme.borderSoft, lineWidth: 1)
+                        .stroke(
+                            addressFocused
+                                ? OCTheme.accent.opacity(0.85)
+                                : OCTheme.borderSoft,
+                            lineWidth: 1
+                        )
                 )
+                .overlay(alignment: .trailing) {
+                    if addressFocused, !browser.address.isEmpty {
+                        Button {
+                            browser.address = ""
+                            addressFocused = true
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(OCTheme.textMuted)
+                        }
+                        .buttonStyle(.plain)
+                        .frame(width: 28, height: 30)
+                        .contentShape(Rectangle())
+                        .padding(.trailing, 2)
+                        .accessibilityLabel(app.t("Borrar dirección", "Clear address"))
+                    }
+                }
+                .focused($addressFocused)
+                .submitLabel(.go)
                 .onSubmit { browser.submitAddress() }
+                .accessibilityLabel(app.t("Dirección", "Address"))
 
             Button { browser.submitAddress() } label: {
                 Image(systemName: "arrow.right")
                     .font(.system(size: 10, weight: .semibold))
             }
             .buttonStyle(OCGhostButtonStyle())
+            .accessibilityLabel(app.t("Ir", "Go"))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

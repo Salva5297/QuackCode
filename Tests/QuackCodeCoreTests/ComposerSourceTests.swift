@@ -149,6 +149,37 @@ final class ComposerSourceTests: XCTestCase {
         )
     }
 
+    func testBrowserNavigatesNewWindowsAndAnswerLinksStayInTheApp() {
+        let browser = source("QuackCode/Browser/BrowserPane.swift")
+        for token in [
+            "WKNavigationDelegate, WKUIDelegate",
+            "webView.uiDelegate = self",
+            "createWebViewWith configuration: WKWebViewConfiguration",
+            "navigationAction.targetFrame == nil",
+            "isEditingAddress",
+            "if !isEditingAddress {",
+            "private func isCancellation(_ error: Error)",
+            ".focused($addressFocused)",
+            ".submitLabel(.go)"
+        ] {
+            XCTAssertTrue(browser.contains(token), "Falta \(token) en BrowserPane")
+        }
+
+        let appModel = source("QuackCode/Store/AppModel.swift")
+        XCTAssertTrue(appModel.contains("func openLinkInBrowser(_ url: URL) -> OpenURLAction.Result"))
+        XCTAssertTrue(appModel.contains("BrowserTabMatcher.exactTabID("))
+        XCTAssertTrue(appModel.contains("newBrowser(rawURL: normalized.absoluteString)"))
+
+        let root = source("QuackCode/Views/RootView.swift")
+        XCTAssertTrue(root.contains(".environment(\\.openURL, OpenURLAction { url in"))
+        XCTAssertTrue(root.contains("model.openLinkInBrowser(url)"))
+
+        let selfCheck = source("QuackCode/Support/SelfCheck.swift")
+        XCTAssertTrue(
+            selfCheck.contains("BrowserTabMatcher.exactTabID(for: \"https://mac.ts.net/docs\", in: tabs)")
+        )
+    }
+
     func testBilingualComposerCopyScoped() {
         let readme = source("README.md")
         XCTAssertTrue(readme.contains("- Type in the bottom composer: the arrow sends the message and Return adds a new line."))
