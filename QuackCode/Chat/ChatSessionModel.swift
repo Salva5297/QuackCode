@@ -157,18 +157,27 @@ final class ChatSessionModel: ObservableObject {
     /// Last reading of the thread kept on disk, so the chat shows at once when
     /// the app comes back while the server is read again.
     private let messageCache = ChatMessageCache()
+    private var didLoadCachedMessages = false
 
     init(sessionID: String, title: String? = nil) {
         self.sessionID = sessionID
         self.title = title ?? L("Sesión", "Session")
         self.completionGate = CompletionNotificationGate(source: .openCode(sessionID: sessionID))
+    }
+
+    /// Reads the cached thread only when the chat is about to be shown. Loading
+    /// every restored tab's cache during launch made the app wait on disk work
+    /// for chats the user was not looking at.
+    func loadCachedMessagesIfNeeded() {
+        guard !didLoadCachedMessages, !loaded else { return }
+        didLoadCachedMessages = true
 
         let cached = messageCache.load(sessionID: sessionID)
-        if !cached.isEmpty {
-            let parsed = ChatMessageParser.messages(from: cached)
-            if !parsed.isEmpty { messages = parsed }
-            contextUsed = ChatContextReader.usedTokens(from: cached)
-        }
+        guard !cached.isEmpty else { return }
+
+        let parsed = ChatMessageParser.messages(from: cached)
+        if !parsed.isEmpty { messages = parsed }
+        contextUsed = ChatContextReader.usedTokens(from: cached)
         pendingPromptQueue = PendingPromptQueue(messages: messages)
     }
 

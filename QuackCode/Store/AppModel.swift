@@ -197,6 +197,9 @@ final class AppModel: ObservableObject {
     /// another tab does not repeat the BFS; reconnecting does sync them again.
     private var subagentSyncs: Set<String> = []
     private var hasLoadedWorkspace = false
+    private var didLoadDeferredStores = false
+    private var didLoadLocalConversations = false
+    private var deferredStoresTask: Task<DeferredStores, Never>?
     private var isConnecting = false
     private var serverDirectoryCache: String?
     /// The failure behind the connection banner, kept so its text follows a
@@ -216,6 +219,18 @@ final class AppModel: ObservableObject {
     /// kept so its text follows a change of language too.
     private var lastErrorSource: (() -> String)?
     private var knownDirectories: [String: Bool] = [:]
+
+    /// Stores that are not needed to draw the first screen. Reading them off
+    /// the main thread keeps launch responsive while the saved tabs and the
+    /// active chat are already on screen.
+    private struct DeferredStores: @unchecked Sendable {
+        let sshServers: [SSHProfile]
+        let localConversations: [LocalConversation]
+        let localRuns: [LocalRunRecord]
+        let gitHosts: [GitHost]
+        let activeGitHostID: UUID?
+        let lastLocalSelection: LocalSelection?
+    }
 
     /// OpenCode 2.2 brings persistent terminals, which live inside a server
     /// session. `POST /api/pty` (the classic PTY) answers 500 in that
@@ -260,23 +275,14 @@ final class AppModel: ObservableObject {
         self.password = active.map { Keychain.load(account: $0.keychainAccount) } ?? ""
 
         PermissionNotifier.shared.configure(serverName: active?.displayName)
-        self.sshServers = SSHProfileStore.load()
         self.localEndpoints = LocalEndpointStore.load()
-        self.localConversations = LocalConversationStore.load()
-        self.localRuns = LocalRunLog.load()
         self.handoffs = HandoffLog.load()
         self.relayRules = RelayStore.load()
-        let storedGitHosts = GitHostStore.load()
-        let storedActiveGitHost = GitHostStore.loadActiveID()
-        self.gitHosts = storedGitHosts
-        self.activeGitHostID = storedGitHosts.contains { $0.id == storedActiveGitHost }
-            ? storedActiveGitHost
-            : storedGitHosts.first?.id
         self.harnessConnections = HarnessConnectionStore.load()
         self.harnessConversations = HarnessConversationStore.load()
-        self.lastLocalSelection = LocalSelectionStore.load()
         Task { [weak self] in
             guard let self else { return }
+            await self.loadDeferredStores()
             for endpoint in self.localEndpoints {
                 await self.refreshLocalModels(endpointID: endpoint.id)
             }
@@ -330,6 +336,60 @@ final class AppModel: ObservableObject {
             self.applyRecovery(self.recovery.networkRegained(at: Date()))
         }
         networkReachability?.start()
+
+        // The saved tabs and the active chat's cached thread are ready for the
+        // first frame, instead of flashing the empty state while the server is
+        // asked again.
+        loadWorkspace()
+    }
+
+    /// Reads the stores that are not needed for the first screen off the main
+    /// thread. They are applied once and only once; bootstrap and the local
+    /// model refresh share the same task.
+    private func loadDeferredStores() async {
+        if didLoadDeferredStores { return }
+        if deferredStoresTask == nil {
+            deferredStoresTask = Task.detached(priority: .userInitiated) {
+                AppModel.readDeferredStores()
+            }
+        }
+        guard let task = deferredStoresTask else { return }
+        let loaded = await task.value
+        guard !didLoadDeferredStores else { return }
+        didLoadDeferredStores = true
+
+        self.sshServers = loaded.sshServers
+        self.localConversations = loaded.localConversations
+        self.localRuns = loaded.localRuns
+        self.gitHosts = loaded.gitHosts
+        self.activeGitHostID = loaded.gitHosts.contains { $0.id == loaded.activeGitHostID }
+            ? loaded.activeGitHostID
+            : loaded.gitHosts.first?.id
+        self.lastLocalSelection = loaded.lastLocalSelection
+        didLoadLocalConversations = true
+        ensureActiveConversationPanesReady()
+    }
+
+    nonisolated private static func readDeferredStores() -> DeferredStores {
+        DeferredStores(
+            sshServers: SSHProfileStore.load(),
+            localConversations: LocalConversationStore.load(),
+            localRuns: LocalRunLog.load(),
+            gitHosts: GitHostStore.load(),
+            activeGitHostID: GitHostStore.loadActiveID(),
+            lastLocalSelection: LocalSelectionStore.load()
+        )
+    }
+
+    private func ensureActiveConversationPanesReady() {
+        for item in [activeTab, splitCompanion].compactMap({ $0 }) {
+            switch item.tab {
+            case .localChat, .harness:
+                ensureReady(item)
+            default:
+                break
+            }
+        }
     }
 
     /// Changes the app's language and saves it for the next launch.
@@ -367,6 +427,11 @@ final class AppModel: ObservableObject {
     /// Text in the app's language.
     func t(_ spanish: String, _ english: String) -> String {
         language.isEnglish ? english : spanish
+    }
+
+    /// Version ID built from the marketing version and the build number.
+    var appVersionID: String {
+        AppVersion.current().identifier
     }
 
     var client: OpenCodeClient? {
@@ -468,7 +533,7 @@ final class AppModel: ObservableObject {
         guard !hasLoadedWorkspace else { return }
         hasLoadedWorkspace = true
 
-        loadWorkspace()
+        await loadDeferredStores()
         await connect()
         isBootstrapped = true
 
@@ -818,17 +883,41 @@ final class AppModel: ObservableObject {
         defer { isCatalogLoading = false }
 
         let directory = await resolveDirectory(settings.defaultDirectory)
+        let activeClient = client
 
-        if let values = try? await client.models(directory: directory) {
+        // Models, agents and commands are independent: asking for them one
+        // after another made the chat menus wait for four round trips.
+        @Sendable func fetchModels() async -> [ModelInfo]? {
+            try? await activeClient.models(directory: directory)
+        }
+        @Sendable func fetchDirectoryAgents() async -> [AgentInfo]? {
+            guard !directory.isEmpty else { return nil }
+            return try? await activeClient.agents(directory: directory)
+        }
+        @Sendable func fetchAllAgents() async -> [AgentInfo]? {
+            try? await activeClient.agents()
+        }
+        @Sendable func fetchCommands() async -> [SlashCommand]? {
+            try? await activeClient.commands(directory: directory)
+        }
+
+        async let modelsResult = fetchModels()
+        async let directoryAgentsResult = fetchDirectoryAgents()
+        async let allAgentsResult = fetchAllAgents()
+        async let commandsResult = fetchCommands()
+        let (values, directoryAgents, allAgents, commandValues) =
+            await (modelsResult, directoryAgentsResult, allAgentsResult, commandsResult)
+
+        if let values {
             models = values
         }
 
         var lists: [[AgentInfo]] = []
-        if !directory.isEmpty, let values = try? await client.agents(directory: directory) {
-            lists.append(values)
+        if let directoryAgents {
+            lists.append(directoryAgents)
         }
-        if let values = try? await client.agents() {
-            lists.append(values)
+        if let allAgents {
+            lists.append(allAgents)
         }
 
         if !lists.isEmpty {
@@ -842,8 +931,8 @@ final class AppModel: ObservableObject {
             if merged != agents { agents = merged }
         }
 
-        if let values = try? await client.commands(directory: directory) {
-            commands = values
+        if let commandValues {
+            commands = commandValues
         }
 
         if !lists.isEmpty {
@@ -1893,6 +1982,11 @@ final class AppModel: ObservableObject {
         activeTab?.tab.chatSessionID == sessionID
     }
 
+    private func isVisibleChat(_ sessionID: String) -> Bool {
+        activeTab?.tab.chatSessionID == sessionID
+            || splitCompanion?.tab.chatSessionID == sessionID
+    }
+
     func visibleNotificationKey(for tab: Tab?) -> String? {
         guard let tab else { return nil }
         if let sessionID = tab.chatSessionID {
@@ -2004,6 +2098,10 @@ final class AppModel: ObservableObject {
                 }
             }
 
+            if isVisibleChat(sessionID) {
+                chat.loadCachedMessagesIfNeeded()
+            }
+
             // La pestaña se mantiene aunque no haya conexión: si se abrió con
             // el servidor inaccesible, volver a entrar la carga de nuevo.
             guard let client else { return }
@@ -2077,6 +2175,9 @@ final class AppModel: ObservableObject {
             Task { await document.load(client: client) }
 
         case .localChat(let conversationID, _):
+            // The conversation list is read after the first frame; until then
+            // the tab must not be mistaken for a deleted one.
+            guard didLoadLocalConversations else { return }
             if localConversations.contains(where: { $0.id == conversationID }) {
                 _ = localChatModel(for: conversationID)
             } else {
@@ -3257,8 +3358,14 @@ final class AppModel: ObservableObject {
         activeTabID = existingTabID(state?.activeTabID) ?? tabs.first?.id
         splitTabID = existingTabID(state?.splitTabID)
 
-        for item in tabs {
-            ensureReady(item)
+        // Only the visible panes are prepared here. Other restored tabs are
+        // created when selected or when the background refresh reaches them,
+        // so their caches are not read during launch.
+        if let active = activeTab {
+            ensureReady(active)
+        }
+        if let split = splitCompanion {
+            ensureReady(split)
         }
     }
 

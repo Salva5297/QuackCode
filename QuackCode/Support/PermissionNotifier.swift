@@ -60,12 +60,12 @@ final class PermissionNotifier: NSObject, UNUserNotificationCenterDelegate {
         if let serverName, !serverName.isEmpty {
             self.serverName = serverName
         }
-        store = PermissionAlertStore.decode(
-            UserDefaults.standard.data(forKey: PermissionAlerts.storageKey)
-        )
 
         guard !isConfigured else { return }
         isConfigured = true
+        store = PermissionAlertStore.decode(
+            UserDefaults.standard.data(forKey: PermissionAlerts.storageKey)
+        )
 
         let center = UNUserNotificationCenter.current()
         center.delegate = self

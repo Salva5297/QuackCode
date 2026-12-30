@@ -32,6 +32,11 @@ struct SettingsView: View {
     @State private var detailConnection: HarnessConnection?
     @State private var refreshingGitHosts: Set<UUID> = []
     @State private var copiedDiagnostics = false
+    @State private var copiedVersionID = false
+
+    private var appVersion: AppVersion.Info {
+        AppVersion.current()
+    }
 
     private enum TestOutcome {
         case ok(String)
@@ -615,6 +620,49 @@ struct SettingsView: View {
                             shortcutRow(model.t("Cambiar de pestaña", "Switch tab"), "⌘⇧] / ⌘⇧[")
                             shortcutRow(model.t("Ir a la pestaña n", "Go to tab n"), "⌘1…⌘9")
                             shortcutRow(model.t("Terminal: interrumpir", "Terminal: interrupt"), "⌃C")
+                        }
+
+                        OCFormSection(title: model.t("Acerca de QuackCode", "About QuackCode")) {
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(model.t("ID de versión", "Version ID"))
+                                        .font(OCTheme.mono(11, weight: .medium))
+                                        .foregroundStyle(OCTheme.textPrimary)
+
+                                    Text(model.t(
+                                        "Versión \(appVersion.marketingVersion) · compilación \(appVersion.buildNumber)",
+                                        "Version \(appVersion.marketingVersion) · build \(appVersion.buildNumber)"
+                                    ))
+                                        .font(OCTheme.mono(10))
+                                        .foregroundStyle(OCTheme.textMuted)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                Text(appVersion.identifier)
+                                    .font(OCTheme.mono(13, weight: .semibold))
+                                    .foregroundStyle(OCTheme.textBright)
+                                    .textSelection(.enabled)
+                                    .accessibilityIdentifier("app.version.id")
+                            }
+
+                            Text(model.t(
+                                "El ID de versión une la versión principal con el número de compilación: compilación 31 → versión 1.31.",
+                                "The version ID joins the major version with the build number: build 31 → version 1.31."
+                            ))
+                                .font(OCTheme.mono(10))
+                                .foregroundStyle(OCTheme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Button(copiedVersionID
+                                ? model.t("ID copiado", "ID copied")
+                                : model.t("Copiar ID de versión", "Copy version ID")) {
+                                UIPasteboard.general.string = appVersion.identifier
+                                copiedVersionID = true
+                                Haptics.success()
+                            }
+                            .buttonStyle(OCSecondaryButtonStyle())
+                            .accessibilityIdentifier("app.version.copy")
                         }
 
                         OCFormSection(title: model.t("Comprobaciones internas", "Internal checks")) {

@@ -63,6 +63,7 @@ let coreSources = [
     "Files/TextLayout.swift",
     "Store/WorkspacePersistence.swift",
     "Support/AddressText.swift",
+    "Support/AppVersion.swift",
     "Support/ChatMessageCache.swift",
     "Support/ChatScrollPolicy.swift",
     "Support/ColorStyleChoice.swift",

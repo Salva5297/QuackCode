@@ -1712,6 +1712,11 @@ enum SelfCheck {
                     && !links.isSubagent("main")
                     && partial.backTarget(of: "leaf") == "mid"
             },
+            check(L("Versión: ID con la compilación", "Version: ID with the build number")) {
+                AppVersion.identifier(version: "1.0", build: "31") == "1.31"
+                    && AppVersion.identifier(version: "2.4", build: "7") == "2.7"
+                    && AppVersion.identifier(version: "1.31", build: "31") == "1.31"
+            },
             check(L("Conexión: fondo y reconexión silenciosa", "Connection: background and silent reconnect")) {
                 let t = Date(timeIntervalSince1970: 0)
                 let kind = ConnectionErrorClassifier.kind(of: CancellationError())
