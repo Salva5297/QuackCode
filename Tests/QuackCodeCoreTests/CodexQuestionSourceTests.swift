@@ -602,8 +602,9 @@ final class CodexQuestionSourceTests: XCTestCase {
 
         let pane = source("QuackCode/Chat/HarnessChatPane.swift")
         assertContains([
-            "HarnessQuestionsPanel(chat:",
             "chat.hasPendingQuestion",
+            "harness.chat.questionPanel",
+            "HarnessQuestionsPanel(chat: chat)",
             "ComposerTextEditing.canSend(chat.draft) && !chat.isRunning && chat.connection != nil && !chat.hasPendingQuestion"
         ], in: pane, label: "HarnessChatPane.swift")
         assertAbsent(sessionForbidden, in: pane, label: "HarnessChatPane.swift")

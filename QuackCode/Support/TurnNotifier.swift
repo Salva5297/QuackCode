@@ -168,7 +168,6 @@ final class TurnNotifier {
     func announceQuestion(_ notice: HarnessQuestionNotice) {
         guard isEnabled else { return }
         let key = CompletionSource.harnessKey(conversationID: notice.conversationID)
-        if isForeground, key == visibleSessionID { return }
 
         let content = UNMutableNotificationContent()
         content.title = HarnessQuestionAlerts.title(notice)

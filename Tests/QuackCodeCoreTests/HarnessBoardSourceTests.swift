@@ -502,6 +502,9 @@ final class HarnessBoardSourceTests: XCTestCase {
         XCTAssertTrue(transcript.contains("proxy.scrollTo(id, anchor: .bottom)"))
         XCTAssertTrue(transcript.contains(".onAppear"))
         XCTAssertTrue(transcript.contains("guard let id = chat.currentQuestionID else { return }"))
+        XCTAssertFalse(transcript.contains("HarnessQuestionsPanel(chat:"))
+        XCTAssertTrue(pane.contains("HarnessQuestionsPanel(chat: chat)"))
+        XCTAssertTrue(pane.contains("harness.chat.questionPanel"))
 
         let sheet = source("QuackCode/Views/HarnessBoardSheet.swift")
         for token in [

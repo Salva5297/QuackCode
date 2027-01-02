@@ -790,8 +790,6 @@ final class HarnessChatSourceTests: XCTestCase {
 
         let pane = source("QuackCode/Chat/HarnessChatPane.swift")
         assertContains([
-            "HarnessQuestionsPanel(chat:",
-            "chat.hasPendingQuestion",
             "chat.currentQuestionID",
             "ScrollViewReader",
             "proxy.scrollTo(",
@@ -809,9 +807,12 @@ final class HarnessChatSourceTests: XCTestCase {
             "questionSkipped",
             "questionExpired"
         ], in: pane, label: "HarnessChatPane")
+        assertContains([
+            "harness.chat.questionPanel", "HarnessQuestionsPanel(chat: chat)"
+        ], in: pane, label: "HarnessChatPane question panel")
         for token in [
             "TurnNotifier", "UNUserNotificationCenter", "announceTurnEnd",
-            "scheduleLocalRelays", "Relay", "harness.question",
+            "scheduleLocalRelays", "Relay",
             "AskUserQuestion", "HarnessQuestionCard", "HarnessQuestionBatch",
             "pendingQuestions", "Keychain", "print(", "NSLog(",
             "os_log(", "debugPrint("

@@ -482,8 +482,6 @@ final class HarnessQuestionSourceTests: XCTestCase {
 
         let pane = source("QuackCode/Chat/HarnessChatPane.swift")
         assertContains([
-            "HarnessQuestionsPanel(chat:",
-            "chat.hasPendingQuestion",
             "chat.currentQuestionID",
             "ScrollViewReader",
             "proxy.scrollTo(",

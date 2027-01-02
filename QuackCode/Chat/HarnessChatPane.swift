@@ -22,6 +22,16 @@ struct HarnessChatPane: View {
         VStack(spacing: 0) {
             header
             transcript
+            if chat.hasPendingQuestion {
+                ScrollView {
+                    HarnessQuestionsPanel(chat: chat)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 8)
+                        .padding(.bottom, 4)
+                }
+                .frame(maxHeight: 280)
+                .accessibilityIdentifier("harness.chat.questionPanel")
+            }
             if let failure = chat.failure {
                 Text(failure.errorDescription ?? "")
                     .font(OCTheme.mono(10))
@@ -137,10 +147,6 @@ struct HarnessChatPane: View {
                     if chat.isRunning {
                         liveRow
                             .id("harness-live")
-                    }
-                    if chat.hasPendingQuestion, let id = chat.currentQuestionID {
-                        HarnessQuestionsPanel(chat: chat)
-                            .id(id)
                     }
                 }
                 .scrollTargetLayout()
