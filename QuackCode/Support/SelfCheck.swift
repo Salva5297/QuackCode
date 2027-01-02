@@ -536,6 +536,14 @@ enum SelfCheck {
                         == "opencode.turn.question.harness-x"
                     && body.contains("¿Sigo con el refactor?")
             },
+            check(L("Preguntas de OpenCode", "OpenCode questions")) {
+                let value: JSONValue = .object(["sessionID": .string("s"), "id": .string("frm_1"),
+                    "title": .string("Questions"), "fields": .array([.object([
+                        "key": .string("q0"), "type": .string("string")
+                    ])])])
+                let form = SessionQuestionForm(value, sessionID: "s")
+                return form?.reply(selected: [:], text: ["q0": "ok"])?["answer"]?["q0"]?.stringValue == "ok"
+            },
             check(L("Permisos: aviso, decisión y respuesta", "Permissions: alert, decision and reply")) {
                 var store = PermissionAlertStore()
                 let alert = PendingPermissionAlert(

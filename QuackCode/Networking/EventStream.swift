@@ -48,6 +48,7 @@ enum EventRouter {
 
         let data = event["data"]
         if let value = data?["sessionID"]?.stringValue { return value }
+        if let value = data?["form"]?["sessionID"]?.stringValue { return value }
         if let value = data?["session"]?["id"]?.stringValue { return value }
         if let value = data?["info"]?["id"]?.stringValue { return value }
         if let value = data?["session"]?["info"]?["id"]?.stringValue { return value }

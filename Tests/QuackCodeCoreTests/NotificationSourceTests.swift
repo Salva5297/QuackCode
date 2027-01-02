@@ -539,6 +539,7 @@ final class NotificationSourceTests: XCTestCase {
             "notificationID(forKey:",
             "notificationID(for source:",
             "announceQuestion(",
+            "announceForm(",
             "clearQuestion(",
             "questionNotificationID(forKey:",
             "HarnessQuestionAlerts.title(notice)",

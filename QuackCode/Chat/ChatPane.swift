@@ -77,7 +77,7 @@ struct ChatPane: View {
                 permissionsBar
             }
 
-            if chat.activity.phase.isWaitingForm {
+            if chat.activity.phase.isWaitingForm && chat.questions.isEmpty {
                 formBanner
             }
 
@@ -201,6 +201,7 @@ struct ChatPane: View {
 
                 ForEach(chat.transcript.filter { !$0.id.hasPrefix("pending-") }) { message in
                     ChatMessageRow(message: message, sessionID: chat.sessionID)
+                        .environmentObject(chat)
                         .id(message.id)
                 }
 
@@ -1492,7 +1493,7 @@ struct ChatStepView: View, Equatable {
     /// The whole output, full screen.
     @State private var showsFullBody = false
 
-    private var isExpanded: Bool { toggled ?? (block.isRunning || block.isFailed) }
+    private var isExpanded: Bool { toggled ?? (block.questionForm != nil || block.isRunning || block.isFailed) }
 
     /// A long output is not drawn whole while it runs: the last lines are
     /// shown and the rest, in a sheet.
@@ -1503,6 +1504,20 @@ struct ChatStepView: View, Equatable {
     }
 
     var body: some View {
+        if let form = block.questionForm {
+            VStack(alignment: .leading, spacing: 0) {
+                Button(action: toggle) { header.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                SessionQuestionAnswers(form: form, expanded: isExpanded)
+                    .id(form.id)
+            }
+            .ocPanel(fill: OCTheme.surfaceRaised, border: OCTheme.border, radius: OCTheme.radiusControl)
+        } else {
+            regularStep
+        }
+    }
+
+    private var regularStep: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
 
@@ -1912,5 +1927,90 @@ struct PermissionCard: View, Equatable {
                 .frame(height: 1)
         }
         .accessibilityElement(children: .contain)
+    }
+}
+
+
+private struct SessionQuestionAnswers: View {
+    @EnvironmentObject private var chat: ChatSessionModel
+    @EnvironmentObject private var app: AppModel
+    let form: SessionQuestionForm
+    let expanded: Bool
+    @State private var selected: [String: Set<String>] = [:]
+    @State private var text: [String: String] = [:]
+    @State private var failure: String?
+
+    var body: some View {
+        if expanded {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(form.fields) { field in
+                    if let title = field.title, title != field.prompt {
+                        OCEyebrow(text: title)
+                    }
+                    Text(field.prompt).font(OCTheme.mono(13, weight: .semibold))
+                    if field.multiple {
+                        Text(app.t("Puedes elegir varias.", "Select all that apply."))
+                            .foregroundStyle(OCTheme.textSecondary)
+                    }
+                    ForEach(field.options) { option in
+                        choice(option, field: field)
+                    }
+                    if field.custom {
+                        TextField(app.t("Tu respuesta", "Your answer"), text: Binding(
+                            get: { text[field.id, default: ""] },
+                            set: { text[field.id] = $0 }
+                        ), axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                            .onChange(of: text[field.id]) { _, value in
+                                if !field.multiple, value?.isEmpty == false { selected[field.id] = [] }
+                            }
+                    }
+                }
+                if let failure { Text(failure).foregroundStyle(OCTheme.amber) }
+                let reply = form.reply(selected: selected, text: text)
+                Button(app.t("Enviar respuestas", "Send answers")) {
+                    guard let reply, let client = app.client else { return }
+                    failure = nil
+                    Task {
+                        do { try await chat.submit(form, reply: reply, client: client) }
+                        catch { failure = ErrorText.localized(error) }
+                    }
+                }
+                .buttonStyle(OCPrimaryButtonStyle())
+                .disabled(reply == nil || app.client == nil)
+            }
+            .disabled(chat.submittingForms.contains(form.id))
+            .font(OCTheme.mono(12))
+            .foregroundStyle(OCTheme.textPrimary)
+            .padding(10)
+        }
+    }
+
+    private func choice(_ option: SessionQuestionForm.Option, field: SessionQuestionForm.Field) -> some View {
+        let checked = selected[field.id]?.contains(option.id) == true
+        return Button {
+            if checked {
+                selected[field.id]?.remove(option.id)
+            } else if field.multiple {
+                selected[field.id, default: []].insert(option.id)
+            } else {
+                selected[field.id] = [option.id]
+                text[field.id] = ""
+            }
+        } label: {
+            HStack {
+                Image(systemName: field.multiple ? (checked ? "checkmark.square.fill" : "square") : (checked ? "largecircle.fill.circle" : "circle"))
+                    .foregroundStyle(checked ? OCTheme.accent : OCTheme.textSecondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(option.label)
+                    if let detail = option.detail { Text(detail).foregroundStyle(OCTheme.textSecondary) }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: OCTheme.tapTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(checked ? .isSelected : [])
     }
 }

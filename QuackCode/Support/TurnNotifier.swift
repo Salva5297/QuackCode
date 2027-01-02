@@ -162,9 +162,22 @@ final class TurnNotifier {
         UNUserNotificationCenter.current().add(request)
     }
 
+    func announceForm(sessionID: String, title: String, form: SessionQuestionForm) {
+        guard isEnabled, let first = form.fields.first else { return }
+        let content = UNMutableNotificationContent()
+        content.title = L("Pregunta", "Question") + " · " + title
+        content.body = ToolPresentation.collapsedHead(first.prompt, limit: 240)
+        content.sound = .default
+        content.threadIdentifier = sessionID
+        content.userInfo = ["turnSessionID": sessionID]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(
+            identifier: Self.questionNotificationID(forKey: sessionID), content: content, trigger: nil
+        ))
+    }
+
     /// A harness is waiting for an answer: the notification says which chat
     /// asks and what it asks, and tapping it opens that chat's question card.
-    /// With the chat on screen the card is already there, so nothing is posted.
+    /// Questions also need attention when the chat is on screen.
     func announceQuestion(_ notice: HarnessQuestionNotice) {
         guard isEnabled else { return }
         let key = CompletionSource.harnessKey(conversationID: notice.conversationID)

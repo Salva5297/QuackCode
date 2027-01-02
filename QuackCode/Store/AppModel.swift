@@ -1205,6 +1205,17 @@ final class AppModel: ObservableObject {
             ?? value["status"]?.stringValue
     }
 
+    private func connectQuestionAlerts(_ chat: ChatSessionModel) {
+        chat.onQuestionChange = { [weak chat] form in
+            guard let chat else { return }
+            if let form {
+                TurnNotifier.shared.announceForm(sessionID: chat.sessionID, title: chat.title, form: form)
+            } else {
+                TurnNotifier.shared.clearQuestion(key: chat.sessionID)
+            }
+        }
+    }
+
     private func handle(event: ServerEvent) {
         if event.type.hasPrefix("pty.") {
             handlePtyEvent(event)
@@ -2093,6 +2104,7 @@ final class AppModel: ObservableObject {
                 chat.onTurnEnd = { [weak self] outcome in
                     self?.announceTurnEnd(sessionID: sessionID, outcome: outcome)
                 }
+                connectQuestionAlerts(chat)
                 chat.onTurnStarted = {
                     TurnNotifier.shared.clear(sessionID: sessionID)
                 }
@@ -2433,6 +2445,7 @@ final class AppModel: ObservableObject {
             chat.onTurnEnd = { [weak self] outcome in
                 self?.announceTurnEnd(sessionID: created.id, outcome: outcome)
             }
+            connectQuestionAlerts(chat)
             chat.onTurnStarted = {
                 TurnNotifier.shared.clear(sessionID: created.id)
             }
@@ -2999,6 +3012,7 @@ final class AppModel: ObservableObject {
         chat.onTurnEnd = { [weak self] outcome in
             self?.announceTurnEnd(sessionID: session.id, outcome: outcome)
         }
+        connectQuestionAlerts(chat)
         chat.onTurnStarted = {
             TurnNotifier.shared.clear(sessionID: session.id)
         }

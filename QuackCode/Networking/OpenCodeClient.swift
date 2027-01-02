@@ -381,6 +381,20 @@ struct OpenCodeClient {
         _ = try await send(request)
     }
 
+    func pendingQuestions(sessionID: String) async throws -> [SessionQuestionForm] {
+        let path = "/api/session/\(escaped(sessionID))/form"
+        guard let request = makeRequest("GET", path: path) else { throw URLError(.badURL) }
+        let json = try decodeJSON(try await send(request))
+        guard let forms = json["data"]?.arrayValue ?? json.arrayValue else { throw URLError(.cannotParseResponse) }
+        return forms.compactMap { SessionQuestionForm($0, sessionID: sessionID) }
+    }
+
+    func answerQuestion(sessionID: String, formID: String, body: Data) async throws {
+        let path = "/api/session/\(escaped(sessionID))/form/\(escaped(formID))/reply"
+        guard let request = makeRequest("POST", path: path, body: body) else { throw URLError(.badURL) }
+        _ = try await send(request)
+    }
+
     func pendingPermissions(sessionID: String) async throws -> [PermissionRequest] {
         let path = "/api/session/\(escaped(sessionID))/permission"
         guard let request = makeRequest("GET", path: path) else {

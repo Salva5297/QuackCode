@@ -201,12 +201,20 @@ final class ChatSessionModel: ObservableObject {
             active: activity.isActive,
             messageID: activity.messageID
         )
-        return pendingPromptQueue.displayMessages(server: server)
+        var rows = pendingPromptQueue.displayMessages(server: server)
+        for form in questions { form.attach(to: &rows) }
+        return rows
     }
 
     /// A server event: reduced into the turn's state. Duplicates and late ones
     /// are discarded by the reducer itself.
     func apply(event: ServerEvent) {
+        let data = event.payload["data"] ?? event.payload
+        if event.type == "form.created", let form = SessionQuestionForm(data["form"] ?? data, sessionID: sessionID) {
+            setQuestions(questions.filter { $0.id != form.id } + [form])
+        } else if ["form.replied", "form.cancelled"].contains(event.type), let id = data["id"]?.stringValue {
+            setQuestions(questions.filter { $0.id != id })
+        }
         let wasCompacting = activityState.signals.compacting
         AgentActivityReducer.apply(event, to: &activityState, parts: &partsState)
         syncCompactionCompletion(
@@ -602,7 +610,41 @@ final class ChatSessionModel: ObservableObject {
         }
     }
 
+    @Published private(set) var questions: [SessionQuestionForm] = []
+    @Published private(set) var submittingForms: Set<String> = []
+    var onQuestionChange: ((SessionQuestionForm?) -> Void)?
+    private var formRevision = 0
+
+    private func setQuestions(_ forms: [SessionQuestionForm]) {
+        formRevision += 1
+        guard forms != questions else { return }
+        let previous = Set(questions.map(\.id))
+        let current = Set(forms.map(\.id))
+        questions = forms
+        if let key = completionTurnKey {
+            for id in previous.subtracting(current) { _ = completionGate.apply(.questionSettled(turnKey: key, batchID: id)) }
+            for id in current.subtracting(previous) { _ = completionGate.apply(.questionAsked(turnKey: key, batchID: id)) }
+        }
+        if previous != current { onQuestionChange?(forms.last) }
+    }
+
+    func refreshQuestions(client: OpenCodeClient) async {
+        let revision = formRevision
+        if let forms = try? await client.pendingQuestions(sessionID: sessionID), revision == formRevision {
+            setQuestions(forms)
+        }
+    }
+
+    func submit(_ form: SessionQuestionForm, reply: JSONValue, client: OpenCodeClient) async throws {
+        guard questions.contains(form), submittingForms.insert(form.id).inserted else { return }
+        defer { submittingForms.remove(form.id) }
+        try await client.answerQuestion(sessionID: sessionID, formID: form.id, body: JSONEncoder().encode(reply))
+        setQuestions(questions.filter { $0.id != form.id })
+        await refresh(client: client)
+    }
+
     func refreshPermissions(client: OpenCodeClient) async {
+        await refreshQuestions(client: client)
         guard let values = try? await client.pendingPermissions(sessionID: sessionID) else {
             return
         }
@@ -896,6 +938,7 @@ final class ChatSessionModel: ObservableObject {
         let resultInThread = threadHasResult
         let wasRunning = status.isRunning || activityState.isActive
         let held = heldBySubagents
+        guard questions.isEmpty else { return }
         let permissionsEmpty = permissions.isEmpty
         let hadCompaction = isCompacting || activityState.signals.compacting || compactionTurn
         let key = completionTurnKey

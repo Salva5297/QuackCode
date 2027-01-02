@@ -88,6 +88,7 @@ struct ChatBlock: Identifiable, Hashable {
     /// The server is still writing this part (`state.status` is `streaming`):
     /// it is drawn as in progress even if its full input is missing.
     var isStreaming: Bool = false
+    var questionForm: SessionQuestionForm?
 
     var isRunning: Bool {
         if case .running = status { return true }
@@ -1232,5 +1233,80 @@ enum ChatMessageParser {
             ?? value["time"]?["completed"]?.doubleValue
         guard let ms, ms > 0 else { return nil }
         return Date(timeIntervalSince1970: ms / 1000)
+    }
+}
+
+
+/// OpenCode v2 sends the actionable question separately from the tool output.
+struct SessionQuestionForm: Identifiable, Hashable {
+    struct Option: Identifiable, Hashable {
+        let id: String
+        let label: String
+        let detail: String?
+    }
+
+    struct Field: Identifiable, Hashable {
+        let id: String
+        let title: String?
+        let prompt: String
+        let options: [Option]
+        let multiple: Bool
+        let custom: Bool
+    }
+
+    let id: String
+    let toolID: String?
+    let messageID: String?
+    let fields: [Field]
+
+    init?(_ value: JSONValue, sessionID: String) {
+        guard value["sessionID"]?.stringValue == sessionID,
+              let id = value["id"]?.stringValue, !id.isEmpty,
+              let entries = value["fields"]?.arrayValue, !entries.isEmpty else { return nil }
+        let metadata = value["metadata"]
+        guard metadata?["kind"]?.stringValue == "question" || value["title"]?.stringValue == "Questions" else { return nil }
+        self.id = id
+        toolID = metadata?["tool"]?["id"]?.stringValue
+        messageID = metadata?["tool"]?["messageID"]?.stringValue
+        var parsed: [Field] = []
+        for entry in entries {
+            guard let key = entry["key"]?.stringValue, !parsed.contains(where: { $0.id == key }),
+                  let type = entry["type"]?.stringValue, type == "string" || type == "multiselect",
+                  entry["hidden"]?.boolValue != true, entry["when"] == nil else { return nil }
+            let options = (entry["options"]?.arrayValue ?? []).compactMap { item -> Option? in
+                guard let label = item["label"]?.stringValue else { return nil }
+                return Option(id: item["value"]?.stringValue ?? label, label: label, detail: item["description"]?.stringValue)
+            }
+            let title = entry["title"]?.stringValue
+            parsed.append(Field(id: key, title: title, prompt: entry["description"]?.stringValue ?? title ?? key,
+                                options: options, multiple: type == "multiselect", custom: options.isEmpty || entry["custom"]?.boolValue == true))
+        }
+        fields = parsed
+    }
+
+    func reply(selected: [String: Set<String>], text: [String: String]) -> JSONValue? {
+        var answer: [String: JSONValue] = [:]
+        for field in fields {
+            var values = field.options.map(\.id).filter { selected[field.id]?.contains($0) == true }
+            let other = text[field.id, default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
+            if field.custom, !other.isEmpty, !values.contains(other) { values.append(other) }
+            guard let first = values.first, field.multiple || values.count == 1 else { return nil }
+            answer[field.id] = field.multiple ? .array(values.map(JSONValue.string)) : .string(first)
+        }
+        return .object(["answer": .object(answer)])
+    }
+
+    func attach(to rows: inout [ChatMessage]) {
+        for i in rows.indices.reversed() where messageID == nil || rows[i].id == messageID {
+            if let j = rows[i].blocks.lastIndex(where: {
+                $0.kind == .tool && $0.title.lowercased() == "question" && $0.questionForm == nil &&
+                    ($0.id == toolID || ($0.isRunning && (toolID == nil || messageID != nil)))
+            }) {
+                rows[i].blocks[j].questionForm = self
+                return
+            }
+        }
+        let block = ChatBlock(id: id, kind: .tool, title: "question", body: "", status: .running, questionForm: self)
+        rows.append(ChatMessage(id: "form-" + id, role: .assistant, text: "", blocks: [block], isFinished: false))
     }
 }

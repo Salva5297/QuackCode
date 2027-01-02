@@ -120,6 +120,7 @@ final class SessionChatSourceTests: XCTestCase {
         let transcript = block(startingAt: "var transcript: [ChatMessage] {", in: session)
         XCTAssertTrue(transcript.contains("ChatOverlay.merge("))
         XCTAssertTrue(transcript.contains("pendingPromptQueue.displayMessages(server: server)"))
+        XCTAssertTrue(transcript.contains("for form in questions { form.attach(to: &rows) }"))
 
         let refresh = block(startingAt: "func refresh(client: OpenCodeClient) async {", in: session)
         XCTAssertTrue(refresh.contains("var queue = pendingPromptQueue"))
